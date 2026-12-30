@@ -146,6 +146,9 @@ const reviewOf = (
     (r) => r.provider === provider && r.program === program && r.id === m.id,
   );
 
+const namesItsProvider = (m: ModelOffer): boolean =>
+  !!m.route && m.id.startsWith(m.route + "/");
+
 export function modelIdentity(
   program: ProgramName,
   m: ModelOffer,
@@ -174,12 +177,12 @@ export function modelIdentity(
       identity,
     )
   )
-    return separateFrom(provider, m);
+    return separateFrom(namesItsProvider(m) ? program : provider, m);
   return identity;
 }
 
-export const separateFrom = (provider: string, m: ModelOffer): ModelId =>
-  ModelId.spelled("separate." + markOf([provider, m.id, matchEvidence(m)]));
+export const separateFrom = (source: string, m: ModelOffer): ModelId =>
+  ModelId.spelled("separate." + markOf([source, m.id, matchEvidence(m)]));
 
 export type ProviderListing = {
   readonly program: ProgramName;

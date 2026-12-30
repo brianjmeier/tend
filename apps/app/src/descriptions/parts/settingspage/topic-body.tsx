@@ -1,6 +1,6 @@
 import { Select } from "../../../kit/select";
 import { visibleSetting } from "../settingrow/providers";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import {
   SAT_AT_WORDS,
@@ -15,7 +15,8 @@ import {
 } from "../../../settings/landing-approval";
 import { HomeOnHaikuRow } from "../../../settings/home-on-haiku";
 import { Group, GROUPS } from "../../../settings/group";
-import { isHere, shown } from "../../../settings/edits";
+import { isHere, shown, shownItems } from "../../../settings/edits";
+import { textOf } from "../../../settings/machine-picks";
 import { Note } from "../../../settings/note";
 import type { Topic } from "../../../settings/topics";
 import { FIELD, ROW, ROW_LINE, SETTING } from "../../../settings/row";
@@ -43,12 +44,25 @@ import {
 import { ByKind, routesPicks, standsApart } from "../settingrow/by-kind";
 import { Refused, useRouted, type SettingsAt } from "../settingrow/settingrow";
 import { type Opened } from "../settings/opened";
-import { SignIns } from "../signinssection/signinssection";
+import { SignInsOn, WithAccounts } from "../signinssection/signinssection";
 import { UpdatesOf } from "../updatessection/updatessection";
 import { SectionGroup } from "./settings-section";
 import { ReviewSettings, reviewRows } from "./review-settings";
 
 export type Visit = (garden: TendyId, topic: string, row?: string) => void;
+
+const MODELS_ORDER: readonly string[] = [
+  "models.defaults",
+  "programs",
+  "models.matches",
+  "models.banned",
+  "models.spent",
+];
+
+const modelsRank = ({ setting }: ListedSetting): number => {
+  const at = MODELS_ORDER.indexOf(setting.id);
+  return at < 0 ? MODELS_ORDER.length : at;
+};
 
 const groupOf = (topic: Topic, one: ListedSetting) => {
   const id = one.setting.id;
@@ -78,11 +92,12 @@ const groupOf = (topic: Topic, one: ListedSetting) => {
     case "safety":
       return one.heading === "Tend" ? "Call permissions" : one.heading;
     case "models":
+      if (one.heading !== "Tend") return one.heading;
       return id === "programs"
-        ? "Programs"
+        ? "Providers"
         : id === "models.banned"
-          ? "Blocked models"
-          : "When work stops";
+          ? "Banned models"
+          : "When a key runs out";
     case "roles":
       return one.heading === "Tend" ? "Roles" : one.heading;
     case "repositories":
@@ -387,9 +402,19 @@ export function TopicBody({
       : [];
   const picks = useRouted(state, scope, items.some(routesPicks));
   const key = topic.key;
+  const providing = named.home && key === "models";
+  const machinesListed = items
+    .filter((one) => one.setting.control.kind === "programs")
+    .flatMap((one) =>
+      shownItems(one, state.edits.get(one.setting.id), scope.here),
+    )
+    .map((item) => textOf(item.value, "machine"));
   const draw = (one: ListedSetting) => (
     <TopicValue one={one} at={scope} state={state}>
       <ByKind listed={shortNamed(one)} state={state} at={scope} picks={picks} />
+      {providing && one.setting.control.kind === "programs" ? (
+        <SignInsOn opened={opened} listed={machinesListed} />
+      ) : null}
       {one.setting.id === OVERLAY_LISTEN ? (
         <HomeOnHaikuRow haiku={port.sections.homeHaiku} fresh={at.moved} />
       ) : null}
@@ -400,32 +425,30 @@ export function TopicBody({
     items.sort(
       (a, b) => approvalOrder(a.setting.id) - approvalOrder(b.setting.id),
     );
+  if (key === "models") items.sort((a, b) => modelsRank(a) - modelsRank(b));
   for (const item of items) {
-    if (
-      standsApart(item) ||
-      (key === "pullRequests" && reviewRows.includes(item.setting.id))
-    )
+    if (key === "pullRequests" && reviewRows.includes(item.setting.id))
       continue;
-    const heading = groupOf(topic, item);
+    const heading = standsApart(item)
+      ? item.setting.label
+      : groupOf(topic, item);
     const group = groups.get(heading) ?? [];
     group.push(item);
     groups.set(heading, group);
   }
   const rows = (
     <>
-      {items.filter(standsApart).map((one) => (
-        <Group
-          key={one.setting.id}
-          level="h3"
-          name={one.setting.label}
-          note={null}
-        >
-          {draw(one)}
-        </Group>
-      ))}
-      {[...groups].map(([name, list]) => (
-        <Rows key={name} name={name} items={list} draw={draw} />
-      ))}
+      {[...groups].map(([name, list]) =>
+        list.some(standsApart) ? (
+          <Group key={name} level="h3" name={name} note={null}>
+            {list.map((one) => (
+              <Fragment key={one.setting.id}>{draw(one)}</Fragment>
+            ))}
+          </Group>
+        ) : (
+          <Rows key={name} name={name} items={list} draw={draw} />
+        ),
+      )}
     </>
   );
   const machineGroups: Record<string, string> = {
@@ -492,13 +515,10 @@ export function TopicBody({
       {named.home && key === "accounts" && (
         <Personal opened={opened} topic={topic} />
       )}
-      {named.home && key === "models" && (
-        <SectionGroup name="Providers" finds={[]}>
-          <SignIns {...opened} />
-        </SectionGroup>
-      )}
       {key === "safety" && named.home ? (
         <SafetyAround {...opened} rows={rows} />
+      ) : providing ? (
+        <WithAccounts opened={opened}>{rows}</WithAccounts>
       ) : (
         rows
       )}

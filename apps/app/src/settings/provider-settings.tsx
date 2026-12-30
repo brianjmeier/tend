@@ -1,5 +1,5 @@
 import { Select } from "../kit/select";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   matchEvidence,
   listingId,
@@ -9,6 +9,7 @@ import {
   withoutStandIn,
   EMPTY_PROVIDER_CHOICE,
   modelIdentity,
+  type ModelId,
   reportedIdentity,
   type ModelDefault,
   type ModelMatch,
@@ -18,7 +19,10 @@ import {
 import { FIELD } from "../kit/field";
 import {
   catalogRows,
-  modelName,
+  isDefaultModel,
+  nameFor,
+  rowFor,
+  servedFor,
   ProviderPicker,
   providerWords,
   selectionUnder,
@@ -26,16 +30,21 @@ import {
 import { labelledPress } from "../kit/primitives";
 import type { Notice } from "../kit/refusal";
 import { Note } from "./note";
+import { subLine } from "./row-label";
 
 type Editor<T> = {
   readonly options: ModelOptions;
   readonly held: boolean;
   readonly own: readonly T[];
   readonly write: (rows: readonly T[]) => Promise<Notice | null>;
+  readonly machine: ReactNode;
 };
 const SUB = "m-0 break-words text-meta text-muted";
 const LINE = "flex min-w-0 flex-wrap items-center justify-between gap-2 py-2";
-const BUTTON = labelledPress("ghost");
+const PANEL =
+  "mb-3 flex min-w-0 flex-col gap-3 rounded-card border border-line bg-paper p-3";
+const BUTTON = labelledPress("quiet");
+const PRIMARY = labelledPress("primary") + " disabled:opacity-55";
 export function ModelDefaults({
   options,
   roles,
@@ -44,7 +53,10 @@ export function ModelDefaults({
   held,
   own,
   write,
+  machine,
+  elsewhere,
 }: Editor<ModelDefault> & {
+  readonly elsewhere: readonly ModelOptions[];
   readonly name: string;
   readonly home: boolean;
   readonly roles: readonly { readonly value: RoleId; readonly label: string }[];
@@ -53,6 +65,14 @@ export function ModelDefaults({
   const [notice, say] = useState<Notice | null>(null);
   const title = (id: RoleId | null) =>
     id === null ? name : (roles.find((r) => r.value === id)?.label ?? id);
+  const modelWords = (id: ModelId) => {
+    for (const one of [options, ...elsewhere]) {
+      if (isDefaultModel(one, id)) return null;
+      const row = rowFor(one, id);
+      if (row) return subLine([nameFor(row), servedFor(row)]);
+    }
+    return id.startsWith("separate.") ? "A model no provider lists now" : id;
+  };
   const describe = (row: ModelDefault) => {
     if (awaitsAChoice(row))
       return awaitsAChoice(providerSelection(row, inherited)) &&
@@ -63,7 +83,7 @@ export function ModelDefaults({
     const { lock } = providerSelection(row, EMPTY_PROVIDER_CHOICE);
     const locked = lock ? providerWords(options, lock.account) : null;
     return [
-      row.model ? modelName(options, row.model) : null,
+      row.model ? modelWords(row.model) : null,
       row.effort,
       locked ? "Locked to " + locked.name : null,
     ]
@@ -71,7 +91,7 @@ export function ModelDefaults({
       .join(" · ");
   };
   const inherited = options.providers.defaults;
-  const parentModel = modelName(options, inherited.model);
+  const parentModel = inherited.model && modelWords(inherited.model);
   const here = own.find((row) => !row.role);
   const setting = (role: RoleId | null) => {
     const row = own.find((x) => x.role === role);
@@ -90,17 +110,14 @@ export function ModelDefaults({
       >
         <div className={LINE}>
           <div className="min-w-0 flex-1">
-            <div className="break-words font-medium">
-              {title(role)}
-              {role ? " · Role" : ""}
-            </div>
+            <div className="break-words font-medium">{title(role)}</div>
             <p className={SUB}>
               {(row && describe(row)) ||
                 (role
                   ? "Uses garden default"
                   : parentModel
                     ? "From parent · " + parentModel
-                    : "Program default")}
+                    : "Each program’s own default")}
             </p>
           </div>
           {!held && editing !== role && (
@@ -138,8 +155,10 @@ export function ModelDefaults({
           )}
         </div>
         {editing === role && (
-          <div className="pb-3">
+          <div className={PANEL}>
+            {machine}
             <ProviderPicker
+              key={options.machine}
               scope={title(role)}
               options={context}
               value={current}
@@ -169,19 +188,20 @@ export function ModelDefaults({
       {editing && !own.some((d) => d.role === editing) && setting(editing)}
       {!held && remaining.length > 0 && (
         <div className={LINE}>
+          <div className="min-w-0 flex-1">
+            <div className="font-medium">One role</div>
+            <p className={SUB}>Its model is used instead of the one above.</p>
+          </div>
           <Select
             className={FIELD + " max-w-full"}
             label="Set a role default"
             value={null}
-            placeholder="Set a role default…"
+            placeholder="Choose a role…"
             options={remaining}
             onChoose={(next) =>
               edit(remaining.find((r) => r.value === next)?.value)
             }
           />
-          <p className={SUB}>
-            A role’s model takes priority over the garden’s.
-          </p>
         </div>
       )}
       <Note notice={notice} />
@@ -195,6 +215,7 @@ export function ModelMatches({
   own,
   write,
   ask,
+  machine,
 }: Editor<ModelMatch> & {
   readonly ask: (words: string) => Promise<string | null>;
 }) {
@@ -203,7 +224,6 @@ export function ModelMatches({
   const [target, setTarget] = useState("");
   const [notice, say] = useState<Notice | null>(null);
   const groups = catalogRows(options);
-  const duplicates = groups.filter((g) => g.offers.length > 1);
   const offers = options.providers.connections.flatMap((connection) => {
     const { account, offers } = connection;
     const provider = listingId(options.machine, connection);
@@ -228,8 +248,6 @@ export function ModelMatches({
   );
   const chosen =
     offers.find((o) => o.key === source) ?? pending[0] ?? offers[0];
-  const titles = new Map(offers.map((o) => [o.key, o.entry.shown]));
-
   const candidates = chosen
     ? groups.filter(
         (g) =>
@@ -279,45 +297,37 @@ export function ModelMatches({
       rule,
     ]);
     say(result);
-    if (!result) setOpen(false);
+    setSource("");
+    setTarget("");
+    if (!result && pending.length <= 1) setOpen(false);
   };
   return (
     <div className="min-w-0 text-ui">
-      {pending.map((o) => (
-        <button
-          type="button"
-          key={o.key}
-          className={BUTTON}
-          disabled={held}
-          onClick={() => {
-            setSource(o.key);
-            setTarget("");
-            setOpen(true);
-          }}
-        >
-          Review {o.entry.shown} · {o.m.id}
-        </button>
-      ))}
-      {duplicates.map((group) => (
-        <div key={group.id} className="py-1">
-          <div>{group.name}</div>
+      <div className={LINE}>
+        <div className="min-w-0 flex-1">
+          <div className="font-medium">
+            {pending.length === 0
+              ? "Every model is matched"
+              : pending.length === 1
+                ? "1 model needs a match"
+                : `${pending.length} models need a match`}
+          </div>
           <p className={SUB}>
-            {group.offers
-              .map(
-                (o) =>
-                  (titles.get(o.provider + "/" + o.offer.id) ?? o.program) +
-                  " · " +
-                  o.offer.id,
-              )
-              .join(", ")}
+            {pending.length === 0
+              ? "The same release from two providers shows once in the model list."
+              : "Its provider does not say which release it is, so it stays out of the model list."}
           </p>
         </div>
-      ))}
-      {!pending.length && !duplicates.length && !own.length && (
-        <p className={SUB}>
-          Matching releases appear once in the model picker.
-        </p>
-      )}
+        {!held && chosen && !open && (
+          <button
+            type="button"
+            className={BUTTON}
+            onClick={() => setOpen(true)}
+          >
+            {pending.length === 0 ? "Change a match" : "Review"}
+          </button>
+        )}
+      </div>
       {own.map((rule) => {
         const offer = offers.find(
           (o) => o.provider === rule.provider && o.m.id === rule.id,
@@ -343,91 +353,82 @@ export function ModelMatches({
           </div>
         );
       })}
-      {!held &&
-        chosen &&
-        (open ? (
-          <div className="flex min-w-0 flex-col gap-2 pt-2">
-            <div className="flex min-w-0 flex-col gap-1">
-              Provider model
-              <Select
-                className={FIELD}
-                label="Provider model"
-                value={chosen.key}
-                options={offers.map((o) => ({
-                  value: o.key,
-                  label: o.entry.shown + " · " + o.m.id,
-                }))}
-                onChoose={(next) => {
-                  setSource(next);
-                  setTarget("");
-                }}
-              />
-            </div>
-            <p className={SUB}>
-              {[
-                chosen.m.name,
-                reportedIdentity(chosen.m),
-                chosen.m.context && chosen.m.context + " tokens",
-                chosen.m.efforts.join(", "),
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
-            <div className="flex min-w-0 flex-col gap-1">
-              Matches
-              <Select
-                className={FIELD}
-                label="Matches"
-                value={target || null}
-                placeholder="Choose a model…"
-                options={candidates.map((g) => ({
-                  value: g.id,
-                  label: g.name + " · " + g.id,
-                }))}
-                onChoose={setTarget}
-              />
-            </div>
-            <div className={LINE}>
-              <button
-                type="button"
-                disabled={!answer}
-                className={labelledPress("primary")}
-                onClick={() => void decide(false)}
-              >
-                Match
-              </button>
-              <button
-                type="button"
-                className={BUTTON}
-                onClick={() => void decide(false, true)}
-              >
-                Keep separate
-              </button>
-              <button
-                type="button"
-                className={BUTTON}
-                onClick={() => void decide(true)}
-              >
-                Ask a Tendy
-              </button>
-              <button
-                type="button"
-                className={BUTTON}
-                onClick={() => setOpen(false)}
-              >
-                Cancel
-              </button>
-            </div>
+      {!held && chosen && open && (
+        <div className={PANEL}>
+          {machine}
+          <div className="flex min-w-0 flex-col gap-1">
+            Provider model
+            <Select
+              className={FIELD}
+              label="Provider model"
+              value={chosen.key}
+              options={(pending.length ? pending : offers).map((o) => ({
+                value: o.key,
+                label: o.entry.shown + " · " + o.m.id,
+              }))}
+              onChoose={(next) => {
+                setSource(next);
+                setTarget("");
+              }}
+            />
           </div>
-        ) : (
-          <button
-            type="button"
-            className={BUTTON}
-            onClick={() => setOpen(true)}
-          >
-            Review a match
-          </button>
-        ))}
+          <p className={SUB}>
+            {[
+              chosen.m.name,
+              reportedIdentity(chosen.m),
+              chosen.m.context && chosen.m.context + " tokens",
+              chosen.m.efforts.join(", "),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          <div className="flex min-w-0 flex-col gap-1">
+            Matches
+            <Select
+              className={FIELD}
+              label="Matches"
+              value={target || null}
+              placeholder="Choose a model…"
+              options={candidates.map((g) => ({
+                value: g.id,
+                label: g.name + " · " + g.id,
+              }))}
+              onChoose={setTarget}
+            />
+          </div>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={!answer}
+              className={PRIMARY}
+              onClick={() => void decide(false)}
+            >
+              Match
+            </button>
+            <button
+              type="button"
+              className={BUTTON}
+              onClick={() => void decide(false, true)}
+            >
+              Keep separate
+            </button>
+            <button
+              type="button"
+              className={BUTTON}
+              onClick={() => void decide(true)}
+            >
+              Ask a Tendy
+            </button>
+            <button
+              type="button"
+              className={BUTTON}
+              onClick={() => setOpen(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
       <Note notice={notice} />
     </div>
   );

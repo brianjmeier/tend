@@ -1618,24 +1618,37 @@
         }
       },
       "answer": {
-        "list": {
-          "struct": {
-            "id": "text",
-            "how": {
-              "words": ["key", "signIn", "unknown"]
-            },
-            "models": "whole",
-            "spent": {
-              "nullable": {
-                "struct": {
-                  "window": "text",
-                  "until": {
-                    "nullable": "at"
-                  },
-                  "reason": {
-                    "nullable": "text"
-                  },
-                  "occurrence": "whole"
+        "struct": {
+          "keys": {
+            "nullable": {
+              "struct": {
+                "address": {
+                  "words": ["asked", "known"]
+                }
+              }
+            }
+          },
+          "providers": {
+            "list": {
+              "struct": {
+                "id": "text",
+                "how": {
+                  "words": ["key", "signIn", "unknown"]
+                },
+                "models": "whole",
+                "spent": {
+                  "nullable": {
+                    "struct": {
+                      "window": "text",
+                      "until": {
+                        "nullable": "at"
+                      },
+                      "reason": {
+                        "nullable": "text"
+                      },
+                      "occurrence": "whole"
+                    }
+                  }
                 }
               }
             }

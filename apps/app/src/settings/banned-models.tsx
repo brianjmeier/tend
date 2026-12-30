@@ -212,12 +212,7 @@ export function BannedModelsEditor({
 
   return (
     <div data-banned-models="" className="flex flex-col gap-2 py-2 row-inset">
-      {rows.length === 0 ? (
-        <p className="m-0 text-meta text-muted">
-          No models banned. Ban a model everywhere or for specific defaults,
-          programs or accounts.
-        </p>
-      ) : (
+      {rows.length === 0 ? null : (
         <ul
           aria-label="Banned models"
           className="m-0 flex list-none flex-col gap-1 p-0"
@@ -256,6 +251,9 @@ export function BannedModelsEditor({
 
       <Note notice={notice} />
 
+      {readOnly && rows.length === 0 ? (
+        <p className="m-0 text-row-title text-ink">No model is banned.</p>
+      ) : null}
       {readOnly ? null : adding ? (
         <div
           role="group"
@@ -334,7 +332,10 @@ export function BannedModelsEditor({
           </div>
         </div>
       ) : (
-        <div>
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <p className="m-0 min-w-0 flex-1 text-row-title text-ink">
+            {rows.length === 0 ? "No model is banned." : null}
+          </p>
           <Press kind="quiet" icon="plus" onClick={() => setAdding(true)}>
             Add banned model
           </Press>

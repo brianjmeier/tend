@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import {
   groupModels,
   groupOf,
@@ -9,10 +9,12 @@ import {
   withoutStandIn,
   EMPTY_PROVIDER_CHOICE as EMPTY,
   accountNamed,
+  heldBy,
   providerId,
   listingId,
   sameModelAccount,
   sameJson,
+  servedBy,
   type ProviderChoice,
   type ModelOptions,
   type MapCard,
@@ -73,20 +75,65 @@ const listingsOf = (options: ModelOptions) =>
   }));
 export const catalogRows = (options: ModelOptions) =>
   groupModels(listingsOf(options), options.providers.matches);
+export const isDefaultModel = (options: ModelOptions, model: ModelId) =>
+  namesProgramDefault(listingsOf(options), model);
+export const rowFor = (options: ModelOptions, model: ModelId) =>
+  groupOf(catalogRows(options), model, options.providers.matches);
+const MAKERS: readonly (readonly [RegExp, string])[] = [
+  [/claude|opus|sonnet|haiku|fable|anthropic/i, "Anthropic"],
+  [/gpt|openai|(?:^|\/)o[1-9]/i, "OpenAI"],
+  [/gemini|gemma|google/i, "Google"],
+  [/deepseek/i, "DeepSeek"],
+  [/kimi|moonshot/i, "Moonshot AI"],
+  [/glm|z-ai|zhipu/i, "Z.ai"],
+  [/qwen/i, "Qwen"],
+  [/grok|xai/i, "xAI"],
+  [/llama/i, "Meta"],
+  [/mistral|codestral/i, "Mistral"],
+];
+
+const OTHER_MAKER = "Other models";
+
+const makerFor = (row: ModelGroup): string => {
+  const words = [row.id, row.offers[0]?.offer.id, row.name].join(" ");
+  return MAKERS.find(([says]) => says.test(words))?.[1] ?? OTHER_MAKER;
+};
+
+export const nameFor = (row: ModelGroup): string => {
+  const via = row.offers[0]?.offer.id.split("/")[0] ?? "";
+  const name = row.name.endsWith(` (${via})`)
+    ? row.name.slice(0, -` (${via})`.length)
+    : row.name;
+  return name.slice(name.lastIndexOf("/") + 1);
+};
+
+export const servedFor = (row: ModelGroup): string | null =>
+  [
+    ...new Set(row.offers.flatMap(({ offer }) => servedBy(offer.id) ?? [])),
+  ].join(", ") || null;
+
+const byMaker = (
+  rows: readonly ModelGroup[],
+): readonly (readonly [string, readonly ModelGroup[]])[] => {
+  const makers = new Map<string, ModelGroup[]>();
+  for (const row of rows) {
+    const maker = makerFor(row);
+    makers.set(maker, [...(makers.get(maker) ?? []), row]);
+  }
+  return [...makers].sort(
+    ([a], [b]) => Number(a === OTHER_MAKER) - Number(b === OTHER_MAKER),
+  );
+};
+
 export const modelName = (
   options: ModelOptions,
   model: ModelId | null,
-): string | null =>
-  model === null || namesProgramDefault(listingsOf(options), model)
-    ? null
-    : (groupOf(catalogRows(options), model, options.providers.matches)?.name ??
-      model);
-function makerFor(row: ModelGroup) {
-  if (/^(claude-|opus|sonnet|haiku)/i.test(row.id)) return "Anthropic";
-  if (/^(gpt-|o[1-9])/i.test(row.id)) return "OpenAI";
-  if (/^gemini-/i.test(row.id)) return "Google";
-  return row.id.includes("/") ? row.id.split("/")[0] : "";
-}
+): string | null => {
+  if (model === null || isDefaultModel(options, model)) return null;
+  const row = rowFor(options, model);
+  return row ? nameFor(row) : model;
+};
+
 export const standsAside = (choice: ProviderChoice): ProviderChoice =>
   awaitsAChoice(choice) ? EMPTY : withoutStandIn(choice);
 
@@ -165,6 +212,18 @@ export function ProviderPicker({
       );
     return !!offered?.model && live.models.includes(offered.model);
   };
+  const nextOffer = (account: MapCard): string | null => {
+    const connection = connectionFor(account);
+    const offered =
+      connection &&
+      connectionOffer(
+        connection,
+        options.machine,
+        { model, effort, lock },
+        info.matches,
+      );
+    return offered?.model ? servedBy(offered.model) : null;
+  };
   const kept = !draft ? value : pick.model || pick.lock ? pick : cleared;
   const waits = awaitsAChoice(
     scope
@@ -188,7 +247,14 @@ export function ProviderPicker({
             ),
         )?.account;
   const via = next ? providerWords(options, next) : null;
+  const served = next ? nextOffer(next) : null;
   const locked = lock ? providerWords(options, lock.account) : null;
+  const loose = options.available.flatMap(({ account }) => {
+    const held = heldBy(account.credential);
+    return held.kind === "name" && !providerWords(options, account).lockable
+      ? [held.name]
+      : [];
+  });
   const update = (part: Partial<ProviderChoice>) => {
     say(null);
     const next = { ...standsAside(pick), ...part };
@@ -289,52 +355,60 @@ export function ProviderPicker({
           <div className={SUB}>
             Lock to one provider. If it becomes unavailable, the Tendy waits.
           </div>
-          {options.available.map((live) => {
-            const item = providerWords(options, live.account);
-            const current = !!pick.lock && meets(live.account, pick.lock);
-            const missing = !!model && !can(live, model);
-            return (
-              <button
-                key={providerId(options.machine, {
-                  account: live.account,
-                  instance: item.instance,
-                })}
-                type="button"
-                className={cx(ROW, current && "bg-selected")}
-                aria-pressed={current}
-                disabled={!item.lockable || missing || busy}
-                onClick={() => {
-                  update({
-                    lock: {
-                      machine: options.machine,
-                      account: live.account,
-                      instance: item.instance,
-                    },
-                  });
-                  open(false);
-                }}
-              >
-                <Icon name={item.metered ? "key" : "shield"} size={16} />
-                <span className="min-w-0 flex-1 break-words">
-                  {item.name}
-                  <span className={cx("block", SUB)}>
-                    {[
-                      item.kind,
-                      item.endpoint,
-                      !item.lockable
-                        ? "This program manages its own routing"
-                        : null,
-                      live.reason ??
-                        (missing ? "Model or effort unavailable" : null),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
+          {options.available
+            .filter((live) => providerWords(options, live.account).lockable)
+            .map((live) => {
+              const item = providerWords(options, live.account);
+              const current = !!pick.lock && meets(live.account, pick.lock);
+              const missing = !!model && !can(live, model);
+              return (
+                <button
+                  key={providerId(options.machine, {
+                    account: live.account,
+                    instance: item.instance,
+                  })}
+                  type="button"
+                  className={cx(ROW, current && "bg-selected")}
+                  aria-pressed={current}
+                  disabled={missing || busy}
+                  onClick={() => {
+                    update({
+                      lock: {
+                        machine: options.machine,
+                        account: live.account,
+                        instance: item.instance,
+                      },
+                    });
+                    open(false);
+                  }}
+                >
+                  <Icon name={item.metered ? "key" : "shield"} size={16} />
+                  <span className="min-w-0 flex-1 break-words">
+                    {item.name}
+                    <span className={cx("block", SUB)}>
+                      {[
+                        item.kind,
+                        item.endpoint,
+                        live.reason ??
+                          (missing ? "Model or effort unavailable" : null),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
                   </span>
-                </span>
-                {current && <Icon name="check" size={16} />}
-              </button>
-            );
-          })}
+                  {current && <Icon name="check" size={16} />}
+                </button>
+              );
+            })}
+          {loose.length > 0 && (
+            <p className={SUB}>
+              {loose.join(", ")} cannot be locked to: Tend knows{" "}
+              {loose.length === 1
+                ? "its name, not its key"
+                : "their names, not their keys"}
+              .
+            </p>
+          )}
         </>
       ) : (
         <>
@@ -352,47 +426,66 @@ export function ProviderPicker({
               }}
             />
           )}
-          <div role="group" aria-label="Model" className="min-w-0">
-            {visible.slice(0, limit).map((row) => {
-              const active = row === selected;
-              const distinct = row.id.startsWith("separate.")
-                ? info.connections.find((c) =>
-                    c.offers.some((one) => one === row.offers[0]?.offer),
-                  )
-                : null;
-              const usable = options.available.some(
-                (a) =>
-                  (!lock || meets(a.account, lock)) && can(a, row.id, null),
-              );
-              return (
-                <button
-                  type="button"
-                  key={row.id}
-                  className={cx(ROW, active && "bg-selected font-medium")}
-                  data-order-panel="model"
-                  disabled={busy || !usable}
-                  aria-pressed={active}
-                  onClick={() => {
-                    update({
-                      model: row.id,
-                      effort:
-                        effort && row.efforts.includes(effort) ? effort : null,
-                    });
-                    search("");
-                  }}
-                >
-                  <span className="min-w-0 flex-1 break-words">{row.name}</span>
-                  <span className={SUB}>
-                    {usable
-                      ? distinct
-                        ? providerWords(options, distinct.account).name
-                        : makerFor(row)
-                      : "Unavailable here"}
-                  </span>
-                  {active && <Icon name="check" size={16} />}
-                </button>
-              );
-            })}
+          <div
+            role="group"
+            aria-label="Model"
+            className={cx(
+              "min-w-0",
+              scope && "max-h-80 overflow-y-auto [scrollbar-width:thin]",
+            )}
+          >
+            {byMaker(visible.slice(0, limit)).map(([maker, rows]) => (
+              <Fragment key={maker}>
+                <div className="px-3 pb-1 pt-2 text-group text-muted">
+                  {maker}
+                </div>
+                {rows.map((row) => {
+                  const active = row === selected;
+                  const distinct = row.id.startsWith("separate.")
+                    ? info.connections.find((c) =>
+                        c.offers.some((one) => one === row.offers[0]?.offer),
+                      )
+                    : null;
+                  const usable = options.available.some(
+                    (a) =>
+                      (!lock || meets(a.account, lock)) && can(a, row.id, null),
+                  );
+                  return (
+                    <button
+                      type="button"
+                      key={row.id}
+                      className={cx(ROW, active && "bg-selected font-medium")}
+                      data-order-panel="model"
+                      disabled={busy || !usable}
+                      aria-pressed={active}
+                      onClick={() => {
+                        update({
+                          model: row.id,
+                          effort:
+                            effort && row.efforts.includes(effort)
+                              ? effort
+                              : null,
+                        });
+                        search("");
+                      }}
+                    >
+                      <span className="min-w-0 flex-1 break-words">
+                        {nameFor(row)}
+                      </span>
+                      <span className={SUB}>
+                        {usable
+                          ? (servedFor(row) ??
+                            (distinct
+                              ? providerWords(options, distinct.account).name
+                              : null))
+                          : "Unavailable here"}
+                      </span>
+                      {active && <Icon name="check" size={16} />}
+                    </button>
+                  );
+                })}
+              </Fragment>
+            ))}
             {!visible.length && (
               <p className={SUB}>
                 {query
@@ -410,22 +503,24 @@ export function ProviderPicker({
               </button>
             )}
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-1 border-t border-line pt-2">
-            <span className={SUB}>
-              {source}
-              {!selected && model ? " · " + model : ""}
-            </span>
-            {pick.model && (
-              <button
-                type="button"
-                className={labelledPress("ghost")}
-                disabled={busy}
-                onClick={() => update({ model: null, effort: null })}
-              >
-                Use default{standard ? " · " + standard : ""}
-              </button>
-            )}
-          </div>
+          {(!scope || pick.model) && (
+            <div className="flex flex-wrap items-center justify-between gap-1 border-t border-line pt-2">
+              <span className={SUB}>
+                {source}
+                {!selected && model ? " · " + model : ""}
+              </span>
+              {pick.model && (
+                <button
+                  type="button"
+                  className={labelledPress("ghost")}
+                  disabled={busy}
+                  onClick={() => update({ model: null, effort: null })}
+                >
+                  Use default{standard ? " · " + standard : ""}
+                </button>
+              )}
+            </div>
+          )}
           {!initialEffort && effortRow}
           <button
             type="button"
@@ -447,6 +542,7 @@ export function ProviderPicker({
             {via ? (
               <span>
                 Next turn via {via.name}
+                {served ? " · " + served : ""}
                 {via.metered ? " · Metered" : ""}
               </span>
             ) : locked ? (

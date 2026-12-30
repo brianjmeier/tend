@@ -300,6 +300,15 @@ export const programProvider = message({
 });
 export type ProgramProvider = MessageOf<typeof programProvider>;
 export type SignedInHow = ProgramProvider["how"];
+export const keysTaken = message({
+  address: words(["asked", "known"] as const),
+});
+export type KeysTaken = MessageOf<typeof keysTaken>;
+export const programProviders = message({
+  keys: nullable(keysTaken),
+  providers: list(programProvider),
+});
+export type ProgramProviders = MessageOf<typeof programProviders>;
 export const providersAsked = message({ machine: text, program: ProgramName });
 
 export const signInOn = struct<SignInOn>({

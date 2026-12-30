@@ -16,6 +16,7 @@ import {
   type SignsIn,
   type PickedCredential,
   type ProgramProvider,
+  type ProgramProviders,
   heldBy,
 } from "../../../../packages/protocol/src/index";
 import {
@@ -70,7 +71,7 @@ export type AccountsOptions = {
 
 export type Accounts = {
   list(): Promise<readonly ProgramAccounts[]>;
-  providers(program: ProgramName): readonly ProgramProvider[];
+  providers(program: ProgramName): ProgramProviders;
   retryable(): readonly RetryOffer[];
   add(program: ProgramName, name: string): Promise<Answer>;
   remove(program: ProgramName, name: string): Promise<Answer>;
@@ -193,11 +194,19 @@ export const accounts = (options: AccountsOptions): Accounts => {
       .map((setup) => setup.account);
     return [{ program: entry.name, credential: { kind: "own" } }, ...added];
   };
-  const providers: Accounts["providers"] = (program) =>
-    options.signIns(program).flatMap((one) => {
-      const account = signInOf(program, one.id);
-      return account === null ? [] : [{ ...one, spent: models.spent(account) }];
-    });
+  const providers: Accounts["providers"] = (program) => {
+    const entry = entryOf(program);
+    const keys = entry === null ? null : adapters[entry.kind].auth.keys;
+    return {
+      keys: keys === null ? null : { address: keys.address },
+      providers: options.signIns(program).flatMap((one) => {
+        const account = signInOf(program, one.id);
+        return account === null
+          ? []
+          : [{ ...one, spent: models.spent(account) }];
+      }),
+    };
+  };
   const retryable = (): readonly RetryOffer[] =>
     programs()
       .flatMap(accountsOf)

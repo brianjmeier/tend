@@ -1974,9 +1974,12 @@
       "program": "claude-code"
     }
   },
-  "accounts.providers": [
-    { "id": "openai-codex", "how": "signIn", "models": 9, "spent": null }
-  ],
+  "accounts.providers": {
+    "keys": { "address": "known" },
+    "providers": [
+      { "id": "openai-codex", "how": "signIn", "models": 9, "spent": null }
+    ]
+  },
   "accounts.addKey": {
     "kind": "done",
     "done": { "added": "Regional", "program": "claude-code" }

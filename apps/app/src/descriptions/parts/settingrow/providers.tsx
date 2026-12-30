@@ -39,6 +39,8 @@ type EditorProps = Props & {
   readonly options: ModelOptions;
   readonly own: readonly Json[];
   readonly above: readonly Json[];
+  readonly machine: ReactNode;
+  readonly elsewhere: readonly ModelOptions[];
 };
 type Editor = (p: EditorProps) => ReactNode;
 const choiceWords = (value: Json) => {
@@ -75,7 +77,16 @@ function Reviewer({ listed, state, at, picks, options }: EditorProps) {
     />
   );
 }
-function Defaults({ listed, state, at, options, own, above }: EditorProps) {
+function Defaults({
+  listed,
+  state,
+  at,
+  options,
+  own,
+  above,
+  machine,
+  elsewhere,
+}: EditorProps) {
   const here = decodeWith(list(modelDefault), own);
   if (here.kind === "refused") return <p role="alert">{here.why}</p>;
   const inherited = decodeWith(list(modelDefault), above);
@@ -92,15 +103,17 @@ function Defaults({ listed, state, at, options, own, above }: EditorProps) {
         },
       }}
       roles={at.marks === "home" ? at.facts.roles : []}
-      name={at.name}
+      name={at.marks === "home" ? "Every role" : at.name}
       home={at.marks === "home"}
+      machine={machine}
+      elsewhere={elsewhere}
       held={false}
       own={here.value}
       write={(rows) => state.save(listed.setting, rows)}
     />
   );
 }
-function Matches({ listed, state, at, options, own }: EditorProps) {
+function Matches({ listed, state, at, options, own, machine }: EditorProps) {
   const presses = usePresses();
   const read = readModelMatches(own);
   if (read.kind === "refused") return <p role="alert">{read.why}</p>;
@@ -119,6 +132,7 @@ function Matches({ listed, state, at, options, own }: EditorProps) {
   return (
     <ModelMatches
       options={options}
+      machine={machine}
       held={at.drawn.kind === "held"}
       own={read.value}
       write={(rows) => state.save(listed.setting, rows)}
@@ -151,6 +165,24 @@ export function ProviderSetting(props: Props) {
   const above = items
     .filter((i) => !isHere(i.from, at.here))
     .map((i) => i.value);
+  const chooser =
+    catalogs.length > 1 ? (
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-ui">
+        Models on
+        <Select
+          className={FIELD + " max-w-full"}
+          label="Provider machine"
+          value={options?.machine ?? null}
+          options={catalogs.map((c) => ({
+            value: c.machine,
+            label:
+              at.facts.machines.find((m) => m.value === c.machine)?.label ??
+              c.machine,
+          }))}
+          onChoose={choose}
+        />
+      </div>
+    ) : null;
   return (
     <div data-setting={setting.id} className="min-w-0 py-2 row-inset">
       {at.drawn.kind === "held" &&
@@ -165,24 +197,11 @@ export function ProviderSetting(props: Props) {
             </div>
           </div>
         )}
-      {catalogs.length > 1 && (
-        <Select
-          className={FIELD + " max-w-full"}
-          label="Provider machine"
-          value={options?.machine ?? null}
-          options={catalogs.map((c) => ({
-            value: c.machine,
-            label:
-              at.facts.machines.find((m) => m.value === c.machine)?.label ??
-              c.machine,
-          }))}
-          onChoose={choose}
-        />
-      )}
       {options ? (
         <Editor
-          key={options.machine}
           {...props}
+          machine={chooser}
+          elsewhere={catalogs.filter((c) => c !== options)}
           own={own}
           above={above}
           options={options}

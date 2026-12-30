@@ -14,11 +14,11 @@ Ash · Builder                          Settings → Programs and models
   Sonnet 4.6        Anthropic            Claude Code    Subscription
   GPT-5.4           OpenAI               EU West        API key
 Only this Tendy      Use default
-                                       Model presets
+                                       Default models
 Effort    Low  Medium  [High]            Home           Sonnet 4.6
 Provider  Subscriptions first ›          Builder        Opus 5.6
 
-Next turn via Claude Code              Model matches   Review a match
+Next turn via Claude Code              Model matches   Review
 ```
 
 - Changing the model or effort in a conversation changes that Tendy alone.
@@ -110,11 +110,17 @@ recognize versioned names and preserve snapshot dates, variants and context
 suffixes. The picker lists the combined effort options. Each actual call
 requires a provider that offers the exact effort.
 
-A release also runs on a gateway that lists it in one region, in the usual
-provider order. So when Claude Code is used up, Opus 5.5 can go on through
-`gateway/anthropic/us/claude-opus-5-5`. A model chosen in one region runs only
-there. **Keep separate** stops a listing from being used this way. A program's
-"default" is not a model, so it is not offered as one: leave the model open.
+A gateway model shows who serves it and in which region, read from its ID:
+`litellm/fireworks/global/kimi-k3` is Fireworks · Global. An ID that names no
+region says so. The same gateway ID on two keys is one model. Two regions are
+two models, each with its own row, and a model chosen in one region runs only
+there.
+
+A release chosen without a region also runs on a gateway that lists it in one,
+in the usual provider order. So when Claude Code is used up, Opus 5.5 can go on
+through `gateway/anthropic/us/claude-opus-5-5`. **Keep separate** stops a
+listing from being used this way. A program's "default" is not a model, so it is
+not offered as one: leave the model open.
 
 In **Model matches**, a person can match a deployment to a known model,
 keep it separate, undo a decision or ask the garden’s Tendy to check it.

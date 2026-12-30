@@ -1249,7 +1249,7 @@ export const presetsFixture = (value: Json): ListedSetting => ({
   setting: {
     id: SettingId.spelled("models.defaults"),
     path: [],
-    label: "Model presets",
+    label: "Default models",
     control: {
       kind: "list",
       titledBy: "role",

@@ -12,6 +12,7 @@ type Endpoint =
   | { readonly kind: "none"; readonly why: string };
 
 export type NamedKeys = {
+  readonly address: "asked" | "known";
   readonly endpoint: (given: string) => Endpoint;
 };
 

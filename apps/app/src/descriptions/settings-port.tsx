@@ -260,6 +260,7 @@ const askingAccounts = (
     );
   return {
     list: calls.list,
+    ...(calls.providers ? { providers: calls.providers } : {}),
     add: (program, name) =>
       asked(
         program,

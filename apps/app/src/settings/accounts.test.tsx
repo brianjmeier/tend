@@ -22,6 +22,7 @@ import {
   type Answer,
   type DailyReset,
   type ProgramAccounts,
+  type QuotaSnapshot,
   type SignInAccount,
   type SignInStanding,
   type SignInStarted,
@@ -369,12 +370,12 @@ describe("a machine's accounts", () => {
     expect([
       rowsOf("claude-code"),
       opener("claude-code")?.getAttribute("aria-expanded"),
-    ]).toEqual([["night | account | signed out"], "true"]);
+    ]).toEqual([["night | Account | signed out"], "true"]);
     await press(opener("claude-code")!);
     expect(rowsOf("claude-code")).toEqual([]);
   });
 
-  test("a program whose accounts are all fine says signed in, or ready for keys, in the fine tone; two that need you are counted", async () => {
+  test("a program whose accounts are all fine says signed in, one with keys alone claims nothing, and two that need you are counted", async () => {
     const fine: readonly ProgramAccounts[] = [
       {
         ...STARTING[0]!,
@@ -391,6 +392,14 @@ describe("a machine's accounts", () => {
       },
       {
         ...STARTING[1]!,
+        keys: [
+          {
+            program: STARTING[1]!.program,
+            tag: "team",
+            label: "team",
+            endpoint: "https://proxy.example.com/v1",
+          },
+        ],
         accounts: [
           { kind: "own", spent: null },
           { kind: "tag", name: "team", reset: null, spent: null },
@@ -425,7 +434,7 @@ describe("a machine's accounts", () => {
     ];
     expect([status("claude-code"), status("work-pi"), status("two")]).toEqual([
       ["signed in", "fine"],
-      ["ready", "fine"],
+      [undefined, undefined],
       ["2 signed out", "waits"],
     ]);
   });
@@ -534,10 +543,10 @@ describe("a machine's accounts", () => {
       rowsOf("work-pi"),
       rowsOf("opencode"),
     ]).toEqual([
-      ["night | account | signed out"],
+      ["night | Account | signed out"],
       [
-        "team | key · resets daily 09:00 Europe/Berlin",
-        "spare | key · budget · frees at 11:00 AM | budget exceeded",
+        "team | Key · resets daily 09:00 Europe/Berlin",
+        "spare | Key · budget · frees at 11:00 AM | budget exceeded",
       ],
       [],
     ]);
@@ -598,7 +607,7 @@ describe("a machine's accounts", () => {
     fireEvent.change(again, { target: { value: "night-shift" } });
     await key(again, "Enter");
     await waitFor(() =>
-      expect(rowsOf("work-pi").at(-1)).toBe("night-shift | key"),
+      expect(rowsOf("work-pi").at(-1)).toBe("night-shift | Key"),
     );
     expect([
       fake.sent,
@@ -733,7 +742,7 @@ describe("a machine's accounts", () => {
     await press(panel.getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(rowsOf("work-pi")[1]).toBe(
-        "spare | key · resets daily 06:30 Asia/Tokyo · budget · frees at 11:00 AM | budget exceeded",
+        "spare | Key · resets daily 06:30 Asia/Tokyo · budget · frees at 11:00 AM | budget exceeded",
       ),
     );
     await chosen(
@@ -748,7 +757,7 @@ describe("a machine's accounts", () => {
         ) as HTMLElement,
       ).getByRole("button", { name: "No daily reset" }),
     );
-    await waitFor(() => expect(rowsOf("work-pi")[0]).toBe("team | key"));
+    await waitFor(() => expect(rowsOf("work-pi")[0]).toBe("team | Key"));
     expect(fake.sent).toEqual([
       "schedule work-pi spare 06:30 Asia/Tokyo",
       "schedule work-pi team none",
@@ -797,7 +806,7 @@ describe("a machine's accounts", () => {
       }),
     );
     expect(view.queryByText(reason)).toBeNull();
-    expect(rowsOf(CLAUDE)).toEqual(["night | account | signed in"]);
+    expect(rowsOf(CLAUDE)).toEqual(["night | Account | signed in"]);
     change(CLAUDE, () => rows[0]!.accounts);
     await act(async () => void clock.advance(60_000));
     expect(view.getAllByText(reason)).toHaveLength(2);
@@ -860,7 +869,7 @@ describe("a machine's accounts", () => {
     await act(async () => void clock.advance(60_000));
     expect([programRowOf(CLAUDE), rowsOf(CLAUDE)]).toEqual([
       "Claude Code | night | signed in",
-      ["night | account | signed in"],
+      ["night | Account | signed in"],
     ]);
   });
 
@@ -868,8 +877,8 @@ describe("a machine's accounts", () => {
     const clock = manualClock(Date.parse("2026-01-05T11:00:00.000Z"));
     await shownOn(kept(STARTING, NO_SIGN_IN).calls, clock);
     expect([programRowOf(PI), rowsOf(PI)[1]]).toEqual([
-      "Pi | team · spare | ready",
-      "spare | key",
+      "Pi | team · spare",
+      "spare | Key",
     ]);
   });
 
@@ -1133,7 +1142,7 @@ describe("an account signs in from its row", () => {
     });
     await press(panel.getByRole("button", { name: "Finish signing in" }));
     await waitFor(() =>
-      expect(rowsOf("claude-code")[1]).toBe("night | account | signed in"),
+      expect(rowsOf("claude-code")[1]).toBe("night | Account | signed in"),
     );
     expect([
       fake.sent,
@@ -1248,7 +1257,7 @@ describe("an account signs in from its row", () => {
     finished = true;
     await waited(clock);
     await waitFor(() =>
-      expect(rowsOf("work-device")[0]).toBe("box | account | signed in"),
+      expect(rowsOf("work-device")[0]).toBe("box | Account | signed in"),
     );
     expect(panel.queryByRole("link")).toBeNull();
   });
@@ -1505,6 +1514,10 @@ test("a local API key is submitted once and only the label and endpoint return i
   const inputs: string[] = [];
   const calls: AccountCalls = {
     ...backing.calls,
+    providers: async () => ({
+      keys: { address: "asked" },
+      providers: [],
+    }),
     addKey: async (program, name, key, endpoint) => {
       inputs.push([program, name, key, endpoint].join("|"));
       return done("added");
@@ -1524,12 +1537,16 @@ test("a local API key is submitted once and only the label and endpoint return i
       </TimersContext.Provider>
     </WordsContext.Provider>,
   );
-  const add = await view.findByRole("button", { name: "Add API key" });
-  fireEvent.click(add);
+  await waitFor(() => expect(program("claude-code")).not.toBeNull());
+  await chosen(
+    program("claude-code").querySelector("[data-program-row]") as HTMLElement,
+    "Claude Code",
+    "Add API key",
+  );
   const change = (label: string, value: string) =>
     fireEvent.change(view.getByLabelText(label), { target: { value } });
-  change("Provider name", "EU West");
-  change("Endpoint", "https://eu.example.com");
+  change("Name", "EU West");
+  change("Address", "https://eu.example.com");
   change("API key value", "example-private");
   await act(async () => {
     fireEvent.click(view.getByRole("button", { name: "Keep" }));
@@ -1539,4 +1556,48 @@ test("a local API key is submitted once and only the label and endpoint return i
   ]);
   expect(view.queryByLabelText("API key value")).toBeNull();
   expect(view.container.textContent).not.toContain("example-private");
+});
+
+test("each provider Pi is signed in to says how and how many models, one at its limit can be tried again, and a saved name is a key", async () => {
+  const [, pi] = STARTING;
+  const spent: QuotaSnapshot = {
+    window: "quota",
+    until: null,
+    reason: "usage limit reached",
+    occurrence: 3,
+  };
+  const retried: unknown[] = [];
+  const view = await shown({
+    ...kept(STARTING, NO_SIGN_IN).calls,
+    list: async () => [
+      {
+        ...pi!,
+        accounts: [{ kind: "tag", name: "base", reset: null, spent: null }],
+      },
+    ],
+    providers: async () => ({
+      keys: null,
+      providers: [
+        { id: "openai-codex", how: "signIn", models: 9, spent },
+        { id: "litellm", how: "key", models: 1, spent: null },
+      ],
+    }),
+    retry: async (...asked) => {
+      retried.push(asked);
+      return done("retrying");
+    },
+  });
+  expect(
+    [...document.querySelectorAll("[data-account-row] [data-row-sub]")].map(
+      (sub) => sub.textContent,
+    ),
+  ).toEqual([
+    "Signed in · 9 models · quota limit · no reset time given",
+    "API key · 1 model",
+    "Key",
+  ]);
+  await press(view.getByRole("button", { name: "Try again now" }));
+  expect(retried).toEqual([
+    [pi!.program, { kind: "tag", name: "signin.openai-codex" }, spent],
+  ]);
 });

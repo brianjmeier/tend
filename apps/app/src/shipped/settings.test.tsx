@@ -525,7 +525,7 @@ describe("Settings opened from the frame", () => {
     ]).toEqual(["safety", "Safety and permissions"]);
   });
 
-  test("searching for Model presets finds the model row and Escape restores all rows with focus still in search", async () => {
+  test("searching for Default models finds the model row and Escape restores all rows with focus still in search", async () => {
     pageOn(fixture(), SETTINGS);
     await settingsFromTheFoot();
     await waitFor(() => expect(row("models.defaults")).toBeDefined());
@@ -533,10 +533,10 @@ describe("Settings opened from the frame", () => {
       name: "Search settings",
     });
     field.focus();
-    fireEvent.change(field, { target: { value: "model presets" } });
+    fireEvent.change(field, { target: { value: "default models" } });
     expect(
       within(panel()).getByRole("button", {
-        name: /Model presets.*Programs and models/,
+        name: /Default models.*Programs and models/,
       }),
     ).toBeTruthy();
     await act(async () => void fireEvent.keyDown(field, { key: "Escape" }));
@@ -546,9 +546,9 @@ describe("Settings opened from the frame", () => {
     ]).toEqual([true, HOME_RUNS.map((one) => one.setting.id).sort()]);
   });
 
-  test("Jump opens the model presets row", async () => {
+  test("Jump opens the default models row", async () => {
     const { scroll } = pageOn(fixture(), SETTINGS);
-    await jumpedTo("model presets");
+    await jumpedTo("default models");
     await waitFor(() => expect(row("models.defaults")).toBeDefined());
     act(() => scroll.resize());
     await waitFor(() =>

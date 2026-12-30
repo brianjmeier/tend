@@ -1,3 +1,4 @@
+import { markOf } from "./marked";
 import { describe, expect, test } from "bun:test";
 import {
   canonicalModel,
@@ -310,6 +311,7 @@ describe("a bare family name", () => {
 
 import {
   groupModels,
+  groupOf,
   exactOffer,
   modelIdentity,
   matchEvidence,
@@ -418,9 +420,62 @@ test("ambiguous model aliases are scoped to the provider while awaiting review",
 test("local deployment names cannot stand in for a release on another provider", () => {
   const program = ProgramName.spelled("claude-code");
   for (const id of ["auto", "default", "east/blue", "internal"]) {
-    const model = offer(id, "Provider model");
+    const model = { ...offer(id, "Provider model"), route: null };
     const a = modelIdentity(program, model, [], "a");
     expect(a).not.toBe(modelIdentity(program, model, [], "b"));
     expect(exactOffer(program, [model], a, null, [], "b")).toBeNull();
   }
+});
+
+test("one model reached with two keys of one program is one model, regions stay apart, and a choice kept under one key alone still runs there", () => {
+  const program = ProgramName.spelled("pi");
+  const routed = (id: string) => ({
+    ...offer(id, "Kimi K3"),
+    route: id.slice(0, id.lastIndexOf("/")),
+  });
+  const global = routed("litellm/fireworks/global/kimi-k3");
+  const us = routed("litellm/fireworks/us/kimi-k3");
+  const rows = groupModels(
+    ["base", "backup"].map((provider) => ({
+      program,
+      provider,
+      models: [global, us],
+    })),
+  );
+  expect(rows.map((row) => row.offers.map((one) => one.provider))).toEqual([
+    ["base", "backup"],
+    ["base", "backup"],
+  ]);
+  const before = ModelId.spelled(
+    "separate." + markOf(["base", global.id, matchEvidence(global)]),
+  );
+  expect(groupOf(rows, before, [])).toBe(rows[0]!);
+  expect(
+    ["base", "backup"].map(
+      (provider) =>
+        exactOffer(program, [us, global], before, null, [], provider)?.id ??
+        null,
+    ),
+  ).toEqual([global.id, null]);
+});
+
+test("a model kept apart by a reviewed match is not found by the choice saved before the match", () => {
+  const program = ProgramName.spelled("pi");
+  const model = {
+    ...offer("litellm/fireworks/global/kimi-k3", "Kimi K3"),
+    route: "litellm/fireworks/global",
+  };
+  const before = modelIdentity(program, model, [], "base");
+  const matches = [
+    {
+      program,
+      provider: "base",
+      id: model.id,
+      evidence: matchEvidence(model),
+      model: null,
+    },
+  ];
+  expect(
+    exactOffer(program, [model], before, null, matches, "base"),
+  ).toBeNull();
 });

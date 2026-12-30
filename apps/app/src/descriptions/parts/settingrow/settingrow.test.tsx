@@ -249,7 +249,7 @@ const HELD: readonly ListedSetting[] = [
   ]),
   heldAtHome(
     "models.defaults",
-    "Model presets",
+    "Default models",
     { ...SAYS, titledBy: "role" },
     [],
   ),

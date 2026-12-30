@@ -168,6 +168,8 @@ test("setting one role default does not copy a garden provider or change its mod
   const defaults: ModelDefault[][] = [];
   const view = render(
     <ModelDefaults
+      elsewhere={[]}
+      machine={null}
       options={opts}
       roles={[{ value: RoleId.spelled("builder"), label: "Builder" }]}
       name="Willow"
@@ -206,6 +208,7 @@ test("a manual model match records the provider id, offer and catalog evidence",
   const writes: ModelMatch[][] = [];
   const view = render(
     <ModelMatches
+      machine={null}
       options={opts}
       own={[]}
       held={false}
@@ -217,7 +220,7 @@ test("a manual model match records the provider id, offer and catalog evidence",
     />,
     { wrapper: Timed },
   );
-  fireEvent.click(view.getByRole("button", { name: /Review a match/ }));
+  fireEvent.click(view.getByRole("button", { name: /Review|Change a match/ }));
   expect(view.getByRole("button", { name: /Ask a Tendy/ })).toBeTruthy();
   await act(async () => {
     fireEvent.click(view.getByRole("button", { name: "Keep separate" }));
@@ -235,6 +238,8 @@ test("Use garden on a role resets only the model, and a provider-only default st
   const role = RoleId.spelled("builder");
   const view = render(
     <ModelDefaults
+      elsewhere={[]}
+      machine={null}
       options={opts}
       roles={[{ value: role, label: "Builder" }]}
       name="Home"
@@ -256,6 +261,8 @@ test("Use garden on a role resets only the model, and a provider-only default st
 test("a child preset editor keeps the inherited lock when choosing a model", async () => {
   const view = render(
     <ModelDefaults
+      elsewhere={[]}
+      machine={null}
       options={{
         ...opts,
         providers: {
@@ -304,6 +311,8 @@ test("a default left waiting by an update says so, and Subscriptions first settl
       roles={[]}
       name="Home"
       home
+      machine={null}
+      elsewhere={[]}
       held={false}
       own={[{ ...AWAITS_A_CHOICE, role: null }]}
       write={async (rows) => {
@@ -335,6 +344,8 @@ test("Use default on a model chosen while work waited leaves nothing waiting", a
       roles={[]}
       name="Home"
       home
+      machine={null}
+      elsewhere={[]}
       held={false}
       own={[{ ...AWAITS_A_CHOICE, model: sonnet, role: null }]}
       write={async (rows) => {
@@ -374,7 +385,7 @@ test("a release a locked key lists in one region can be chosen, and an older sav
   );
   const row = view
     .getAllByRole("button", { name: /Claude Opus 5.6/ })
-    .find((one) => one.textContent?.includes("Anthropic"))!;
+    .find((one) => !one.textContent?.includes("US"))!;
   expect(row.hasAttribute("disabled")).toBe(false);
   fireEvent.click(row);
   await press("Save");
@@ -403,6 +414,8 @@ test("Subscriptions first at Home is saved as a choice even when Home had none",
       roles={[]}
       name="Home"
       home
+      machine={null}
+      elsewhere={[]}
       held={false}
       own={[]}
       write={async (rows) => {
@@ -431,6 +444,8 @@ test("a garden that goes back to the default follows its parent, by the parent's
       roles={[]}
       name="Willow"
       home={false}
+      machine={null}
+      elsewhere={[]}
       held={false}
       own={own}
       write={async (rows) => {
@@ -485,13 +500,15 @@ test("a program default saved as a model is named as the program's default", () 
       roles={[]}
       name="Willow"
       home={false}
+      machine={null}
+      elsewhere={[]}
       held={false}
       own={[]}
       write={async () => null}
     />,
     { wrapper: Timed },
   );
-  expect(container.textContent).toContain("Program default");
+  expect(container.textContent).toContain("Each program’s own default");
   expect(modelName(opts, opus)).toBe("Claude Opus 5.6");
 });
 
@@ -514,6 +531,8 @@ test("while work waits the picker never says it will run, and an empty choice in
       roles={[]}
       name="Home"
       home
+      machine={null}
+      elsewhere={[]}
       held={false}
       own={[{ ...AWAITS_A_CHOICE, role: null }]}
       write={async () => null}

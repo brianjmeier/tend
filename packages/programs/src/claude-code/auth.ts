@@ -22,6 +22,7 @@ export const AUTH: ProgramAuth = {
   billing: (daemon) => (externallyManaged(daemon) ? "managed" : "subscription"),
   providers: { kind: "one" },
   keys: {
+    address: "asked",
     endpoint: (given) => {
       const endpoint = originOf(given);
       return endpoint === null

@@ -838,7 +838,7 @@ test("each provider Pi is signed in to is listed with what it has used up, and c
     resets: null,
     reason: "usage limit reached",
   });
-  const [codex, litellm] = kept.accounts.providers(PI);
+  const [codex, litellm] = kept.accounts.providers(PI).providers;
   expect([codex?.id, codex?.spent?.window, litellm?.spent]).toEqual([
     "openai-codex",
     "quota",
@@ -847,5 +847,5 @@ test("each provider Pi is signed in to is listed with what it has used up, and c
   expect(
     (await kept.accounts.retry(PI, account.credential, codex!.spent!)).kind,
   ).toBe("done");
-  expect(kept.accounts.providers(PI)[0]?.spent).toBeNull();
+  expect(kept.accounts.providers(PI).providers[0]?.spent).toBeNull();
 });

@@ -2,14 +2,23 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   retryableQuota,
+  type KeysTaken,
   type ProgramAccounts,
+  type ProgramProvider,
+  type ProgramProviders,
   type RetryOffer,
 } from "../../../../../../packages/protocol/src/index";
 import { useTimers } from "../../../kit/timers";
 import { outcomeOf } from "../../../outcome";
 import type { AccountCalls } from "./accounts";
 
-type Listed = ProgramAccounts & { readonly retries: readonly RetryOffer[] };
+type Listed = ProgramAccounts & {
+  readonly retries: readonly RetryOffer[];
+  readonly providers: readonly ProgramProvider[];
+  readonly takesKeys: KeysTaken | null;
+};
+
+const NO_PROVIDERS: ProgramProviders = { keys: null, providers: [] };
 
 export type Listing =
   | { readonly kind: "reading" }
@@ -61,11 +70,21 @@ export const useAccounts = (
       setListing({ kind: "refused", why: offers.why });
       return;
     }
+    const found = await Promise.all(
+      programs.map(async ({ program }) => {
+        if (calls.providers === undefined) return NO_PROVIDERS;
+        const outcome = outcomeOf(await calls.providers(program));
+        return outcome.kind === "answer" ? outcome.answer : NO_PROVIDERS;
+      }),
+    );
+    if (request !== latest.current) return;
     const retries = offers?.kind === "answer" ? offers.answer : [];
     setListing(
       current(
-        programs.map((program) => ({
+        programs.map((program, index) => ({
           ...program,
+          providers: found[index]?.providers ?? [],
+          takesKeys: found[index]?.keys ?? null,
           retries: retries.filter((one) => one.program === program.program),
         })),
         timers.now(),
