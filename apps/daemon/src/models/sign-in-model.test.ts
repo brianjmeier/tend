@@ -13,6 +13,7 @@ import {
   matchEvidence,
   ProgramName,
   providerId,
+  separateFrom,
   type ModelOffer,
   type ProviderChoice,
 } from "../../../../packages/protocol/src/index";
@@ -237,8 +238,7 @@ describe("what was saved before providers were told apart", () => {
   };
 
   test("a model chosen then still runs, on the provider that has it", () => {
-    const before = modelIdentity(PI, kimi, [], providerId("local", own));
-    expect(before.startsWith("separate.")).toBe(true);
+    const before = separateFrom(providerId("local", own), kimi);
     expect(plan(chose(before)).routes).toMatchObject([
       { credential: LITELLM, model: kimi.id },
     ]);

@@ -130,7 +130,7 @@ requires a provider that offers the exact effort.
 A gateway model shows who serves it and in which region, read from its ID:
 `litellm/fireworks/global/kimi-k3` is Fireworks · Global. When the ID names
 no region Tend knows, it says the region is unknown. The same gateway ID on two
-keys is one model. Two regions are two models, each with its own row, and a
+keys or two machines is one model. Two regions are two models, each with its own row, and a
 model chosen in one region runs only there.
 
 A release chosen without a region also runs on a gateway that lists it in one,

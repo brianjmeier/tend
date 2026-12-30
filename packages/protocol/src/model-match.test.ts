@@ -436,6 +436,10 @@ describe("a model Pi reaches through a gateway", () => {
   const signedIn = listedBy({ kind: "tag", name: "signin.litellm" });
   const base = listedBy({ kind: "tag", name: "base" });
   const backup = listedBy({ kind: "tag", name: "backup" });
+  const elsewhere = providerId("devbox", {
+    account: { program, credential: { kind: "own" } },
+    instance: null,
+  });
   const routed = (id: string, name = "Kimi K3") => ({
     ...offer(id, name),
     route: id.slice(0, id.lastIndexOf("/")),
@@ -447,18 +451,21 @@ describe("a model Pi reaches through a gateway", () => {
       "separate." + markOf([listing, global.id, matchEvidence(global)]),
     );
 
-  test("is one model on every key, under the ID an earlier Tend gave it, and regions stay apart", () => {
+  test("is one model on every key and every machine, and regions stay apart", () => {
     const rows = groupModels(
-      [signedIn, base, backup].map((provider) => ({
+      [signedIn, base, backup, elsewhere].map((provider) => ({
         program,
         provider,
         models: [global, us],
       })),
     );
     expect(rows.map(({ id, offers }) => [String(id), offers.length])).toEqual([
-      [String(savedFrom(own)), 3],
-      [expect.stringMatching(/^separate\./), 3],
+      [global.id, 4],
+      [us.id, 4],
     ]);
+    expect(
+      exactOffer(program, [us, global], global.id, null, [], elsewhere)?.id,
+    ).toBe(global.id);
   });
 
   test("chosen earlier runs on a key added since, and chosen under one key alone runs there", () => {

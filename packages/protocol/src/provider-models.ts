@@ -179,7 +179,7 @@ export function modelIdentity(
       identity,
     )
   )
-    return separateFrom(listing, m);
+    return namesItsProvider(m) ? m.id : separateFrom(listing, m);
   return identity;
 }
 
