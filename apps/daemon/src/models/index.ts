@@ -1025,7 +1025,7 @@ export const models = (options: ModelsOptions): Models => {
     by: Hand,
   ): Promise<Answer> => {
     const was = activePin(tendy);
-    if (was === null) return refused("invalid", `${tendy} is not pinned.`);
+    if (was === null) return doneAll({ unpinned: null, by });
     await keep(tendy, (kept) => ({
       ...kept,
       pin: null,

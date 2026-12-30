@@ -6025,7 +6025,7 @@ describe("pins are on the record", () => {
       "provider",
       "denied",
       { kind: "done", done: { unpinned: "provider", by: PERSON } },
-      "invalid",
+      "done",
       "unknown",
     ]);
     await b.stop();

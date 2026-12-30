@@ -1863,3 +1863,16 @@ test("a choice at Home that frees a garden leaves the trouble its Tendy has with
     await daemon.stop();
   }
 });
+
+test("following the default is agreed to when the Tendy already follows it", async () => {
+  const daemon = await withLocalSignIns();
+  try {
+    const answer = await rpcAnswer(daemon, "tendy.pick", daemon.app, {
+      tendy: daemon.home,
+      change: { kind: "inherit" },
+    });
+    expect(answer.kind).toBe("done");
+  } finally {
+    await daemon.stop();
+  }
+});
