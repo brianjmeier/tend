@@ -815,7 +815,6 @@ const WATCHED = `
     return { left, top, right, bottom };
   };
   const frames = async (many) => { for (let n = 0; n < many; n++) await phone.frame(); };
-  const stillAt = async (read) => JSON.parse(await phone.still(() => JSON.stringify(read())));
   const over = (one, other) =>
     Math.min(one.right, other.right) - Math.max(one.left, other.left) > 0.5 &&
     Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top) > 0.5;
@@ -866,7 +865,8 @@ for (const [width, height, on] of [
             await view.evaluate(`(async () => {
               ${WATCHED}
               phone.wrote("One line");
-              const before = await stillAt(() => boxOf("[data-composer]"));
+              await frames(3);
+              const before = boxOf("[data-composer]");
               phone.asked(${JSON.stringify(QUESTION)}, 0);
               await phone.ready("[data-ask-notice]");
               const after = boxOf("[data-composer]");
@@ -985,8 +985,9 @@ for (const [fromEnd, question] of [
             const log = document.querySelector("[data-transcript]");
             const end = () => log.scrollHeight - log.clientHeight;
             log.scrollTop = end() - ${fromEnd};
+            await frames(3);
             const read = () => Math.round(boxOf("[data-transcript] [data-column]").top);
-            const at = await stillAt(read);
+            const at = read();
             const seen = [];
             const watch = async (many) => {
               for (let n = 0; n < many; n++) {
@@ -1030,7 +1031,8 @@ for (const [width, height] of [
                 ["[data-bubble]", "[data-composer]", "[data-transcript]", "[data-shell-body]", "[data-board-column]"].map(boxOf),
               );
               phone.wrote("One line");
-              const before = await phone.still(placed);
+              await frames(3);
+              const before = placed();
               let moved = 0;
               let left = 0;
               const watch = async (many) => {
@@ -1044,7 +1046,7 @@ for (const [width, height] of [
               await watch(40);
               const seen = await eachBox("[data-bubble-name]");
               phone.wrote("One line");
-              await phone.still(placed);
+              await frames(3);
               dismissed();
               await watch(20);
               return { moved, left, seen, gone: document.querySelector("[data-ask-notice]") === null };
@@ -1139,7 +1141,8 @@ for (const [width, height, still] of [
           expect(
             await view.evaluate(`(async () => {
               ${WATCHED}
-              const before = await phone.still(() => JSON.stringify(boxOf("[data-new-garden] [data-composer]")));
+              await frames(3);
+              const before = JSON.stringify(boxOf("[data-new-garden] [data-composer]"));
               phone.asked(${JSON.stringify(QUESTION)}, 0);
               await phone.ready("[data-ask-notice]");
               await frames(3);
@@ -1177,7 +1180,8 @@ for (const [width, height] of [
                   ["[data-bubble]", "[data-composer]", "[data-transcript]", "[data-shell-body]", "[data-board-column]"].map(boxOf),
                 );
                 phone.wrote("One line");
-                const before = await phone.still(placed);
+                await frames(3);
+                const before = placed();
                 phone.asked(${JSON.stringify(question)}, 0);
                 await phone.ready("[data-ask-notice]");
                 await frames(20);
