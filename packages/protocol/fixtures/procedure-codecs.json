@@ -1665,7 +1665,23 @@
             "list": {
               "struct": {
                 "tag": "text",
-                "provider": "text"
+                "provider": {
+                  "nullable": "text"
+                },
+                "spent": {
+                  "nullable": {
+                    "struct": {
+                      "window": "text",
+                      "until": {
+                        "nullable": "at"
+                      },
+                      "reason": {
+                        "nullable": "text"
+                      },
+                      "occurrence": "whole"
+                    }
+                  }
+                }
               }
             }
           }

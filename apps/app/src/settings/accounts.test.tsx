@@ -1629,7 +1629,9 @@ test("a key for Pi names its provider and asks for no address, and is listed wit
     providers: async () => ({
       keys: { address: "known" },
       named:
-        inputs.length === 0 ? [] : [{ tag: "api.k1", provider: "litellm" }],
+        inputs.length === 0
+          ? []
+          : [{ tag: "api.k1", provider: "litellm", spent: null }],
       providers: [
         { id: "openai-codex", how: "signIn", models: 9, spent: null },
         { id: "litellm", how: "key", models: 40, spent: null },

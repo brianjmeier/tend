@@ -374,10 +374,7 @@ test("a release a locked key lists in one region can be chosen, and an older sav
       { ...opts.available[1]!, models: [regional.id] },
     ],
   };
-  const { view, writes, press } = open(
-    { model: null, effort: null, lock },
-    options,
-  );
+  const { view, writes } = open({ model: null, effort: null, lock }, options);
   const row = view
     .getAllByRole("button", { name: /Claude Opus 5.6/ })
     .find((one) => !one.textContent?.includes("US"))!;

@@ -2,7 +2,7 @@ import { Select } from "../kit/select";
 import { useState, type ReactNode } from "react";
 import {
   matchEvidence,
-  listingId,
+  providerId,
   compatibleAlias,
   providerSelection,
   awaitsAChoice,
@@ -226,7 +226,7 @@ export function ModelMatches({
   const groups = catalogRows(options);
   const offers = options.providers.connections.flatMap((connection) => {
     const { account, offers } = connection;
-    const provider = listingId(options.machine, connection);
+    const provider = providerId(options.machine, connection);
     const entry = {
       name: account.program,
       shown: providerWords(options, account).name,

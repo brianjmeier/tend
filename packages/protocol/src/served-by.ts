@@ -1,3 +1,4 @@
+import { isRegionPath } from "./model-names";
 import { providerName } from "./sign-ins";
 
 const HOSTS: Readonly<Record<string, string>> = {
@@ -12,24 +13,38 @@ const HOSTS: Readonly<Record<string, string>> = {
   vertex_ai: "Vertex AI",
 };
 
-const REGION =
-  /^(?:global|us|eu|uk|apac|(?:us|eu|ap|ca|sa|me|af|asia|europe)-[a-z]+-?\d+)$/i;
-
-const REGION_NAMES: Readonly<Record<string, string>> = {
-  global: "Global",
-  us: "US",
-  eu: "EU",
-  uk: "UK",
-  apac: "APAC",
-};
-
 const regionName = (region: string): string =>
-  REGION_NAMES[region.toLowerCase()] ?? region;
+  region.toLowerCase() === "global"
+    ? "Global"
+    : /^[a-z]{2,5}$/i.test(region)
+      ? region.toUpperCase()
+      : region;
+
+const between = (_: string, index: number, path: readonly string[]) =>
+  index > 0 && index < path.length - 1;
+
+export const namesARegion = (model: string): boolean =>
+  model.split("/").filter(between).some(isRegionPath);
+
+export const regionless = (model: string): string =>
+  model
+    .split("/")
+    .filter((part, ...at) => !between(part, ...at) || !isRegionPath(part))
+    .join("/");
 
 export const servedBy = (model: string): string | null => {
-  const [provider, host, ...rest] = model.split("/");
-  if (!provider || !host) return null;
-  if (rest.length === 0) return providerName(provider);
-  const region = rest.slice(0, -1).find((part) => REGION.test(part));
-  return `${HOSTS[host] ?? host} · ${region === undefined ? "region not stated" : regionName(region)}`;
+  const [provider, ...rest] = model.split("/");
+  if (!provider || rest.length === 0) return null;
+  const middle = rest.slice(0, -1);
+  const through = HOSTS[provider] ?? providerName(provider);
+  const region = middle.find((part) => isRegionPath(part));
+  const host =
+    middle.flatMap((part) => HOSTS[part] ?? [])[0] ??
+    (region === undefined
+      ? null
+      : (middle.find((part) => part !== region) ?? null));
+  if (region !== undefined) return `${host ?? through} · ${regionName(region)}`;
+  return host === null || host === through
+    ? through
+    : `${host} via ${through} · region unknown`;
 };

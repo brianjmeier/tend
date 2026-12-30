@@ -571,7 +571,11 @@ const REPEATS: ReadonlySet<ShellCommand["kind"]> = new Set([
 export const isEditable = (target: EventTarget | null): boolean => {
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable) return true;
-  return target.closest("input, textarea, select, [contenteditable]") !== null;
+  return (
+    target.closest(
+      "input, textarea, select, [role=combobox], [contenteditable]",
+    ) !== null
+  );
 };
 
 export const writesText = (target: EventTarget | null): boolean => {

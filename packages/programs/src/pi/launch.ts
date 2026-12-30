@@ -9,7 +9,6 @@ import {
   type LaunchRefusal,
   type McpServer,
 } from "../index";
-import { heldBy } from "../../../protocol/src/index";
 import { prepareHome } from "../home";
 import { onDaemon, type Daemon, type Vars } from "../environment";
 import { LAST_REPLY_KEY } from "./pace";
@@ -314,11 +313,8 @@ export const launchEnv = (
   daemon: Daemon,
   prepared: Prepared,
 ): Vars => {
-  const held = heldBy(plan.route.credential);
-  const tag: Vars = held.kind === "name" ? [[TAG_VARIABLE, held.name]] : [];
   return onDaemon(
     daemon,
-    tag,
     prepared.home,
     Object.entries(plan.mcp.env),
     Object.entries(plan.hook?.env ?? {}),

@@ -1,6 +1,6 @@
 import {
   answersTo,
-  listingId,
+  providerId,
   providerSelection,
   sameModelAccount,
   OWN_SIGN_IN,
@@ -74,7 +74,7 @@ export const modelControls = (picks: Picks): ModelControls => {
         on.program,
         offer,
         catalog.matches,
-        listingId(options.machine, connection),
+        providerId(options.machine, connection),
       );
       const selected = providerSelection(
         catalog.personal,

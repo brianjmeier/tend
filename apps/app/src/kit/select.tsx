@@ -46,7 +46,7 @@ function Options({ options }: { readonly options: readonly SelectOption[] }) {
 export function Select({
   label,
   value,
-  placeholder = "",
+  placeholder = "Choose…",
   options,
   groups = [],
   onChoose,

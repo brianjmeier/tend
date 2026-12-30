@@ -8,7 +8,6 @@ import type {
 import {
   type RetryOffer,
   type QuotaSnapshot,
-  retryableQuota,
   CREDENTIAL_WORDS,
   limitKindWords,
   OWN_SIGN_IN_WORDS,
@@ -220,9 +219,14 @@ const providerOfKey = (
   { named }: ListedAccounts,
   tag: string,
 ): string | null => {
-  const provider = named.find((one) => one.tag === tag)?.provider;
-  return provider === undefined ? null : providerName(provider);
+  const provider = named.find((one) => one.tag === tag)?.provider ?? null;
+  return provider === null ? null : providerName(provider);
 };
+
+const spentOn = (
+  { named }: ListedAccounts,
+  tag: string,
+): QuotaSnapshot | null => named.find((one) => one.tag === tag)?.spent ?? null;
 
 const UNDER_NAME = "row-inset-5.5";
 
@@ -501,7 +505,7 @@ function Account({
   act,
   reread,
 }: {
-  readonly row: AccountRow;
+  readonly row: Signable;
   readonly program: ProgramName;
   readonly signs: Signs;
   readonly clock: Clock;
@@ -510,18 +514,6 @@ function Account({
   readonly reread: () => Promise<void>;
 }) {
   const spent = row.spent === null ? null : spentWords(row.spent, clock);
-  if (row.kind === "tag")
-    return (
-      <KeyAccount
-        row={row}
-        label={row.name}
-        facts={[]}
-        program={program}
-        spent={spent}
-        calls={calls}
-        act={act}
-      />
-    );
   const underWay =
     signs.underWay.find((one) =>
       sameSignIn(one.account, signInAccountOf(row)),
@@ -660,6 +652,7 @@ function SignableAccount({
 function KeyAccount({
   row,
   label,
+  again,
   facts,
   program,
   spent,
@@ -667,6 +660,7 @@ function KeyAccount({
   act,
 }: {
   readonly label: string;
+  readonly again: QuotaSnapshot | null;
   readonly facts: readonly (string | null)[];
   readonly row: Extract<AccountRow, { readonly kind: "tag" }>;
   readonly program: ProgramName;
@@ -689,7 +683,17 @@ function KeyAccount({
         />
       }
       status={standing(row.spent, null)}
-      press={null}
+      press={
+        again === null ? null : (
+          <TryAgain
+            onPress={() =>
+              void act(() =>
+                calls.retry(program, { kind: "tag", name: row.name }, again),
+              )
+            }
+          />
+        )
+      }
       more={
         <More
           name={label}
@@ -747,9 +751,7 @@ function ProviderSignIn({
       }
       status={standing(spent, null)}
       press={
-        spent !== null && retryableQuota(spent) ? (
-          <TryAgain onPress={() => onRetry(spent)} />
-        ) : null
+        spent !== null ? <TryAgain onPress={() => onRetry(spent)} /> : null
       }
       more={null}
       under={null}
@@ -1042,13 +1044,14 @@ export function AccountsOf({
                   key={row.kind === "own" ? "own" : row.name}
                   data-list-item=""
                 >
-                  {api && row.kind === "tag" ? (
+                  {row.kind === "tag" ? (
                     <KeyAccount
                       row={row}
-                      label={api.label}
+                      label={api?.label ?? row.name}
+                      again={spentOn(accounts, row.name)}
                       facts={[
-                        providerOfKey(accounts, api.tag),
-                        hostOf(api.endpoint) || null,
+                        providerOfKey(accounts, row.name),
+                        api ? hostOf(api.endpoint) || null : null,
                       ]}
                       program={program}
                       spent={

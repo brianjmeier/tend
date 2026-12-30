@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   retryableQuota,
+  type AccountSpent,
   type KeysTaken,
+  type ProgramName,
   type ProgramAccounts,
   type ProgramProvider,
   type ProgramProviders,
@@ -32,15 +34,20 @@ export type Listing =
 
 const RECHECK_MS = 60_000;
 
+const still =
+  (now: number) =>
+  <R extends { readonly spent: AccountSpent | null }>(row: R): R =>
+    row.spent?.until && Date.parse(row.spent.until) <= now
+      ? { ...row, spent: null }
+      : row;
+
 const current = (programs: readonly Listed[], now: number): Listing => ({
   kind: "read",
   programs: programs.map((program) => ({
     ...program,
-    accounts: program.accounts.map((row) =>
-      row.spent?.until && Date.parse(row.spent.until) <= now
-        ? { ...row, spent: null }
-        : row,
-    ),
+    accounts: program.accounts.map(still(now)),
+    providers: program.providers.map(still(now)),
+    named: program.named.map(still(now)),
   })),
 });
 
@@ -49,6 +56,10 @@ export const useAccounts = (
 ): { readonly listing: Listing; readonly read: () => Promise<void> } => {
   const timers = useTimers();
   const latest = useRef(0);
+  const known = useMemo(
+    () => (void calls, new Map<ProgramName, ProgramProviders>()),
+    [calls],
+  );
   const [listing, setListing] = useState<Listing>({ kind: "reading" });
   const read = useCallback(async (): Promise<void> => {
     const request = ++latest.current;
@@ -62,7 +73,9 @@ export const useAccounts = (
     const canRetry = programs.some((p) =>
       p.accounts.some(
         (row) =>
-          row.kind !== "tag" && row.spent !== null && retryableQuota(row.spent),
+          row.kind !== "tag" &&
+          row.spent !== null &&
+          (retryableQuota(row.spent) || p.signsIn === "none"),
       ),
     );
     const offers = canRetry ? outcomeOf(await calls.retryable()) : null;
@@ -78,7 +91,8 @@ export const useAccounts = (
     const found = await Promise.all(
       programs.map(async ({ program }) => {
         const outcome = outcomeOf(await calls.providers(program));
-        return outcome.kind === "answer" ? outcome.answer : NO_PROVIDERS;
+        if (outcome.kind === "answer") known.set(program, outcome.answer);
+        return known.get(program) ?? NO_PROVIDERS;
       }),
     );
     if (request !== latest.current) return;
@@ -95,14 +109,14 @@ export const useAccounts = (
         timers.now(),
       ),
     );
-  }, [calls, timers]);
+  }, [calls, known, timers]);
   useEffect(() => void read(), [read]);
   useEffect(() => {
     if (listing.kind !== "read") return;
     const now = timers.now();
     const next = Math.min(
       ...listing.programs.flatMap((program) =>
-        program.accounts.flatMap(({ spent }) =>
+        [...program.accounts, ...program.providers].flatMap(({ spent }) =>
           spent?.until ? [Date.parse(spent.until) - now] : [],
         ),
       ),

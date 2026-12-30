@@ -11,7 +11,6 @@ import {
   accountNamed,
   heldBy,
   providerId,
-  listingId,
   sameModelAccount,
   sameJson,
   servedBy,
@@ -70,7 +69,7 @@ export function providerWords(options: ModelOptions, a: MapCard) {
 const listingsOf = (options: ModelOptions) =>
   options.providers.connections.map((c) => ({
     program: c.account.program,
-    provider: listingId(options.machine, c),
+    provider: providerId(options.machine, c),
     models: c.offers,
   }));
 export const catalogRows = (options: ModelOptions) =>

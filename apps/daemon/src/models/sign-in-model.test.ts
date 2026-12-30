@@ -8,7 +8,6 @@ import {
 import {
   heldBy,
   isModelBanned,
-  listingId,
   ModelId,
   modelIdentity,
   matchEvidence,
@@ -32,7 +31,7 @@ const offerOf = (id: string, preferred = false): ModelOffer => ({
   efforts: [],
   defaultEffort: null,
   preferred,
-  route: null,
+  route: id.includes("/") ? id.slice(0, id.lastIndexOf("/")) : null,
   price: null,
   context: null,
   output: null,
@@ -139,6 +138,37 @@ describe("a program signed in to several providers", () => {
     ]);
   });
 
+  test("a program whose one sign-in is a subscription runs before a provider another program is signed in to", () => {
+    const claude = ProgramName.spelled("claude-code");
+    const opus = offerOf("claude-opus-5-5");
+    const viaPi = offerOf("anthropic/claude-opus-5-5");
+    const { routes } = resolveProviders({
+      machine: "local",
+      role: null,
+      defaults: [],
+      personal: chose("claude-opus-5-5"),
+      matches: [],
+      entries: [
+        ...programConnections(
+          PI,
+          { kind: "many", how: () => "signIn" },
+          [],
+          () => [viaPi],
+        ),
+        ...programConnections(
+          claude,
+          { kind: "one", billing: "subscription" },
+          [],
+          () => [opus],
+        ),
+      ],
+      restriction: () => null,
+      ban: () => null,
+      fence: ANYTHING,
+    });
+    expect(routes.map(({ program }) => program)).toEqual([claude, PI]);
+  });
+
   test("a provider the program no longer lists is gone with its models", () => {
     expect(
       plan(null, [codex]).connections.map((one) =>
@@ -229,7 +259,7 @@ describe("what was saved before providers were told apart", () => {
             model,
           },
         ],
-        listingId("local", now),
+        providerId("local", now),
       ),
     ).toBe(model);
   });

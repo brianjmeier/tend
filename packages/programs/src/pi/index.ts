@@ -13,7 +13,14 @@ import {
 } from "../index";
 import { FOUR_IMAGES } from "../attachments";
 import { onDaemon } from "../environment";
-import { admitted, launchArgs, launchEnv, prepare, toolsAt } from "./launch";
+import {
+  admitted,
+  launchArgs,
+  launchEnv,
+  prepare,
+  TAG_VARIABLE,
+  toolsAt,
+} from "./launch";
 import { exchanged, MODELS_CWD, unavailable } from "../models";
 import type { ApiConnection } from "../auth";
 import { missing } from "../launch-refusals";
@@ -46,7 +53,7 @@ export type PiOptions = {
 };
 
 const NO_KEY_HELD =
-  "Tend holds no key for this provider any more. Check Providers in Settings.";
+  "Tend cannot use the key for this provider: the key is gone, or Pi now reaches the provider at another address. Add the key again under Programs and models in Settings.";
 
 const keyFor = async (
   world: World,
@@ -55,9 +62,12 @@ const keyFor = async (
   folder: string,
 ): Promise<OnKey | LaunchRefusal> => {
   const name = keyNameOf(credential);
-  if (name === null || heldBy(credential).kind !== "key") return NO_KEY;
+  if (name === null) return NO_KEY;
   const held = await options.api(name);
-  return held === null ? missing(NO_KEY_HELD) : onKey(world, folder, held);
+  if (held !== null) return onKey(world, folder, held);
+  return heldBy(credential).kind === "name"
+    ? { args: [], env: [[TAG_VARIABLE, name]] }
+    : missing(NO_KEY_HELD);
 };
 
 export const pi = (world: World, options: PiOptions): Program => ({

@@ -1,4 +1,5 @@
 import {
+  heldBy,
   credentialOf,
   providerOf,
   runsOnKey,
@@ -7,7 +8,7 @@ import {
   providerDefaults,
   answersTo,
   modelIdentity,
-  listingId,
+  providerId,
   namesProgramDefault,
   reportedIdentity,
   type ModelId,
@@ -180,7 +181,7 @@ export const namesADefault =
     namesProgramDefault(
       entries.map(({ account, instance, catalog }) => ({
         program: account.program,
-        provider: listingId(machine, { account, instance }),
+        provider: providerId(machine, { account, instance }),
         models: catalog ?? [],
       })),
       model,
@@ -239,7 +240,7 @@ export function resolveProviders(input: ProviderInputs) {
       const why =
         restriction(account) ??
         (catalog === null ? "Model catalog unavailable" : null);
-      const id = listingId(machine, { account, instance });
+      const id = providerId(machine, { account, instance });
       const offers = why
         ? []
         : listed.filter((m) =>
@@ -266,7 +267,7 @@ export function resolveProviders(input: ProviderInputs) {
         defaultAllowed,
       };
     })
-    .sort((a, b) => rank[a.billing] - rank[b.billing]);
+    .sort((a, b) => rankOf(a) - rankOf(b));
   const routes = providers.flatMap((connection): Route[] => {
     const offered = connectionOffer(connection, machine, pick, matches);
     return offered
@@ -300,7 +301,15 @@ export function resolveProviders(input: ProviderInputs) {
 }
 
 export type ProviderPlan = ReturnType<typeof resolveProviders>;
-const rank = { subscription: 0, managed: 1, key: 2 };
+const RANK = { subscription: 0, managed: 2, key: 3 };
+const rankOf = ({
+  account,
+  billing,
+}: Pick<ProviderEntry, "account" | "billing">): number =>
+  RANK[billing] +
+  (billing === "subscription" && heldBy(account.credential).kind === "signIn"
+    ? 1
+    : 0);
 
 export function providerRecovery(
   plan: ProviderPlan,

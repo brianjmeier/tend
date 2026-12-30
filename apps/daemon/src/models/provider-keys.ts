@@ -37,10 +37,7 @@ export function providerKeys(
   world: Pick<World, "files" | "env">,
   adapters: Adapters,
   store: SecretStore,
-  models: Pick<
-    Models,
-    "accounts" | "addAccount" | "removeAccount" | "schedule"
-  >,
+  models: Pick<Models, "accounts" | "addAccount" | "holdKey" | "removeAccount">,
   programs: () => readonly ProgramEntry[],
   id: () => string,
 ) {
@@ -81,7 +78,16 @@ export function providerKeys(
         return refused("invalid", "Enter an API key.");
       if (models.accounts().some((one) => one.api?.label === label))
         return refused("invalid", "Choose a different provider name.");
-      const name = keyNamed(id());
+      const saved = models
+        .accounts()
+        .find(
+          (one) =>
+            one.account.program === program &&
+            !one.api &&
+            isNamed(one.account.credential, label),
+        );
+      const name =
+        (saved && keyNameOf(saved.account.credential)) ?? keyNamed(id());
       const secret = secretId(name);
       try {
         await store.keep(secret, key);
@@ -91,30 +97,16 @@ export function providerKeys(
           "Could not save the API key in this machine’s secret store.",
         );
       }
-      let saved = false;
+      const api = { label, provider, endpoint, executable: entry.executable };
+      let held = false;
       try {
-        const result = await models.addAccount(
-          program,
-          { kind: "tag", name },
-          { label, provider, endpoint, executable: entry.executable },
-        );
-        saved = result.kind === "done";
-        const before = models
-          .accounts()
-          .find(
-            ({ account }) =>
-              account.program === program && isNamed(account.credential, label),
-          );
-        if (saved && before) {
-          await models.schedule(
-            { program, credential: { kind: "tag", name } },
-            before.resets,
-          );
-          await models.removeAccount(before.account);
-        }
+        const result = await (saved
+          ? models.holdKey(saved.account, api)
+          : models.addAccount(program, { kind: "tag", name }, api));
+        held = result.kind === "done";
         return result;
       } finally {
-        if (!saved) await store.remove(secret);
+        if (!held) await store.remove(secret);
       }
     });
   const remove = (program: ProgramName, tag: string): Promise<Answer> =>
@@ -137,10 +129,11 @@ export function providerKeys(
     const { keys } = adapters[entry.kind].auth;
     if (!api || !keys || !entry.on || api.executable !== entry.executable)
       return null;
-    if (keys.address === "asked") {
-      const now = keys.endpoint(api.endpoint);
-      if (now.kind === "none" || now.endpoint !== api.endpoint) return null;
-    }
+    const now =
+      keys.address === "asked"
+        ? keys.endpoint(api.endpoint)
+        : await keys.endpoint(world, api.provider ?? "");
+    if (now.kind === "none" || now.endpoint !== api.endpoint) return null;
     const key = await store.read(secretId(name)).catch(() => null);
     return key ? { key, provider: api.provider, endpoint: api.endpoint } : null;
   };

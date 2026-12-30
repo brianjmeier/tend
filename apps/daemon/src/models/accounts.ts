@@ -40,7 +40,7 @@ import { done, refused } from "../../../../packages/tend/src/answers";
 import type { World } from "../../../../packages/world/src/index";
 import type { DaemonScope } from "../scope/daemon-runtime";
 import type { Report } from "../scope/task";
-import { parseReset, sameAccount, type Account } from "./ledger";
+import { parseReset, sameAccount, SIGNED_OUT, type Account } from "./ledger";
 import type { Added, Models } from "./index";
 import { signIns, type Signing } from "./sign-in";
 import { publicKeys, signInOf } from "./providers";
@@ -199,15 +199,18 @@ export const accounts = (options: AccountsOptions): Accounts => {
     const keys = entry === null ? null : adapters[entry.kind].auth.keys;
     return {
       keys: keys === null ? null : { address: keys.address },
-      named: models
-        .accounts()
-        .flatMap(({ account, api }) =>
-          account.program === program &&
-          account.credential.kind !== "own" &&
-          api?.provider
-            ? [{ tag: account.credential.name, provider: api.provider }]
-            : [],
-        ),
+      named: models.accounts().flatMap(({ account, api }) => {
+        const tag = keyNameOf(account.credential);
+        return account.program === program && tag !== null
+          ? [
+              {
+                tag,
+                provider: api?.provider ?? null,
+                spent: models.spent(account),
+              },
+            ]
+          : [];
+      }),
       providers: options.signIns(program).flatMap((one) => {
         const account = signInOf(program, one.id);
         return account === null
@@ -216,6 +219,11 @@ export const accounts = (options: AccountsOptions): Accounts => {
       }),
     };
   };
+  const startsSignIn = (program: ProgramName): boolean => {
+    const entry = entryOf(program);
+    const takes = entry === null ? null : takesOf(entry);
+    return takes?.kind === "home" && takes.home.signIn !== null;
+  };
   const retryable = (): readonly RetryOffer[] =>
     programs()
       .flatMap(accountsOf)
@@ -223,7 +231,7 @@ export const accounts = (options: AccountsOptions): Accounts => {
         const spent = models.spent({ program, credential });
         return (credential.kind === "own" || credential.kind === "home") &&
           spent !== null &&
-          retryableQuota(spent)
+          (retryableQuota(spent) || !startsSignIn(program))
           ? [{ program, account: credential, spent }]
           : [];
       });
@@ -340,6 +348,10 @@ export const accounts = (options: AccountsOptions): Accounts => {
       ? ({ kind: "found", account: itsOwn } as const)
       : named(program, target.kind === "own" ? "" : target.name);
     if (found.kind === "refused") return refused("invalid", found.why);
+    if (spent.window === SIGNED_OUT && !startsSignIn(program)) {
+      await models.signedIn(found.account);
+      return done("retrying", spent.window);
+    }
     if (
       found.account.credential.kind !== target.kind ||
       !(await models.retryQuota(found.account, spent))

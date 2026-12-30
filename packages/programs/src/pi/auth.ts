@@ -35,6 +35,15 @@ const keepsKeysPrivate = (address: string): boolean => {
   );
 };
 
+const addressesIn = (value: unknown): readonly string[] =>
+  Array.isArray(value)
+    ? value.flatMap(addressesIn)
+    : isRecord(value)
+      ? Object.entries(value).flatMap(([name, one]) =>
+          name === "baseUrl" ? [String(one)] : addressesIn(one),
+        )
+      : [];
+
 export const AUTH: ProgramAuth = {
   takes: { kind: "none" },
   billing: managed,
@@ -59,13 +68,19 @@ export const AUTH: ProgramAuth = {
     address: "known",
     endpoint: async (world, provider) => {
       const own = (await configured(world))[provider];
-      if (!isRecord(own) || own.baseUrl === undefined)
-        return { kind: "endpoint", endpoint: "" };
-      return typeof own.baseUrl === "string" && keepsKeysPrivate(own.baseUrl)
-        ? { kind: "endpoint", endpoint: own.baseUrl }
+      const addresses = [...new Set(addressesIn(own))];
+      const [address = ""] = addresses;
+      if (addresses.length === 0) return { kind: "endpoint", endpoint: "" };
+      if (!addresses.every(keepsKeysPrivate))
+        return {
+          kind: "none",
+          why: "Pi reaches this provider at an address that is not https.",
+        };
+      return addresses.length === 1 && isRecord(own) && own.baseUrl === address
+        ? { kind: "endpoint", endpoint: address }
         : {
             kind: "none",
-            why: "Pi reaches this provider at an address that is not https.",
+            why: "Pi reaches some models of this provider at an address of their own, so one key cannot be held for it.",
           };
     },
   },

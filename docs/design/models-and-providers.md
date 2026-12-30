@@ -91,15 +91,17 @@ What a sign-in is can be told from its saved name alone, by
 | Any other name        | A name an add-on of yours turns into a key |
 
 **A key for Pi** is for one provider Pi lists. Tend reads the address from
-Pi's own settings and keeps it with the key. A later change of address needs
-the key to be added again. The key reaches Pi through its environment, and an
-add-on takes it out before the agent starts. It wins over a key Pi stored. Pi
-is asked for its models with the key too, so the list matches what the key
-can run. OpenCode 2 ignores a second key for a provider it is already signed
-in to, so Tend offers none there.
+Pi's own settings and keeps it with the key. If Pi later uses another address,
+Tend stops using the key until you add it again. The key reaches Pi through its
+environment and wins over a key Pi stored. The programs an agent starts do not
+get it. Another program of the same person could still read it from Pi while Pi
+runs, as it could read the keys Pi stores itself. Pi is asked for its models
+with the key too, so the list matches what the key can run. OpenCode 2 ignores
+a second key for a provider it is already signed in to, so Tend offers none
+there.
 
-A key given the name of an earlier saved name takes its place and its daily
-reset. Until then the saved name still works as before.
+A key given the name of an earlier saved name is held under that name, so its
+daily reset, bans and limits stay. Until then the saved name works as before.
 
 A choice, match, ban or role limit saved on the program's own sign-in also
 covers the providers it is signed in to.
@@ -124,10 +126,10 @@ suffixes. The picker lists the combined effort options. Each actual call
 requires a provider that offers the exact effort.
 
 A gateway model shows who serves it and in which region, read from its ID:
-`litellm/fireworks/global/kimi-k3` is Fireworks · Global. An ID that names no
-region says so. The same gateway ID on two keys is one model. Two regions are
-two models, each with its own row, and a model chosen in one region runs only
-there.
+`litellm/fireworks/global/kimi-k3` is Fireworks · Global. When the ID names
+no region Tend knows, it says the region is unknown. The same gateway ID on two
+keys is one model. Two regions are two models, each with its own row, and a
+model chosen in one region runs only there.
 
 A release chosen without a region also runs on a gateway that lists it in one,
 in the usual provider order. So when Claude Code is used up, Opus 5.5 can go on
@@ -171,7 +173,8 @@ After a transient failure the retry time applies to that turn alone.
 If the next provider also fails, Tend can wake at the first retry time.
 A content refusal stops the attempt. If output or a tool action has begun,
 Tend reports the interruption and avoids automatically repeating the work.
-A provider change starts a fresh session with a conversation handoff.
+A provider change starts a fresh session with a conversation handoff. Moving
+between two providers one program is signed in to keeps the session.
 
 A Tendy says it needs help while no chosen account can run it, and stops
 saying so as soon as one can. Trouble with the program itself stays until

@@ -1976,7 +1976,7 @@
   },
   "accounts.providers": {
     "keys": { "address": "known" },
-    "named": [{ "tag": "api.k1", "provider": "litellm" }],
+    "named": [{ "tag": "api.k1", "provider": "litellm", "spent": null }],
     "providers": [
       { "id": "openai-codex", "how": "signIn", "models": 9, "spent": null }
     ]

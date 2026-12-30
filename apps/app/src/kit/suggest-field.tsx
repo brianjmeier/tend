@@ -39,8 +39,9 @@ export function SuggestField({
         placeholder={placeholder}
         className={cx(FIELD, "w-full")}
         onKeyDown={(event) => {
-          if (event.key === "Escape" && open) {
-            event.stopPropagation();
+          if (event.key === "Escape") {
+            event.preventBaseUIHandler();
+            if (open) event.stopPropagation();
             setOpen(false);
           }
           if (

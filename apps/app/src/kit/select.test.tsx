@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, within } from "@testing-library/react";
 import { act, useState } from "react";
 
 import { chooseOption, optionsIn } from "../../test-support/select";
+import { lettersOf } from "../shell/keys";
 import { Select } from "./select";
 
 afterEach(cleanup);
@@ -39,6 +40,13 @@ test("shows its placeholder, offers every option, and shows the one chosen", asy
   await chooseOption(trigger, "Lemon");
   expect([heard, trigger.textContent]).toEqual([["l"], "Lemon"]);
   expect(document.querySelector("select")).toBeNull();
+});
+
+test("letters typed on a closed dropdown are its own, never a page shortcut", () => {
+  const view = render(<Fruit heard={() => {}} />);
+  expect(lettersOf(view.getByRole("combobox", { name: "Fruit" }))).toBe(
+    "field",
+  );
 });
 
 test("Escape closes the list alone and leaves what is around it open", async () => {

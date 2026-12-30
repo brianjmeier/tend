@@ -358,7 +358,7 @@ describe("after an update leaves work waiting for a choice", () => {
         ),
         ...programConnections(
           pi,
-          { kind: "many", how: () => "unknown" },
+          { kind: "one", billing: "managed" },
           [],
           () => [listed("openai-codex/gpt-6.1-sol")],
         ),

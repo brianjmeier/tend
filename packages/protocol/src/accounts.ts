@@ -309,7 +309,13 @@ export type KeysTaken = MessageOf<typeof keysTaken>;
 export const programProviders = message({
   keys: nullable(keysTaken),
   providers: list(programProvider),
-  named: list(message({ tag: text, provider: text })),
+  named: list(
+    message({
+      tag: text,
+      provider: nullable(text),
+      spent: nullable(quotaSnapshot),
+    }),
+  ),
 });
 export type ProgramProviders = MessageOf<typeof programProviders>;
 export const providersAsked = message({ machine: text, program: ProgramName });

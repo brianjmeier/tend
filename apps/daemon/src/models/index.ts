@@ -5,7 +5,6 @@ import {
   modelIdentity,
   awaitsAChoice,
   placeWordsOf,
-  listingId,
   SAFETY_REVIEWER,
   shaped,
   isRecord,
@@ -311,6 +310,10 @@ export type Models = {
   limit(tendy: TendyId, on: Route): LimitShown | null;
   lastRetry(tendy: TendyId): RetryRecord | null;
   forget(tendy: TendyId): Promise<void>;
+  holdKey(
+    of: Account,
+    api: NonNullable<CredentialSetup["api"]>,
+  ): Promise<Answer>;
   addAccount(
     program: ProgramName,
     credential: Added,
@@ -861,7 +864,7 @@ export const models = (options: ModelsOptions): Models => {
           route.program,
           offer,
           plan.matches,
-          listingId(port.machine, connection),
+          providerId(port.machine, connection),
         )
       : route.model;
     return {
@@ -1264,6 +1267,26 @@ export const models = (options: ModelsOptions): Models => {
     return doneAll({ added: name, program });
   };
 
+  const holdKey = async (
+    of: Account,
+    api: NonNullable<CredentialSetup["api"]>,
+  ): Promise<Answer> => {
+    await writer.commit(
+      (doc) =>
+        new Map<PartKey, Json | null>([
+          [
+            ACCOUNTS,
+            accountsIn(doc).map(({ account, resets, ...rest }) =>
+              sameAccount(account, of)
+                ? { account, resets, api }
+                : { account, resets, ...rest },
+            ),
+          ],
+        ]),
+    );
+    return doneAll({ added: api.label, program: of.program });
+  };
+
   const removeAccount = async (gone: Account): Promise<Answer> => {
     if (!added().some((setup) => sameAccount(setup.account, gone)))
       return refused(
@@ -1421,6 +1444,7 @@ export const models = (options: ModelsOptions): Models => {
       );
     },
     addAccount,
+    holdKey,
     removeAccount,
     schedule,
     connections: setups,

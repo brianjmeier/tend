@@ -7363,6 +7363,58 @@ describe("Home's Tendy runs", () => {
     await again.stop();
   });
 
+  test.each([
+    ["a provider the same program is signed in to", "signin.acme", true],
+    ["a key", "api.k1", false],
+  ])(
+    "asleep on its program's own sign-in and woken on %s, it goes on with its conversation only where the program still holds the sign-in",
+    async (_, name, resumes) => {
+      const fake = fakeWorld(FAKE_START);
+      const say = (b: Bench, words: string) =>
+        b.roster.say(
+          {
+            tendy: b.roster.root()!,
+            words,
+            id: sayOf(words),
+            goes: "now",
+            files: [],
+            pointed: [],
+          },
+          [],
+          "here",
+        );
+      const first = await bench(fake);
+      await say(first, "hello");
+      const token = await named(first, first.roster.root()!);
+      await first.stop();
+      const credential = {
+        kind: "tag" as const,
+        name: CredentialName.spelled(name),
+      };
+      const again = await bench(fake, {
+        ...OPEN,
+        credentials: [
+          { account: { program: STAND_IN, credential }, resets: [] },
+        ],
+        providerSets: [
+          {
+            routes: [
+              { program: STAND_IN, credential, model: null, effort: null },
+            ],
+            serves: [GARDENER],
+          },
+        ],
+      });
+      await say(again, "still there?");
+      const plan = again.program.launches()[0]!;
+      expect([plan.route.credential, plan.resume]).toEqual([
+        credential,
+        resumes ? { kind: "continue", token } : null,
+      ]);
+      await again.stop();
+    },
+  );
+
   test("a spawn models refuses leaves it asleep in the refusal's words, launching nothing and writing nothing", async () => {
     const b = await bench(fakeWorld(FAKE_START), {
       ...OPEN,

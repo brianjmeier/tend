@@ -899,8 +899,8 @@ test("a key for Pi goes to the address Pi itself uses for that provider, and nam
     { provider: "openai", endpoint: "", key: "sk-team" },
   ]);
   expect(b.accounts.providers(PI).named).toEqual([
-    { tag: "api.k1", provider: "litellm" },
-    { tag: "api.k2", provider: "openai" },
+    { tag: "api.k1", provider: "litellm", spent: null },
+    { tag: "api.k2", provider: "openai", spent: null },
   ]);
   expect((await b.add("Nobody", null)).kind).toBe("refused");
   await b.writer.close();
@@ -916,15 +916,78 @@ test.each([
   await b.writer.close();
 });
 
-test("a key given the name of one saved earlier takes its place and its daily reset, and no other key's", async () => {
+test("a key given the name of one saved earlier is held under that name, with its daily reset, and touches no other key", async () => {
   const b = await piReaching(PROXY);
   await savedByName(b.models, "base");
   await savedByName(b.models, "backup");
   await b.accounts.schedule(PI, "base", { at: "00:00", zone: "UTC" });
   await b.add("base", "litellm");
   expect(rowsOf(await b.accounts.list(), PI).slice(1)).toMatchObject([
+    { name: "base", reset: { at: "00:00", zone: "UTC" } },
     { name: "backup", reset: null },
-    { name: "api.k1", reset: { at: "00:00", zone: "UTC" } },
   ]);
+  expect([
+    await b.keys.read(ENTRIES[1]!, CredentialName.spelled("base")),
+    await b.keys.read(ENTRIES[1]!, CredentialName.spelled("backup")),
+  ]).toEqual([{ provider: "litellm", endpoint: PROXY, key: "sk-team" }, null]);
+  await b.writer.close();
+});
+
+test("a key stops being used once Pi reaches the provider at another address, and is not held where one of its models has an address of its own", async () => {
+  const b = await piReaching(PROXY);
+  const configured = (litellm: unknown) =>
+    write(
+      b.fake,
+      "/Users/person/.pi/agent/models.json",
+      JSON.stringify({ providers: { litellm } }),
+    );
+  const read = async (id: string) =>
+    (await b.keys.read(ENTRIES[1]!, CredentialName.spelled(id))) !== null;
+  await b.add("Team", "litellm");
+  await b.add("Codex 2", "openai");
+  expect([await read("api.k1"), await read("api.k2")]).toEqual([true, true]);
+  await configured({ baseUrl: "https://elsewhere.example.com/v1" });
+  expect([await read("api.k1"), await read("api.k2")]).toEqual([false, true]);
+  await configured({
+    baseUrl: PROXY,
+    models: [{ id: "m", baseUrl: "http://gw.example.com/v1" }],
+  });
+  expect((await b.add("Another", "litellm")).kind).toBe("refused");
+  await b.writer.close();
+});
+
+test("a limited key, and a signed-out provider Tend cannot sign in to, can each be tried again", async () => {
+  const b = await bench(ENTRIES, ADAPTERS, [
+    { id: "openai-codex", how: "signIn", models: 9 },
+  ]);
+  await savedByName(b.models, "team");
+  const at = (name: string) => ({
+    program: PI,
+    credential: { kind: "tag" as const, name: CredentialName.spelled(name) },
+  });
+  await b.models.mark(at("team"), {
+    kind: "spent",
+    window: WindowName.spelled("spend_limit"),
+    resets: null,
+    reason: "spend limit reached",
+  });
+  await b.models.mark(at("signin.openai-codex"), { kind: "signed-out" });
+  const held = () => {
+    const { named, providers } = b.accounts.providers(PI);
+    return [named[0]?.spent ?? null, providers[0]?.spent ?? null] as const;
+  };
+  const [key, provider] = held();
+  expect([key?.window, provider?.window]).toEqual([
+    "spend_limit",
+    "signed_out",
+  ]);
+  for (const [name, spent] of [
+    ["team", key],
+    ["signin.openai-codex", provider],
+  ] as const)
+    expect((await b.accounts.retry(PI, at(name).credential, spent!)).kind).toBe(
+      "done",
+    );
+  expect(held()).toEqual([null, null]);
   await b.writer.close();
 });

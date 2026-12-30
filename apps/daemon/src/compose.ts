@@ -1525,6 +1525,11 @@ const composeIn = async (
     api: (entry, name) => keysHere.read(entry, name),
   };
   const signedIn = new Map<ProgramName, SignIns>();
+  const signInsRead = async ({ name, kind }: ProgramEntry): Promise<void> => {
+    const { providers } = adapters[kind].auth;
+    if (providers.kind === "many")
+      signedIn.set(name, await providers.signIns(world));
+  };
   const keptCatalogs: Catalogs = catalogs({
     writer,
     clock: world.clock,
@@ -1547,9 +1552,7 @@ const composeIn = async (
         ),
       ]),
     ask: async (entry, signal) => {
-      const { providers } = adapters[entry.kind].auth;
-      if (providers.kind === "many")
-        signedIn.set(entry.name, await providers.signIns(world));
+      await signInsRead(entry);
       return programOf(adapters, made, entry).models(signal, entry.credential);
     },
     updated: () => providersHeard(),
@@ -6321,6 +6324,13 @@ const composeIn = async (
             ),
         signal,
       ),
+  );
+  await Promise.all(
+    listedHere().map((entry) =>
+      signInsRead(entry).catch((error: unknown) =>
+        report(`reading what ${entry.name} is signed in to`, error),
+      ),
+    ),
   );
   await steps.next("the revive");
   await roster.plantKept();

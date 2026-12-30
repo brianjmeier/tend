@@ -129,7 +129,7 @@ import {
 import type { KnownByOf } from "./known-by";
 import {
   CredentialName,
-  sameProvider,
+  keepsConversation,
   sameRoute,
   Effort,
   resumeToken,
@@ -3371,7 +3371,7 @@ const roster = (
         why: movedWords(starter.conversation.program, role, on.program),
       };
     if (
-      (starter.routes && !sameProvider(starter.routes.on, on)) ||
+      (starter.routes && !keepsConversation(starter.routes.on, on)) ||
       !runs.forks(of, on)
     )
       return {
@@ -4399,7 +4399,7 @@ const roster = (
     ...was,
     routes,
     conversation:
-      was.routes && routes && sameProvider(was.routes.on, routes.on)
+      was.routes && routes && keepsConversation(was.routes.on, routes.on)
         ? was.conversation
         : null,
   });
@@ -4590,7 +4590,7 @@ const roster = (
         resume:
           entry.conversation === null ||
           !entry.routes ||
-          !sameProvider(entry.routes.on, route.routes.on)
+          !keepsConversation(entry.routes.on, route.routes.on)
             ? null
             : {
                 token: resumeToken(entry.conversation.token),
@@ -7231,7 +7231,10 @@ const roster = (
           inOrder(async () => {
             if (startedOverFrom.get(tendy) !== run.id)
               await keep(tendy, (was) => {
-                if (!was.routes || !sameProvider(was.routes.on, run.plan.route))
+                if (
+                  !was.routes ||
+                  !keepsConversation(was.routes.on, run.plan.route)
+                )
                   return was;
                 return {
                   ...was,
@@ -7248,9 +7251,9 @@ const roster = (
         inOrder(() =>
           keep(tendy, (was) => {
             const run = runs.live(tendy);
-            const here = run && sameProvider(run.plan.route, event.route);
+            const here = run && keepsConversation(run.plan.route, event.route);
             const keepPrior =
-              was.routes && sameProvider(was.routes.on, event.route);
+              was.routes && keepsConversation(was.routes.on, event.route);
             return {
               ...was,
               routes:

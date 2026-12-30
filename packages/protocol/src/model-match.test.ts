@@ -1,4 +1,5 @@
 import { markOf } from "./marked";
+import type { PickedCredential } from "./picks";
 import { describe, expect, test } from "bun:test";
 import {
   canonicalModel,
@@ -311,7 +312,7 @@ describe("a bare family name", () => {
 
 import {
   groupModels,
-  groupOf,
+  providerId,
   exactOffer,
   modelIdentity,
   matchEvidence,
@@ -427,55 +428,88 @@ test("local deployment names cannot stand in for a release on another provider",
   }
 });
 
-test("one model reached with two keys of one program is one model, regions stay apart, and a choice kept under one key alone still runs there", () => {
+describe("a model Pi reaches through a gateway", () => {
   const program = ProgramName.spelled("pi");
-  const routed = (id: string) => ({
-    ...offer(id, "Kimi K3"),
+  const listedBy = (credential: PickedCredential): string =>
+    providerId("mac", { account: { program, credential }, instance: null });
+  const own = listedBy({ kind: "own" });
+  const signedIn = listedBy({ kind: "tag", name: "signin.litellm" });
+  const base = listedBy({ kind: "tag", name: "base" });
+  const backup = listedBy({ kind: "tag", name: "backup" });
+  const routed = (id: string, name = "Kimi K3") => ({
+    ...offer(id, name),
     route: id.slice(0, id.lastIndexOf("/")),
   });
   const global = routed("litellm/fireworks/global/kimi-k3");
   const us = routed("litellm/fireworks/us/kimi-k3");
-  const rows = groupModels(
-    ["base", "backup"].map((provider) => ({
-      program,
-      provider,
-      models: [global, us],
-    })),
-  );
-  expect(rows.map((row) => row.offers.map((one) => one.provider))).toEqual([
-    ["base", "backup"],
-    ["base", "backup"],
-  ]);
-  const before = ModelId.spelled(
-    "separate." + markOf(["base", global.id, matchEvidence(global)]),
-  );
-  expect(groupOf(rows, before, [])).toBe(rows[0]!);
-  expect(
-    ["base", "backup"].map(
-      (provider) =>
-        exactOffer(program, [us, global], before, null, [], provider)?.id ??
-        null,
-    ),
-  ).toEqual([global.id, null]);
-});
+  const savedFrom = (listing: string) =>
+    ModelId.spelled(
+      "separate." + markOf([listing, global.id, matchEvidence(global)]),
+    );
 
-test("a model kept apart by a reviewed match is not found by the choice saved before the match", () => {
-  const program = ProgramName.spelled("pi");
-  const model = {
-    ...offer("litellm/fireworks/global/kimi-k3", "Kimi K3"),
-    route: "litellm/fireworks/global",
-  };
-  const before = modelIdentity(program, model, [], "base");
-  const matches = [
-    {
-      program,
-      provider: "base",
-      id: model.id,
-      evidence: matchEvidence(model),
-      model: null,
+  test("is one model on every key, under the ID an earlier Tend gave it, and regions stay apart", () => {
+    const rows = groupModels(
+      [signedIn, base, backup].map((provider) => ({
+        program,
+        provider,
+        models: [global, us],
+      })),
+    );
+    expect(rows.map(({ id, offers }) => [String(id), offers.length])).toEqual([
+      [String(savedFrom(own)), 3],
+      [expect.stringMatching(/^separate\./), 3],
+    ]);
+  });
+
+  test("chosen earlier runs on a key added since, and chosen under one key alone runs there", () => {
+    const runs = (saved: ModelId, listing: string) =>
+      exactOffer(program, [us, global], saved, null, [], listing)?.id ?? null;
+    expect(
+      [signedIn, base, backup].map((listing) => runs(savedFrom(own), listing)),
+    ).toEqual([global.id, global.id, global.id]);
+    expect([
+      runs(savedFrom(base), base),
+      runs(savedFrom(base), backup),
+    ]).toEqual([global.id, null]);
+  });
+
+  test.each([null, ModelId.spelled("kimi-k3")])(
+    "chosen earlier still runs after a match is reviewed as %p",
+    (model) => {
+      const matches = [
+        {
+          program,
+          provider: own,
+          id: global.id,
+          evidence: matchEvidence(global),
+          model,
+        },
+      ];
+      expect(
+        exactOffer(program, [global], savedFrom(own), null, matches, signedIn)
+          ?.id,
+      ).toBe(global.id);
     },
-  ];
-  expect(
-    exactOffer(program, [model], before, null, matches, "base"),
-  ).toBeNull();
+  );
+
+  test("with a version stays one model per region, and joins its release where no region is named", () => {
+    const opus = (path: string) =>
+      String(
+        modelIdentity(
+          program,
+          routed(`${path}/claude-opus-5-5`, "Opus"),
+          [],
+          own,
+        ),
+      );
+    expect([
+      opus("litellm/bedrock/eu/anthropic"),
+      opus("litellm/vertex_ai/global/anthropic"),
+      opus("openrouter/anthropic"),
+    ]).toEqual([
+      "litellm/bedrock/eu/anthropic/claude-opus-5-5",
+      "litellm/vertex_ai/global/anthropic/claude-opus-5-5",
+      "claude-opus-5-5",
+    ]);
+  });
 });
