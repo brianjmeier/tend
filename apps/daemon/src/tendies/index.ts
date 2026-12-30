@@ -1735,11 +1735,13 @@ const roster = (
   };
   const ending = new RevisedSet<TendyId>(revised);
   const unrevived = new RevisedMap<TendyId, string>([], revised);
-  const startingOver = singleFlight<TendyId, Answer>();
-  const goingBack = serially<TendyId>();
+  const { run: startOverOnce } = singleFlight<TendyId, Answer>();
+  const resetting = serially<TendyId>();
   const setAside = new Map<TendyId, Held>();
   const startedOverFrom = new Map<TendyId, RunRecord["id"]>();
   const { pending: changing, track: trackChange } = inFlight<TendyId, void>();
+  const unsettled = (tendy: TendyId): Promise<void> | undefined =>
+    changing.get(tendy) ?? resetting.pending(tendy);
   const owed = new Set<TendyId>();
   const snoozed = new RevisedMap(snoozesIn(writer.doc()), revised);
   let woke = wokenIn(writer.doc());
@@ -4068,9 +4070,7 @@ const roster = (
         state(id).kind === "held" ||
         launching.has(id) ||
         relaunching.has(id) ||
-        changing.has(id) ||
-        startingOver.pending.has(id) ||
-        goingBack.pending(id) !== undefined,
+        unsettled(id) !== undefined,
     );
 
   const droppedHome = async (
@@ -4665,14 +4665,8 @@ const roster = (
     return queued(heldWords(entry.name, entry.id, delivered.why), "delivery");
   };
 
-  const unsettled = (tendy: TendyId): Promise<unknown> | undefined =>
-    changing.get(tendy) ??
-    startingOver.pending.get(tendy)?.catch(() => undefined) ??
-    goingBack.pending(tendy);
-
   const wake = async (tendy: TendyId): Promise<Woken> => {
-    for (let one = unsettled(tendy); one !== undefined; one = unsettled(tendy))
-      await one;
+    while (unsettled(tendy) !== undefined) await unsettled(tendy);
     const entry = live(tendy);
     if (!isLive(entry)) return { kind: "asleep", why: entry.refusal.why };
     const mark = withHome(entry.id) ? heldMark() : RESTING;
@@ -5392,10 +5386,8 @@ const roster = (
   const archiveBusy = (id: TendyId): boolean =>
     launching.has(id) ||
     relaunching.has(id) ||
-    changing.has(id) ||
     ending.has(id) ||
-    startingOver.pending.has(id) ||
-    goingBack.pending(id) !== undefined;
+    unsettled(id) !== undefined;
 
   type Leaving = { readonly entry: Live; readonly why: string };
 
@@ -5414,12 +5406,9 @@ const roster = (
       .filter(({ id }) => launching.has(id))
       .forEach(({ id }) => archiveAfterLaunch.add(id));
     const busy = group.flatMap(({ id }) =>
-      [
-        relaunching.get(id),
-        changing.get(id),
-        startingOver.pending.get(id),
-        goingBack.pending(id),
-      ].filter((one) => one !== undefined),
+      [relaunching.get(id), changing.get(id), resetting.pending(id)].filter(
+        (one) => one !== undefined,
+      ),
     );
     if (busy.length === 0 || settling.has(garden)) return;
     settling.add(garden);
@@ -6337,7 +6326,6 @@ const roster = (
   };
 
   const overNow = async (entry: Live, by: Hand): Promise<Answer> => {
-    await goingBack.pending(entry.id);
     await relaunched(entry.id);
     const before = runs.live(entry.id);
     try {
@@ -6393,11 +6381,13 @@ const roster = (
         "invalid",
         `${entry.name} is still starting: start it over once it has started`,
       );
-    return startingOver.run(tendy, () =>
-      overNow(entry, by).catch((error: unknown) =>
-        refused(
-          "unreachable",
-          `Start Over for ${entry.name} could not finish (${thrownWords(error)})`,
+    return startOverOnce(tendy, () =>
+      resetting.on(tendy, () =>
+        overNow(entry, by).catch((error: unknown) =>
+          refused(
+            "unreachable",
+            `Start Over for ${entry.name} could not finish (${thrownWords(error)})`,
+          ),
         ),
       ),
     );
@@ -6473,11 +6463,7 @@ const roster = (
           "Only the person brings back a conversation a Tendy started over from.",
         ),
       );
-    const over = startingOver.pending.get(tendy);
-    return goingBack.on(tendy, async () => {
-      await over?.catch(() => undefined);
-      return broughtBackNow(tendy);
-    });
+    return resetting.on(tendy, () => broughtBackNow(tendy));
   };
 
   const goBack = async (
@@ -6493,7 +6479,7 @@ const roster = (
         "invalid",
         `${entry.name} is still starting: go back once it has started`,
       );
-    return goingBack.on(tendy, () => backNow(entry, row, by));
+    return resetting.on(tendy, () => backNow(entry, row, by));
   };
 
   const takeable = (): readonly RoleId[] =>
