@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 
 import {
+  BOARD_CALL_REGIONS,
   ComponentId,
   GARDENER,
   JobId,
@@ -1067,6 +1068,39 @@ describe("the registry", () => {
       reviewer: garden,
       "safety-reviewer": garden,
       "settings-keeper": garden,
+      "swarm-garden": [
+        {
+          id: "tasks",
+          title: "Tasks",
+          component: "bound-columns",
+          source: own("swarm.tasks"),
+        },
+        {
+          id: "feed",
+          title: "Feed",
+          component: "bound-list",
+          source: own("swarm.feed"),
+        },
+        {
+          id: "tendies",
+          title: "Subgardens",
+          component: "tendies",
+          source: own("garden.tendies"),
+        },
+        {
+          id: "canvas",
+          title: null,
+          component: "canvas",
+          source: own("garden.canvas"),
+        },
+        ...BOARD_CALL_REGIONS,
+        {
+          id: "conversation",
+          title: null,
+          component: "conversation",
+          source: own("garden.conversation"),
+        },
+      ],
     };
     const after = Object.fromEntries(
       shipped

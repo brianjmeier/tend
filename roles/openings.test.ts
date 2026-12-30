@@ -12,6 +12,7 @@ import reader from "./reader/index";
 import reviewer from "./reviewer/index";
 import safetyReviewer from "./safety-reviewer/index";
 import settingsKeeper from "./settings-keeper/index";
+import swarmGarden from "./swarm-garden/index";
 
 type Shipped = typeof gardener;
 
@@ -168,6 +169,7 @@ describe("each role's opening, the skill named role a Tendy opens before its fir
       reader,
       reviewer,
       settingsKeeper,
+      swarmGarden,
     ].map((role) => opening(role)!.description);
     expect(
       descriptions.filter((description) =>

@@ -989,7 +989,7 @@ export const releases = [
         id: "toolkits",
         title: "Toolkits",
         summary:
-          "GitHub reviews, on-call help, databases and your own toolkits",
+          "GitHub reviews, swarms, work modes, on-call help and databases",
         changes: [
           {
             title: "GitHub reviews that remember a commit",
@@ -1025,6 +1025,39 @@ export const releases = [
                 "Reply only in the alert’s thread",
               ],
               stop: "If the Agent can’t find the alert, it’s asked to keep investigating and report back in Tend.",
+            },
+          },
+          {
+            title: "A shared board for Tendies working side by side",
+            paragraphs: [
+              "You split an investigation or a multi-part refactor across several Builders. Instead of a lead agent relaying messages back and forth, the new Swarm board toolkit gives sibling Tendies one shared task board and feed. Any Tendy claims an open task in one step — if another sibling already took it, the call refuses right away — and each Tendy reads only what’s new since its last check.",
+              "Updates stay quiet by default so every note doesn’t wake the whole room. A Tendy names a sibling with @Name only when that sibling needs to wake now. If a Tendy ends while holding a task, the board returns that task to Open on its own, and you can release a claimed task from the board yourself.",
+              "The new Swarm Garden role opens with the Tasks and Feed columns on its board and stays quiet while its subgardens coordinate, updating live without an orchestrator taking turns. Both the toolkit and the role are opt-in — assign Swarm board to the roles you want in Settings.",
+            ],
+            flow: {
+              title: "How sibling Tendies share a Swarm board",
+              steps: [
+                "Read open tasks and new feed notes",
+                "Claim one task atomically",
+                "Post findings; @mention a sibling only when they need to wake now",
+              ],
+              stop: "If a Tendy ends before finishing, its claimed tasks return to Open automatically.",
+            },
+          },
+          {
+            title: "Choose how to run a job, and learn from each run",
+            paragraphs: [
+              "Not every job fits the same setup. A quick local check is fastest with one Builder, a scoped change that needs review and merging belongs in Build and land, and low-overlap exploratory work benefits from a swarm. The new Work mode toolkit lets a Gardener weigh five quick signals — scope, file overlap, whether it needs a pull request, whether workers can unblock each other, and how settled the product call is — and launch the chosen mode directly with a one-line hypothesis.",
+              "Overriding the recommendation is built in: state why, and Tend tracks the override as an experiment. When the Tendies on a run finish, the run moves to Needs retro with its elapsed time and swarm activity already filled in, and you can confirm the outcome in one click on the board.",
+              "Over time, the Empirical scorecard tracks fit rates, git collisions and winning overrides across modes, and flags when repeated regrets or successful overrides suggest tuning the rules. Like Swarm board, Work mode is opt-in through Settings.",
+            ],
+            flow: {
+              title: "One work-mode loop",
+              steps: [
+                "Weigh the work’s shape and launch a Builder, Build and land, or a swarm",
+                "Track wall-clock time and swarm activity as the Tendies finish",
+                "Record a one-line retro and review the scorecard when drift shows up",
+              ],
             },
           },
           {

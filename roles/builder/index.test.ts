@@ -150,6 +150,7 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
       ["reviewer", "folder"],
       ["safety-reviewer", "folder"],
       ["settings-keeper", "folder"],
+      ["swarm-garden", "folder"],
     ]);
   });
 
