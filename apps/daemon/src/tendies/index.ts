@@ -4426,10 +4426,8 @@ const roster = (
     for (const tendy of new Set([...unprovided, ...freed])) {
       const entry = live(tendy);
       if (!isLive(entry) || notBegun(tendy)) unprovided.delete(tendy);
-      else if (
-        asleepAbove(tendy) !== null ||
-        models.providerStart(tendy, entry.role).kind === "refused"
-      )
+      else if (asleepAbove(tendy) !== null) unprovided.add(tendy);
+      else if (models.providerStart(tendy, entry.role).kind === "refused")
         waitsForProvider(entry);
       else {
         unprovided.delete(tendy);

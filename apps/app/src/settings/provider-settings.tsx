@@ -69,6 +69,7 @@ export function ModelDefaults({
       .join(" · ");
   };
   const inherited = options.providers.defaults;
+  const parentModel = modelName(options, inherited.model);
   const here = own.find((row) => !row.role);
   const setting = (role: RoleId | null) => {
     const row = own.find((x) => x.role === role);
@@ -95,8 +96,8 @@ export function ModelDefaults({
               {(row && describe(row)) ||
                 (role
                   ? "Uses garden default"
-                  : inherited?.model
-                    ? "From parent · " + modelName(options, inherited.model)
+                  : parentModel
+                    ? "From parent · " + parentModel
                     : "Program default")}
             </p>
           </div>

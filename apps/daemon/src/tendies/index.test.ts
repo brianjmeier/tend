@@ -7474,6 +7474,27 @@ describe("a Tendy that waits for the person's answer about its project", () => {
     await b.stop();
   });
 
+  test("a snoozed one that is free to run is not looked at again until its snooze ends", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake);
+    const garden = await unbriefedUnder(b, b.roster.root()!);
+    await b.roster.snoozeInto({
+      garden,
+      until: stampOf(FAKE_START + 24 * 60 * 60_000),
+      by: PERSON,
+      why: "",
+      above: [],
+      role: GARDENER,
+    });
+    const inside = await builderUnder(b, garden);
+    await settle();
+    const armed = fake.clock.pending().length;
+    b.roster.provided([garden, inside]);
+    await settle();
+    expect(fake.clock.pending()).toHaveLength(armed);
+    await b.stop();
+  });
+
   test("freed by a choice made before Tend started again, it goes on, and one with nothing to hear is not started", async () => {
     const setup = { ...OPEN, hasToSay: true };
     const b = await bench(fakeWorld(FAKE_START), setup);

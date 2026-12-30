@@ -470,6 +470,25 @@ test("a program default saved as a model is named as the program's default", () 
   };
   const saved = separateFrom(providerId(opts.machine, subscription!), listed);
   expect(modelName(options, saved)).toBeNull();
+  const { container } = render(
+    <ModelDefaults
+      options={{
+        ...options,
+        providers: {
+          ...options.providers,
+          defaults: { model: saved, effort: null, lock: null },
+        },
+      }}
+      roles={[]}
+      name="Willow"
+      home={false}
+      held={false}
+      own={[]}
+      write={async () => null}
+    />,
+    { wrapper: Timed },
+  );
+  expect(container.textContent).toContain("Program default");
   expect(modelName(opts, opus)).toBe("Claude Opus 5.6");
 });
 
