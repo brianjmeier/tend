@@ -23,6 +23,7 @@ import type {
 import type { ProviderConnection } from "./model-choice";
 import { markOf } from "./marked";
 import { isRegionPath } from "./model-names";
+import { holderOf } from "./sign-ins";
 
 export const providerId = (
   machine: string,
@@ -38,6 +39,15 @@ export const providerId = (
     credential.kind === "own" ? null : credential.name,
     instance,
   ]);
+
+export const listingId = (
+  machine: string,
+  { account, instance }: Parameters<typeof providerId>[1],
+) =>
+  providerId(machine, {
+    account: { ...account, credential: holderOf(account.credential) },
+    instance,
+  });
 
 export const MODEL_MATCHES = SettingId.spelled("models.matches");
 export const modelMatch = message({
@@ -299,7 +309,7 @@ export function connectionOffer(
     pick.model,
     pick.effort,
     matches,
-    id,
+    listingId(machine, connection),
   );
   return offered ? { model: offered.id, effort: pick.effort } : null;
 }

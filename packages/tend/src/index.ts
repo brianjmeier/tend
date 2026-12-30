@@ -312,6 +312,7 @@ export {
   titled,
   unnamedReference,
   unnamedWords,
+  signInWords,
 } from "../../protocol/src/index";
 export type {
   Answer,

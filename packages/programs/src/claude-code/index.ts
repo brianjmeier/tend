@@ -3,6 +3,7 @@ import type { SpentSigns } from "../spent";
 import { thrownWords, type World } from "../../../world/src/index";
 import {
   NONE,
+  keyNameOf,
   renderGuidance,
   type Capabilities,
   type CredentialName,
@@ -133,9 +134,9 @@ export const claudeCode = (
     limits: () => FOUR_IMAGES,
     launch: async (plan, signal): Promise<Launch> => {
       const credential = plan.route.credential;
-      const api =
-        credential.kind === "tag" ? await options.api?.(credential.name) : null;
-      if (credential.kind === "tag" && options.api && !api)
+      const key = keyNameOf(credential);
+      const api = key === null ? null : await options.api?.(key);
+      if (key !== null && options.api && !api)
         return {
           kind: "missing",
           why: "The selected API provider is unavailable on this machine. Check Providers in Settings.",
@@ -274,11 +275,9 @@ export const claudeCode = (
     translate,
     ownCall,
     models: async (signal, credential) => {
-      const api =
-        credential?.kind === "tag"
-          ? await options.api?.(credential.name)
-          : null;
-      if (credential?.kind === "tag" && !api)
+      const key = credential === undefined ? null : keyNameOf(credential);
+      const api = key === null ? null : await options.api?.(key);
+      if (key !== null && !api)
         return {
           kind: "unavailable",
           why: "This API provider is no longer available.",

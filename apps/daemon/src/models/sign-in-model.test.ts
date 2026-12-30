@@ -1,0 +1,256 @@
+import { describe, expect, test } from "bun:test";
+
+import { ADAPTERS } from "../../../../packages/programs/src/adapters";
+import {
+  CredentialName,
+  type Route,
+} from "../../../../packages/programs/src/index";
+import {
+  heldBy,
+  isModelBanned,
+  listingId,
+  ModelId,
+  modelIdentity,
+  matchEvidence,
+  ProgramName,
+  providerId,
+  type ModelOffer,
+  type ProviderChoice,
+} from "../../../../packages/protocol/src/index";
+import type { CredentialSetup } from "./ledger";
+import {
+  programConnections,
+  providerDecision,
+  resolveProviders,
+  type Providing,
+} from "./providers";
+import { ANYTHING, fencedBy } from "./routing";
+
+const offerOf = (id: string, preferred = false): ModelOffer => ({
+  id: ModelId.spelled(id),
+  name: id,
+  efforts: [],
+  defaultEffort: null,
+  preferred,
+  route: null,
+  price: null,
+  context: null,
+  output: null,
+  reasoning: null,
+  images: null,
+});
+const codex = offerOf("openai-codex/gpt-6.1-luna", true);
+const kimi = offerOf("litellm/fireworks/global/kimi-k3");
+const bare = offerOf("house-model");
+const LISTED = [codex, kimi, bare];
+const PI = ProgramName.spelled("pi");
+const OWN = { kind: "own" } as const;
+const tagged = (name: string) => ({
+  kind: "tag" as const,
+  name: CredentialName.spelled(name),
+});
+const CODEX = tagged("signin.openai-codex");
+const LITELLM = tagged("signin.litellm");
+const MANY: Providing = {
+  kind: "many",
+  how: (provider) => (provider === "openai-codex" ? "signIn" : "key"),
+};
+const saved: CredentialSetup = {
+  account: { program: PI, credential: tagged("work") },
+  resets: [],
+};
+const plan = (
+  personal: ProviderChoice | null,
+  listed: readonly ModelOffer[] = LISTED,
+  setups: readonly CredentialSetup[] = [],
+  ban: Parameters<typeof resolveProviders>[0]["ban"] = () => null,
+) =>
+  resolveProviders({
+    machine: "local",
+    role: null,
+    defaults: [],
+    personal,
+    matches: [],
+    entries: programConnections(PI, MANY, setups, () => listed),
+    restriction: () => null,
+    ban,
+    fence: ANYTHING,
+  });
+const chose = (
+  model: string | null,
+  credential: ReturnType<typeof tagged> | null = null,
+): ProviderChoice => ({
+  model: model === null ? null : ModelId.spelled(model),
+  effort: null,
+  lock:
+    credential === null
+      ? null
+      : {
+          machine: "local",
+          account: { program: PI, credential },
+          instance: null,
+        },
+});
+
+describe("every program Tend runs", () => {
+  test.each(Object.entries(ADAPTERS))(
+    "%s offers each listed model on exactly one of its own sign-ins, and each sign-in is told apart again from its name",
+    (kind, adapter) => {
+      const program = ProgramName.spelled(kind);
+      const { providers, billing } = adapter.auth;
+      const entries = programConnections(
+        program,
+        providers.kind === "one" ? { kind: "one", billing: billing({}) } : MANY,
+        [],
+        () => LISTED,
+      );
+      expect(
+        LISTED.map((offer) => entries.filter((e) => e.serves(offer)).length),
+      ).toEqual([1, 1, 1]);
+      expect(
+        entries.map(({ account }) => heldBy(account.credential).kind),
+      ).toEqual(
+        providers.kind === "one"
+          ? ["program"]
+          : ["program", "signIn", "signIn"],
+      );
+    },
+  );
+});
+
+describe("a program signed in to several providers", () => {
+  test("offers each provider its own models and says how it is paid; a model with no provider stays with the program", () => {
+    expect(
+      plan(null).connections.map((one) => [
+        heldBy(one.account.credential),
+        one.billing,
+        one.lockable,
+        one.offers.map((offer) => String(offer.id)),
+      ]),
+    ).toEqual([
+      [
+        { kind: "signIn", provider: "openai-codex" },
+        "subscription",
+        true,
+        [codex.id],
+      ],
+      [{ kind: "program" }, "managed", false, [bare.id]],
+      [{ kind: "signIn", provider: "litellm" }, "key", true, [kimi.id]],
+    ]);
+  });
+
+  test("a provider the program no longer lists is gone with its models", () => {
+    expect(
+      plan(null, [codex]).connections.map((one) =>
+        heldBy(one.account.credential),
+      ),
+    ).toEqual([
+      { kind: "signIn", provider: "openai-codex" },
+      { kind: "program" },
+    ]);
+  });
+
+  test("a lock on a provider without a model never runs the program's default on another provider", () => {
+    expect(plan(chose(null, CODEX)).routes).toHaveLength(1);
+    expect(plan(chose(null, LITELLM)).routes).toEqual([]);
+  });
+
+  test("the program's default runs on the provider that has it, once", () => {
+    expect(plan(null).routes.map((route) => route.credential)).toEqual([CODEX]);
+  });
+
+  test("work already running on the program's own sign-in keeps its conversation", () => {
+    const current: Route = {
+      program: PI,
+      credential: OWN,
+      model: codex.id,
+      effort: null,
+    };
+    expect(
+      providerDecision(
+        plan(chose(codex.id)),
+        current,
+        { kind: "pinned" },
+        { at: "2026-01-05T10:00:00.000Z", marks: [] },
+      ),
+    ).toMatchObject({ kind: "move", freshSession: false });
+  });
+});
+
+describe("what was saved before providers were told apart", () => {
+  const own = { account: { program: PI, credential: OWN }, instance: null };
+  const now = {
+    account: { program: PI, credential: LITELLM },
+    instance: null,
+  };
+
+  test("a model chosen then still runs, on the provider that has it", () => {
+    const before = modelIdentity(PI, kimi, [], providerId("local", own));
+    expect(before.startsWith("separate.")).toBe(true);
+    expect(plan(chose(before)).routes).toMatchObject([
+      { credential: LITELLM, model: kimi.id },
+    ]);
+  });
+
+  test("a model match reviewed then still holds", () => {
+    const model = ModelId.spelled("kimi-k3");
+    expect(
+      modelIdentity(
+        PI,
+        kimi,
+        [
+          {
+            program: PI,
+            provider: providerId("local", own),
+            id: kimi.id,
+            evidence: matchEvidence(kimi),
+            model,
+          },
+        ],
+        listingId("local", now),
+      ),
+    ).toBe(model);
+  });
+
+  test("a ban on the program's own sign-in still bans the model, and one on a key does not", () => {
+    const banned = (credential: typeof OWN | ReturnType<typeof tagged>) =>
+      isModelBanned(
+        [
+          {
+            model: kimi.id,
+            on: { kind: "account", program: PI, credential },
+          },
+        ],
+        kimi.id,
+        LISTED,
+        now.account,
+      ) !== null;
+    expect([
+      banned(OWN),
+      banned(LITELLM),
+      banned(CODEX),
+      banned(tagged("work")),
+    ]).toEqual([true, true, false, false]);
+  });
+
+  test("a role allowed only the program's own sign-in may use its providers, and still no key", () => {
+    const fence = {
+      ...ANYTHING,
+      kinds: [{ program: PI, kinds: ["own" as const] }],
+    };
+    const on = (credential: Route["credential"]) =>
+      fencedBy(fence, { program: PI, credential, model: null, effort: null });
+    expect([on(OWN), on(LITELLM), on(tagged("work"))]).toEqual([
+      null,
+      null,
+      { kind: "credential" },
+    ]);
+  });
+
+  test("a saved name is still a key and still offers every model the program lists", () => {
+    const work = plan(null, LISTED, [saved]).connections.find(
+      (one) => heldBy(one.account.credential).kind === "name",
+    );
+    expect([work?.billing, work?.offers.length]).toEqual(["key", 3]);
+  });
+});

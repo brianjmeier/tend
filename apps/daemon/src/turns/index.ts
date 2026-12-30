@@ -26,6 +26,8 @@ import {
   type DraftHeld,
   type Goes,
   PERSON,
+  heldBy,
+  signInWords,
   type Hand,
   type Json,
   type FileFacts,
@@ -980,16 +982,15 @@ const credentialWords = (
   { program, credential }: Route,
   names: RouteNames,
 ): string => {
-  if (credential.kind === "tag") {
-    const label = names.keyLabel?.(program, credential.name);
-    if (label) return "the API key " + label;
-  }
-  if (credential.kind === "own") return "its own sign-in";
-  return `${credential.kind === "home" ? "the account" : "the key"} ${credential.name}`;
+  const held = heldBy(credential);
+  if (held.kind === "program") return "its own sign-in";
+  const label =
+    held.kind === "key" ? names.keyLabel?.(program, held.id) : undefined;
+  return label ? `the API key ${label}` : signInWords(credential);
 };
 
 export type RouteNames = {
-  readonly keyLabel?: (program: ProgramName, tag: string) => string | null;
+  readonly keyLabel?: (program: ProgramName, id: string) => string | null;
   readonly program: (program: ProgramName) => string;
   readonly model: (program: ProgramName, model: ModelId) => string;
 };

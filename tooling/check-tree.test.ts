@@ -387,3 +387,16 @@ test("a native dropdown planted in the page fails by file and line, and one in a
     "apps/app/src/pick.tsx:2: draws a native <select>: use Select or SuggestField from apps/app/src/kit/",
   ]);
 });
+
+test("code that guesses what a sign-in is by its stored spelling fails by file and line", async () => {
+  expect(
+    await violations({
+      "apps/daemon/src/pay.ts":
+        'export const a = 1;\nexport const k = (credential: { kind: string }) =>\n  credential.kind === "tag";\n',
+      "apps/daemon/src/pay.test.ts":
+        'export const k = (credential: { kind: string }) => credential.kind === "tag";\n',
+    }),
+  ).toEqual([
+    "apps/daemon/src/pay.ts:3: guesses what a sign-in is: ask heldBy, runsOnKey or programHolds from packages/protocol/src/sign-ins.ts",
+  ]);
+});

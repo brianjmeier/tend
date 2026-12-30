@@ -6,7 +6,6 @@ import {
   type Hook,
   type LaunchPlan,
   type LaunchRefusal,
-  type Takes,
 } from "../index";
 import { invalid, missing, placesRefusal } from "../launch-refusals";
 import { CLIENT } from "../acp/session";
@@ -41,8 +40,6 @@ export const GATED_ASK = [
 
 export const toolsAt = (server: string): string => `\`mcp_${server}_<tool>\``;
 
-export const TAKES: Takes = { kind: "none" };
-
 export type Admitted = { readonly kind: "admitted"; readonly hook: Hook };
 
 export const admitted = (plan: LaunchPlan): Admitted | LaunchRefusal => {
@@ -51,8 +48,7 @@ export const admitted = (plan: LaunchPlan): Admitted | LaunchRefusal => {
       "Antigravity is gated by its own permission asks, which Tend's hook answers, so every launch takes a hook",
     );
   if (plan.route.credential.kind !== "own") {
-    const kind =
-      plan.route.credential.kind === "home" ? "account home" : "key tag";
+    const kind = plan.route.credential.kind === "home" ? "account home" : "key";
     return invalid(
       `Antigravity signs in in its own keyring, so it runs on its own sign-in, not on the ${kind} ${plan.route.credential.name}`,
     );

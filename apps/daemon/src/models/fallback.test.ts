@@ -27,6 +27,8 @@ import { ANYTHING } from "./routing";
 
 const CLAUDE = ProgramName.spelled("claude-code");
 const PI = ProgramName.spelled("pi");
+const SUBSCRIPTION = { kind: "one", billing: "subscription" } as const;
+const SIGN_INS = { kind: "many", how: () => "unknown" as const } as const;
 const HIGH = Effort.spelled("high");
 const listed = (
   id: string,
@@ -61,8 +63,8 @@ const work: CredentialSetup = {
   resets: [],
 };
 const entries = [
-  ...programConnections(CLAUDE, "subscription", [work], () => claudeModels),
-  ...programConnections(PI, "managed", [], () => piModels),
+  ...programConnections(CLAUDE, SUBSCRIPTION, [work], () => claudeModels),
+  ...programConnections(PI, SIGN_INS, [], () => piModels),
 ];
 type Inputs = Parameters<typeof resolveProviders>[0];
 const plan = (
@@ -98,7 +100,7 @@ describe("falling back from Claude Code to Pi", () => {
     expect(order({ model: opus, effort: HIGH })).toEqual([
       ["claude-code", "own", opus],
       ["claude-code", "home", opus],
-      ["pi", "own", viaPi],
+      ["pi", "tag", viaPi],
     ] as never);
   });
 
@@ -132,7 +134,7 @@ describe("falling back from Claude Code to Pi", () => {
 
   test("a model chosen in one region runs only there", () => {
     expect(order({ model: ModelId.spelled(viaPi) })).toEqual([
-      ["pi", "own", viaPi],
+      ["pi", "tag", viaPi],
     ] as never);
   });
 
@@ -156,7 +158,7 @@ describe("falling back from Claude Code to Pi", () => {
     instance: null,
   });
   const onPi = (...models: ModelOffer[]) => ({
-    entries: programConnections(PI, "managed", [], () => models),
+    entries: programConnections(PI, SIGN_INS, [], () => models),
   });
   const chosen = (id: string) => ({ model: ModelId.spelled(id) });
 
@@ -165,7 +167,7 @@ describe("falling back from Claude Code to Pi", () => {
     for (const path of ["anthropic/", "gateway/anthropic/eu/"])
       expect(
         order(chosen(dated), [], onPi(listed(path + dated, "Opus 4"))),
-      ).toEqual([["pi", "own", path + dated]] as never);
+      ).toEqual([["pi", "tag", path + dated]] as never);
   });
 
   test("a listing that waits for review, or whose path names no region, is not used for the release", () => {
@@ -196,13 +198,13 @@ describe("falling back from Claude Code to Pi", () => {
     expect(
       order(chosen(regional), [matched], {
         entries: [
-          ...programConnections(CLAUDE, "subscription", [], () => [alias]),
+          ...programConnections(CLAUDE, SUBSCRIPTION, [], () => [alias]),
           ...onPi(listed(regional, "Opus 5.6")).entries,
         ],
       }),
     ).toEqual([
       ["claude-code", "own", "opus"],
-      ["pi", "own", regional],
+      ["pi", "tag", regional],
     ] as never);
   });
 
@@ -222,7 +224,7 @@ describe("falling back from Claude Code to Pi", () => {
 
   test("a ban on a release holds for a listing of it that is kept separate", () => {
     const alias = claudeModels[1]!;
-    const own = programConnections(CLAUDE, "subscription", [], () => [alias]);
+    const own = programConnections(CLAUDE, SUBSCRIPTION, [], () => [alias]);
     const provider = providerId("mac", own[0]!);
     const apart = {
       program: CLAUDE,

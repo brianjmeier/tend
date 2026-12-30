@@ -1,3 +1,4 @@
+import { runsOnKey } from "../../../../packages/protocol/src/index";
 import { accountHome } from "../../../../packages/programs/src/home";
 import type { McpPlace } from "../../../../packages/programs/src/mcp";
 import type {
@@ -560,8 +561,8 @@ export const runs = (options: RunsOptions): Runs => {
         : continuing(
             was.token === null ||
               handover.kind === "provider" ||
-              ((was.plan.route.credential.kind === "tag" ||
-                to.credential.kind === "tag") &&
+              ((runsOnKey(was.plan.route.credential) ||
+                runsOnKey(to.credential)) &&
                 !sameCredential(was.plan.route.credential, to.credential))
               ? null
               : {

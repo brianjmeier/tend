@@ -199,7 +199,7 @@ describe("marks and resets", () => {
     ]);
   });
 
-  test("a key tag is added as a key tag, and a removed account is gone with its marks, after a restart", async () => {
+  test("a key is added as a key, and a removed account is gone with its marks, after a restart", async () => {
     const { models, restart } = await bench({
       ...standard(),
       credentials: setupOf(),
@@ -823,8 +823,18 @@ test.each([
     setup.providers = {
       machine: "local",
       entries: (_, accounts) => [
-        ...programConnections(CLAUDE, "subscription", accounts, () => []),
-        ...programConnections(PI, "managed", accounts, () => []),
+        ...programConnections(
+          CLAUDE,
+          { kind: "one", billing: "subscription" },
+          accounts,
+          () => [],
+        ),
+        ...programConnections(
+          PI,
+          { kind: "one", billing: "managed" },
+          accounts,
+          () => [],
+        ),
       ],
       defaults: () => [],
       matches: () => [],
@@ -957,7 +967,12 @@ const providerBench = async () => {
     providers: {
       machine: "local",
       entries: (_, accounts) =>
-        programConnections(CLAUDE, "subscription", accounts, () => [offer]),
+        programConnections(
+          CLAUDE,
+          { kind: "one", billing: "subscription" },
+          accounts,
+          () => [offer],
+        ),
       defaults: () => [{ role: null, model, effort: null, lock: null }],
       matches: () => [],
     },

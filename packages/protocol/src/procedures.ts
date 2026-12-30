@@ -153,6 +153,8 @@ import {
   accountSchedule,
   accountsOn,
   programAccounts,
+  programProvider,
+  providersAsked,
   settingOn,
   signInCodeOn,
   signInKeyOn,
@@ -1320,6 +1322,12 @@ export const PROCEDURES = {
     "anyMachine",
     accountsOn,
     list(programAccounts),
+    itsMachine,
+  ),
+  "accounts.providers": reading(
+    "anyMachine",
+    providersAsked,
+    list(programProvider),
     itsMachine,
   ),
   "accounts.add": procedure(

@@ -2,7 +2,7 @@ import { Select } from "../kit/select";
 import { useState } from "react";
 import {
   matchEvidence,
-  providerId,
+  listingId,
   compatibleAlias,
   providerSelection,
   awaitsAChoice,
@@ -206,7 +206,7 @@ export function ModelMatches({
   const duplicates = groups.filter((g) => g.offers.length > 1);
   const offers = options.providers.connections.flatMap((connection) => {
     const { account, offers } = connection;
-    const provider = providerId(options.machine, connection);
+    const provider = listingId(options.machine, connection);
     const entry = {
       name: account.program,
       shown: providerWords(options, account).name,
@@ -228,7 +228,7 @@ export function ModelMatches({
   );
   const chosen =
     offers.find((o) => o.key === source) ?? pending[0] ?? offers[0];
-  const titles = new Map(offers.map((o) => [o.provider, o.entry.shown]));
+  const titles = new Map(offers.map((o) => [o.key, o.entry.shown]));
 
   const candidates = chosen
     ? groups.filter(
@@ -305,7 +305,9 @@ export function ModelMatches({
             {group.offers
               .map(
                 (o) =>
-                  (titles.get(o.provider) ?? o.program) + " · " + o.offer.id,
+                  (titles.get(o.provider + "/" + o.offer.id) ?? o.program) +
+                  " · " +
+                  o.offer.id,
               )
               .join(", ")}
           </p>

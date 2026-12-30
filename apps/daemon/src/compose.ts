@@ -1,6 +1,7 @@
 import { freedBy, retireOrders, settleWaiting } from "./models/retire";
 import { stampOf } from "../../../packages/world/src/index";
-import { programConnections } from "./models/providers";
+import type { SignIns } from "../../../packages/programs/src/auth";
+import { programConnections, signInsListed } from "./models/providers";
 import { modelIssues } from "./models/issues";
 import type { Mailing } from "../../../packages/protocol/src/procedures";
 import { modelChoices } from "./models/choice";
@@ -110,7 +111,7 @@ import { SEAL_VERSION } from "../../../packages/protocol/src/seal";
 import type { Judge } from "../../../packages/programs/src/acp/hook";
 import {
   programOf,
-  claudeExternallyManaged,
+  authOf,
   programsFound,
   shownNamesOf,
   type Adapters,
@@ -1523,6 +1524,7 @@ const composeIn = async (
     judge,
     api: (entry, name) => keysHere.read(entry, name),
   };
+  const signedIn = new Map<ProgramName, SignIns>();
   const keptCatalogs: Catalogs = catalogs({
     writer,
     clock: world.clock,
@@ -1531,7 +1533,7 @@ const composeIn = async (
     entries: (garden) =>
       programsIn(garden).flatMap((entry) => [
         entry,
-        ...(entry.kind === "claude-code"
+        ...(adapters[entry.kind].auth.providers.kind === "one"
           ? choices.connections().flatMap(({ account, instance }) =>
               account.program === entry.name
                 ? [
@@ -1545,8 +1547,12 @@ const composeIn = async (
             )
           : []),
       ]),
-    ask: (entry, signal) =>
-      programOf(adapters, made, entry).models(signal, entry.credential),
+    ask: async (entry, signal) => {
+      const { providers } = adapters[entry.kind].auth;
+      if (providers.kind === "many")
+        signedIn.set(entry.name, await providers.signIns(world));
+      return programOf(adapters, made, entry).models(signal, entry.credential);
+    },
     updated: () => providersHeard(),
     report,
   });
@@ -1612,10 +1618,6 @@ const composeIn = async (
     bannedIn(valueOf(settings.read(garden, MODELS_BANNED)));
   const bansFor = (garden: TendyId) =>
     bansIn(valueOf(settings.read(garden, MODELS_BANNED)));
-  const billingFor = (adapter: string) =>
-    adapter === "claude-code" && !claudeExternallyManaged(world.env.vars())
-      ? "subscription"
-      : "managed";
   const choices = models({
     world,
     writer,
@@ -1625,20 +1627,26 @@ const composeIn = async (
         programsIn(garden)
           .filter((e) => e.machine === machine && e.on)
           .flatMap((entry) => {
-            const claude = entry.kind === "claude-code";
+            const { billing, providers } = adapters[entry.kind].auth;
 
             const named = accounts.some(
               ({ account }) => account.program === entry.name,
             );
             return programConnections(
               entry.name,
-              billingFor(entry.kind),
+              providers.kind === "one"
+                ? { kind: "one", billing: billing(world.env.vars()) }
+                : {
+                    kind: "many",
+                    how: (provider) =>
+                      signedIn.get(entry.name)?.get(provider) ?? "unknown",
+                  },
               accounts,
               ({ credential }) => {
                 const kept = keptCatalogs.kept(
                   garden,
                   entry.name,
-                  claude ? credential : undefined,
+                  providers.kind === "one" ? credential : undefined,
                 );
                 if (kept?.failed) return null;
                 if (kept?.listed) return kept.listed.models;
@@ -1702,9 +1710,17 @@ const composeIn = async (
       (entry, at) => all.findIndex((one) => one.name === entry.name) === at,
     );
   };
-  const keysHere = providerKeys(secrets, choices, listedHere, () =>
+  const keysHere = providerKeys(adapters, secrets, choices, listedHere, () =>
     unguessable(world),
   );
+  const gardenRunning = (program: ProgramName): TendyId | null =>
+    showing
+      .roster()
+      .entries.find((one) =>
+        programsIn(one.id).some(
+          (entry) => entry.name === program && entry.machine === machine,
+        ),
+      )?.id ?? null;
   const accountsHere = accounts({
     world,
     homes: made.homes,
@@ -1715,14 +1731,8 @@ const composeIn = async (
       signedIn: async (account) => {
         await choices.signedIn(account);
         keptCatalogs.heard();
-        const garden = showing
-          .roster()
-          .entries.find((one) =>
-            programsIn(one.id).some(
-              (e) => e.name === account.program && e.machine === machine,
-            ),
-          );
-        if (garden) await keptCatalogs.again(garden.id, account.program);
+        const garden = gardenRunning(account.program);
+        if (garden) await keptCatalogs.again(garden, account.program);
         providersHeard();
       },
       removeAccount: async (account) => {
@@ -1731,6 +1741,21 @@ const composeIn = async (
         checkLiveProviders();
         return removed;
       },
+    },
+    signIns: (program) => {
+      const garden = gardenRunning(program);
+      const listed =
+        garden === null
+          ? null
+          : (keptCatalogs.kept(garden, program)?.listed ?? null);
+      const entry = listedHere().find((one) => one.name === program);
+      return entry && adapters[entry.kind].auth.providers.kind === "many"
+        ? signInsListed(listed?.models ?? []).map(([id, models]) => ({
+            id,
+            how: signedIn.get(program)?.get(id) ?? "unknown",
+            models,
+          }))
+        : [];
     },
     scope: runtime.scope("programs"),
     report,
@@ -5029,6 +5054,9 @@ const composeIn = async (
       if (answer.kind === "done") keptCatalogs.heard();
       return answer;
     }),
+    procedure("accounts.providers", "app", async (input) =>
+      accountsHere.providers(input.program),
+    ),
     procedure("accounts.addKey", "app", async (input, as) => {
       if (as.kind !== "app" || as.from !== "here" || input.machine !== machine)
         return refused("denied", "Add an API key on its own machine.");
@@ -5530,7 +5558,12 @@ const composeIn = async (
             world.files,
             world.env.var("PATH"),
           );
-          const prepared = firstHome(found, input.program, billingFor);
+          const prepared = firstHome(
+            found,
+            input.program,
+            authOf(adapters, input.program)?.billing(world.env.vars()) ??
+              "managed",
+          );
           if (prepared.kind === "refused")
             return refused("invalid", prepared.why);
           const answer = await roster.startHome(prepared.home, handOf(as));

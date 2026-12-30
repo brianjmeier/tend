@@ -46,6 +46,8 @@ test("provider choices agree with role and garden precedence and strict effort, 
     instance: null,
     billing: i === 2 ? ("key" as const) : ("subscription" as const),
     lockable: true,
+    serves: () => true,
+    servesUnnamedDefault: true,
     catalog: releases.map((id) => ({
       ...UNSAID,
       id,

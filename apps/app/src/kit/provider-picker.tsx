@@ -8,7 +8,9 @@ import {
   awaitsAChoice,
   withoutStandIn,
   EMPTY_PROVIDER_CHOICE as EMPTY,
+  accountNamed,
   providerId,
+  listingId,
   sameModelAccount,
   sameJson,
   type ProviderChoice,
@@ -33,18 +35,18 @@ const SUB = "m-0 break-words text-meta text-muted";
 export function providerWords(options: ModelOptions, a: MapCard) {
   const { credential } = a;
   const entry = options.catalog.entries.find((e) => e.name === a.program);
-  const key =
-    credential.kind === "tag"
-      ? options.providers.keys.find(
-          (k) => k.program === a.program && k.tag === credential.name,
-        )
-      : null;
+  const key = options.providers.keys.find(
+    (k) =>
+      k.program === a.program &&
+      credential.kind !== "own" &&
+      k.tag === credential.name,
+  );
   const program =
     entry?.shown ??
     (a.program === "choose-provider" ? "Choose a new provider" : a.program);
   const name =
     key?.label ??
-    (credential.kind === "own" ? program : program + " · " + credential.name);
+    [program, accountNamed(credential)].filter(Boolean).join(" · ");
   const connection = options.providers.connections.find((item) =>
     sameModelAccount(item.account, a),
   );
@@ -66,7 +68,7 @@ export function providerWords(options: ModelOptions, a: MapCard) {
 const listingsOf = (options: ModelOptions) =>
   options.providers.connections.map((c) => ({
     program: c.account.program,
-    provider: providerId(options.machine, c),
+    provider: listingId(options.machine, c),
     models: c.offers,
   }));
 export const catalogRows = (options: ModelOptions) =>
@@ -354,10 +356,8 @@ export function ProviderPicker({
             {visible.slice(0, limit).map((row) => {
               const active = row === selected;
               const distinct = row.id.startsWith("separate.")
-                ? info.connections.find(
-                    (c) =>
-                      providerId(options.machine, c) ===
-                      row.offers[0]?.provider,
+                ? info.connections.find((c) =>
+                    c.offers.some((one) => one === row.offers[0]?.offer),
                   )
                 : null;
               const usable = options.available.some(

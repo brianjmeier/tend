@@ -1,6 +1,7 @@
 import { FileError, type World } from "../../../world/src/index";
 import {
   gated,
+  keyNameOf,
   renderGuidance,
   type Capabilities,
   type HomeKind,
@@ -8,7 +9,6 @@ import {
   type LaunchPlan,
   type LaunchRefusal,
   type McpServer,
-  type Takes,
 } from "../index";
 import { prepareHome } from "../home";
 import { onDaemon, type Daemon, type Vars } from "../environment";
@@ -25,8 +25,6 @@ export const HOME: HomeKind = {
   signIn: null,
   signedIn: { file: "auth.json", elsewhere: null },
 };
-
-export const TAKES: Takes = { kind: "tag" };
 
 export const TAG_VARIABLE = "LITELLM_KEY_TAG";
 
@@ -316,10 +314,8 @@ export const launchEnv = (
   daemon: Daemon,
   prepared: Prepared,
 ): Vars => {
-  const tag: Vars =
-    plan.route.credential.kind === "tag"
-      ? [[TAG_VARIABLE, plan.route.credential.name]]
-      : [];
+  const key = keyNameOf(plan.route.credential);
+  const tag: Vars = key === null ? [] : [[TAG_VARIABLE, key]];
   return onDaemon(
     daemon,
     tag,

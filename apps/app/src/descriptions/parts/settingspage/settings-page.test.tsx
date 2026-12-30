@@ -5286,7 +5286,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     expect(await connections(daemons.machine(0))).toEqual(["notes"]);
   });
 
-  test("adding a Pi key tag on devbox keeps it on that machine", async () => {
+  test("adding a Pi key on devbox keeps it on that machine", async () => {
     const daemons = await Daemons.two(composedHarness);
     running.push(daemons);
     const local = daemons.daemon(0);
@@ -5330,8 +5330,8 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
         ),
       ).not.toBeNull(),
     );
-    await chooseForAccount(view.container, "far-pi", "Pi", "Add key tag");
-    const field = view.getByRole("textbox", { name: "New Pi key tag name" });
+    await chooseForAccount(view.container, "far-pi", "Pi", "Add key");
+    const field = view.getByRole("textbox", { name: "New Pi key name" });
     fireEvent.change(field, { target: { value: "night" } });
     await act(async () => void fireEvent.keyDown(field, { key: "Enter" }));
     const accounts = await local.call("accounts.list", { machine }, PERSON);

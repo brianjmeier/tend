@@ -5,6 +5,7 @@ import {
   modelIdentity,
   awaitsAChoice,
   placeWordsOf,
+  listingId,
   SAFETY_REVIEWER,
   shaped,
   isRecord,
@@ -14,6 +15,10 @@ import {
   at,
   banScopeWords,
   CREDENTIAL_WORDS,
+  programHolds,
+  heldBy,
+  providerName,
+  type HeldBy,
   decodeWith,
   dict,
   hand,
@@ -477,13 +482,24 @@ const REASONS: Readonly<Record<ModelRefusal["kind"], LandingReason>> = {
 const credentialWords = (credential: Credential): string =>
   credential.kind === "own" ? "own" : credential.name;
 
+const heldWords = (held: HeldBy, program: string): string => {
+  switch (held.kind) {
+    case "program":
+      return program;
+    case "signIn":
+      return `${program} · ${providerName(held.provider)}`;
+    case "folder":
+    case "name":
+      return held.name;
+    case "key":
+      return `an API key of ${program}`;
+  }
+};
+
 export const accountShown = (
   account: Account,
   program: (program: ProgramName) => string,
-): string =>
-  account.credential.kind === "own"
-    ? program(account.program)
-    : account.credential.name;
+): string => heldWords(heldBy(account.credential), program(account.program));
 
 export const models = (options: ModelsOptions): Models => {
   const {
@@ -588,7 +604,7 @@ export const models = (options: ModelsOptions): Models => {
         sameAccount(setup.account, source),
     );
   const has = (wanted: Account): boolean =>
-    wanted.credential.kind === "own" ||
+    programHolds(wanted.credential) ||
     setups().some((setup) => sameAccount(setup.account, wanted));
   const choiceParts = (tendy: TendyId, next: KeptTendy) =>
     new Map<PartKey, Json | null>([
@@ -832,7 +848,12 @@ export const models = (options: ModelsOptions): Models => {
       return denied("The selected route is outside the locked provider.");
     const offer = connection.offers.find((m) => m.id === route.model);
     const model = offer
-      ? modelIdentity(route.program, offer, plan.matches, id)
+      ? modelIdentity(
+          route.program,
+          offer,
+          plan.matches,
+          listingId(port.machine, connection),
+        )
       : route.model;
     return {
       kind: "choice",

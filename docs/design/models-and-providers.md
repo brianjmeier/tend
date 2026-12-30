@@ -56,8 +56,40 @@ program’s own sign-in follows the current login on that machine.
 
 The Claude Code adapter resolves the
 key for model discovery and launch. The key stays out of argument lists,
-helper files and the picker. Other adapters continue to manage their own
-authentication. Tend offers locks only where the adapter controls routing.
+helper files and the picker.
+
+### What each program is signed in to
+
+Each program signs in its own way. Its adapter states the way in one
+[`ProgramAuth`](../../packages/programs/src/auth.ts), and the rest of Tend
+reads that.
+
+| Program     | Its own sign-ins | More sign-ins | API keys in Tend     |
+| ----------- | ---------------- | ------------- | -------------------- |
+| Claude Code | One              | A folder each | Yes, with an address |
+| Pi          | One per provider | No            | Saved names only     |
+| OpenCode    | One per provider | No            | No                   |
+| Antigravity | One              | No            | No                   |
+
+For Pi and OpenCode, Tend lists the providers from the models the program
+itself offers. `openai-codex/gpt-6.1-luna` belongs to OpenAI Codex. A
+provider appears when the program is signed in to it and goes when it is
+not. Tend saves no list of its own. Work can be locked to one provider, and
+each provider has its own usage limit.
+
+What a sign-in is can be told from its saved name alone, by
+[`heldBy`](../../packages/protocol/src/sign-ins.ts):
+
+| Saved as              | Means                                      |
+| --------------------- | ------------------------------------------ |
+| `own`                 | The program itself                         |
+| `signin.openai-codex` | The program's own sign-in to one provider  |
+| A folder name         | One more sign-in to the same program       |
+| `api.…`               | A key Tend holds                           |
+| Any other name        | A name an add-on of yours turns into a key |
+
+A choice, match, ban or role limit saved on the program's own sign-in also
+covers the providers it is signed in to.
 
 A regional lock constrains the connection Tend uses. A label such as
 “EU West · ZDR” cannot establish data retention or the processing region
@@ -156,8 +188,8 @@ chosen at Home frees every garden that was waiting. A choice in one garden
 frees that garden, and a choice for one role frees that role. A Tendy that had
 its own order follows its garden, and waits only while its garden does. The Safety reviewer keeps its own choice. A ban tied to a retired pool
 applies everywhere until you give it a narrower scope.
-Verify regional endpoints before sending work. Programs that manage their
-own routing can supply models, but cannot guarantee a provider lock.
+Verify regional endpoints before sending work. A model that names no
+provider stays with the program and cannot be locked.
 
 The [provider tests](../../apps/daemon/src/models/providers.test.ts) cover
 priority, exact effort, locks and bans. The [daemon integration tests](../../apps/daemon/src/compose-model-choice.test.ts)

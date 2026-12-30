@@ -1,6 +1,8 @@
 import type { NativeMcp } from "./mcp";
 import type { Vars } from "./environment";
 import {
+  programHolds,
+  runsOnKey,
   GRAMMAR,
   idKind,
   passes,
@@ -109,6 +111,9 @@ export type Route = {
   readonly effort: Effort | null;
 };
 
+export const keyNameOf = (credential: Credential): CredentialName | null =>
+  credential.kind === "own" || !runsOnKey(credential) ? null : credential.name;
+
 const credentialName = (credential: Credential): CredentialName | null =>
   credential.kind === "own" ? null : credential.name;
 
@@ -127,6 +132,12 @@ export const sameProvider = (a: Route, b: Route): boolean =>
   a.instance === b.instance &&
   a.credential.kind === b.credential.kind &&
   credentialName(a.credential) === credentialName(b.credential);
+
+export const keepsConversation = (a: Route, b: Route): boolean =>
+  sameProvider(a, b) ||
+  (a.program === b.program &&
+    programHolds(a.credential) &&
+    programHolds(b.credential));
 
 export type Helper = {
   readonly command: string;

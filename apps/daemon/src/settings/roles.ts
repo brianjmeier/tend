@@ -4,7 +4,7 @@ import {
   modelOptions,
   isProgramDefault,
   modelIdentity,
-  providerId,
+  listingId,
   matchEvidence,
   type Answer,
 } from "../../../../packages/protocol/src/index";
@@ -40,7 +40,7 @@ export function offeredPrograms(machine: string, reply: Read<Answer>) {
         on: entry.on,
         accounts: connections.map((c) => c.account.credential),
         models: connections.flatMap((connection) => {
-          const provider = providerId(machine, connection);
+          const provider = listingId(machine, connection);
           return connection.offers
             .filter((m) => !isProgramDefault(m))
             .map((m) => ({

@@ -1003,7 +1003,7 @@ describe("what a launch writes", () => {
     );
   });
 
-  test("is refused before anything is written or run when the plan carries no hook, a fork, an account home, a key tag, an effort, a relative or overlapping folder, or a server or hook not named by absolute path", async () => {
+  test("is refused before anything is written or run when the plan carries no hook, a fork, an account home, a key, an effort, a relative or overlapping folder, or a server or hook not named by absolute path", async () => {
     const overlap =
       "Tend can clear the run folder at launch. The run and working folders must be separate, with neither inside the other. Ask Home to check the assigned folders.";
     const refused: readonly (readonly [Partial<LaunchPlan>, string])[] = [
@@ -1031,7 +1031,7 @@ describe("what a launch writes", () => {
             credential: { kind: "tag", name: CredentialName.spelled("work") },
           },
         },
-        "OpenCode signs in in its own home, so it runs on its own sign-in, not on the key tag work",
+        "OpenCode signs in in its own home, so it runs on its own sign-in, not on the key work",
       ],
       [
         {

@@ -234,6 +234,7 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["githubProjectOf", 98],
   ["githubProjectAt", 104],
   ["NAME_AT_MOST", 106],
+  ["signInWords", 108],
 ];
 
 export const GONE: readonly (readonly [

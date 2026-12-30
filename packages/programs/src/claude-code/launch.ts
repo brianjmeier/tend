@@ -1,5 +1,6 @@
 import {
   gated,
+  keyNameOf,
   renderGuidance,
   type Capabilities,
   type Helper,
@@ -8,7 +9,6 @@ import {
   type LaunchPlan,
   type LaunchRefusal,
   type McpServer,
-  type Takes,
 } from "../index";
 import type { Home } from "../home";
 import { onDaemon, type Daemon, type Vars } from "../environment";
@@ -46,8 +46,6 @@ export const HOME: HomeKind = {
     elsewhere: { file: ".claude.json", key: "oauthAccount" },
   },
 };
-
-export const TAKES: Takes = { kind: "home", home: HOME };
 
 export const GATED_FROM = [2, 1, 295] as const;
 
@@ -280,9 +278,9 @@ export const refusal = (
     );
   if (plan.resume?.kind === "fork" && !can.fork)
     return invalid("Claude Code here does not fork");
-  if (plan.route.credential.kind === "tag" && !managed)
+  if (keyNameOf(plan.route.credential) !== null && !managed)
     return invalid(
-      `Claude Code runs on an account home or its own sign-in, not on the key tag ${plan.route.credential.name}`,
+      `Claude Code runs on an account home or its own sign-in, not on the key ${keyNameOf(plan.route.credential)}`,
     );
   return placesRefusal(plan, plan.hook);
 };

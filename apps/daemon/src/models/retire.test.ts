@@ -77,6 +77,8 @@ test("opening pre-provider state requires a new choice, never broadens a restric
         account: { program: lock.account.program, credential: { kind: "own" } },
         billing: "subscription",
         lockable: true,
+        serves: () => true,
+        servesUnnamedDefault: true,
         instance: null,
         catalog: [],
       },
@@ -348,12 +350,18 @@ describe("after an update leaves work waiting for a choice", () => {
       personal,
       matches: [],
       entries: [
-        ...programConnections(claude, "subscription", [], () => [
-          listed("claude-opus-5-6"),
-        ]),
-        ...programConnections(pi, "managed", [], () => [
-          listed("openai-codex/gpt-6.1-sol"),
-        ]),
+        ...programConnections(
+          claude,
+          { kind: "one", billing: "subscription" },
+          [],
+          () => [listed("claude-opus-5-6")],
+        ),
+        ...programConnections(
+          pi,
+          { kind: "many", how: () => "unknown" },
+          [],
+          () => [listed("openai-codex/gpt-6.1-sol")],
+        ),
       ],
       restriction: () => null,
       ban: () => null,

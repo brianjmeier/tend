@@ -1,6 +1,6 @@
 import {
   modelIdentity,
-  providerId,
+  listingId,
   providerSelection,
   connectionOffer,
   ModelId,
@@ -47,7 +47,7 @@ function findHaiku(
       connection.account.program,
       offer,
       matches,
-      providerId(machine, connection),
+      listingId(machine, connection),
     );
     if (
       connectionOffer(

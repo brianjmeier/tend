@@ -66,6 +66,7 @@ const FRAMING = [
 const HTML_SINK =
   /\b(innerHTML|outerHTML|insertAdjacentHTML|dangerouslySetInnerHTML|document\.write|srcdoc|srcDoc|DOMParser|createContextualFragment)\b/;
 const NATIVE_DROPDOWN = /<(select|datalist)\b/;
+const GUESSED_SIGN_IN = /credential\??\.kind\s*[!=]==\s*"tag"/;
 const TESTING = /(\.test\.[a-z]+$)|(^|\/)test-support\//;
 const SLACK_ID = /\b[ABCDEGTUW](?=[A-Z0-9]*\d)[A-Z0-9]{8,11}\b/g;
 const LINEAR_WORKSPACE = /(?<![\w.])linear\.app\/[\w-]+/g;
@@ -86,6 +87,19 @@ const dropdownsOf = (name: string, text: string): readonly string[] => {
           `${name}:${index + 1}: draws a native <${native[1]}>: use Select or SuggestField from apps/app/src/kit/`,
         ];
   });
+};
+
+const guessesOf = (name: string, text: string): readonly string[] => {
+  if (!CODE.test(name) || TESTING.test(name)) return [];
+  return text
+    .split("\n")
+    .flatMap((line, index) =>
+      GUESSED_SIGN_IN.test(line)
+        ? [
+            `${name}:${index + 1}: guesses what a sign-in is: ask heldBy, runsOnKey or programHolds from packages/protocol/src/sign-ins.ts`,
+          ]
+        : [],
+    );
 };
 
 const sinksOf = (name: string, text: string): readonly string[] => {
@@ -361,6 +375,7 @@ export const checkTree = async (
       violations.push(`${name}: use the design system's motion`);
     violations.push(...sinksOf(name, text));
     violations.push(...dropdownsOf(name, text));
+    violations.push(...guessesOf(name, text));
     violations.push(...workspaceWords(name, text));
     const imports = CODE.test(path)
       ? ts.preProcessFile(text, true, true).importedFiles

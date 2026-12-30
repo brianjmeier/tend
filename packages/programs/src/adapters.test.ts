@@ -12,10 +12,10 @@ import { KINDS } from "./entries";
 const PROGRAM = new TextEncoder().encode("#!/bin/sh\n");
 
 describe("the accounts each adapter's program takes", () => {
-  test("Claude Code takes an account home under its own folder variable, Pi a key tag, and OpenCode and Antigravity none", () => {
+  test("Claude Code takes an account home under its own folder variable, Pi a key, and OpenCode and Antigravity none", () => {
     expect(
       KINDS.map((kind) => {
-        const takes = ADAPTERS[kind].takes;
+        const takes = ADAPTERS[kind].auth.takes;
         return [kind, takes.kind === "home" ? takes.home.variable : takes.kind];
       }),
     ).toEqual([
@@ -27,7 +27,7 @@ describe("the accounts each adapter's program takes", () => {
   });
 
   test("a home says which of its files holds the sign-in, and Claude Code where a sign-in kept elsewhere is named", () => {
-    const takes = ADAPTERS["claude-code"].takes;
+    const takes = ADAPTERS["claude-code"].auth.takes;
     expect(takes.kind === "home" ? takes.home.signedIn : null).toEqual({
       file: ".credentials.json",
       elsewhere: { file: ".claude.json", key: "oauthAccount" },

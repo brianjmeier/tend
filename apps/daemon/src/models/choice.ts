@@ -1,7 +1,7 @@
 import {
   groupModels,
   groupOf,
-  providerId,
+  listingId,
   connectionOffer,
   providerSelection,
   sameModelAccount as same,
@@ -38,7 +38,7 @@ export function selection(change: Select, options: ModelOptions) {
   const catalog = groupModels(
     eligible.map((c) => ({
       program: c.account.program,
-      provider: providerId(options.machine, c),
+      provider: listingId(options.machine, c),
       models: c.offers,
     })),
     view.matches,

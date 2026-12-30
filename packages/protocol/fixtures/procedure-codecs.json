@@ -1608,6 +1608,41 @@
         }
       }
     },
+    "accounts.providers": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "program": {
+            "id": "ProgramName"
+          }
+        }
+      },
+      "answer": {
+        "list": {
+          "struct": {
+            "id": "text",
+            "how": {
+              "words": ["key", "signIn", "unknown"]
+            },
+            "models": "whole",
+            "spent": {
+              "nullable": {
+                "struct": {
+                  "window": "text",
+                  "until": {
+                    "nullable": "at"
+                  },
+                  "reason": {
+                    "nullable": "text"
+                  },
+                  "occurrence": "whole"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "accounts.remove": {
       "input": {
         "struct": {
@@ -1633,6 +1668,9 @@
             "union": {
               "own": {},
               "home": {
+                "name": "text"
+              },
+              "tag": {
                 "name": "text"
               }
             }

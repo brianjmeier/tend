@@ -374,7 +374,7 @@ describe("a machine's accounts", () => {
     expect(rowsOf("claude-code")).toEqual([]);
   });
 
-  test("a program whose accounts are all fine says signed in, or ready for key tags, in the fine tone; two that need you are counted", async () => {
+  test("a program whose accounts are all fine says signed in, or ready for keys, in the fine tone; two that need you are counted", async () => {
     const fine: readonly ProgramAccounts[] = [
       {
         ...STARTING[0]!,
@@ -527,7 +527,7 @@ describe("a machine's accounts", () => {
     );
   });
 
-  test("opened, a home is its name and its state, a key tag says so with its daily reset, a spent one what it is under, and the machine's own sign-in shows only once it needs you", async () => {
+  test("opened, a home is its name and its state, a key says so with its daily reset, a spent one what it is under, and the machine's own sign-in shows only once it needs you", async () => {
     await shown(kept(STARTING, NO_SIGN_IN).calls);
     expect([
       rowsOf("claude-code"),
@@ -536,14 +536,14 @@ describe("a machine's accounts", () => {
     ]).toEqual([
       ["night | account | signed out"],
       [
-        "team | key tag · resets daily 09:00 Europe/Berlin",
-        "spare | key tag · budget · frees at 11:00 AM | budget exceeded",
+        "team | key · resets daily 09:00 Europe/Berlin",
+        "spare | key · budget · frees at 11:00 AM | budget exceeded",
       ],
       [],
     ]);
   });
 
-  test("a program that takes a home offers Add account in its ⋯, one that takes a key tag Add key tag, and one that takes none has no ⋯", async () => {
+  test("a program that takes a home offers Add account in its ⋯, one that takes a key Add key, and one that takes none has no ⋯", async () => {
     const view = await shown(kept(STARTING, NO_SIGN_IN).calls);
     const items = async (name: string, shown: string) =>
       [
@@ -558,7 +558,7 @@ describe("a machine's accounts", () => {
       await items("claude-code", "Claude Code"),
       await items("work-pi", "Pi"),
       within(program("opencode")).queryByRole("button", { name: /^More for/ }),
-    ]).toEqual([["Add account"], ["Add key tag"], null]);
+    ]).toEqual([["Add account"], ["Add key"], null]);
     expect(view.queryByRole("button", { name: /^Add/ })).toBeNull();
   });
 
@@ -567,12 +567,12 @@ describe("a machine's accounts", () => {
     await chosen(
       program("work-pi").querySelector("[data-program-row]") as HTMLElement,
       "Pi",
-      "Add key tag",
+      "Add key",
     );
     expect(
       ringOf(
         within(program("work-pi")).getByRole("textbox", {
-          name: "New Pi key tag name",
+          name: "New Pi key name",
         }),
       ),
     ).toEqual([[], false]);
@@ -584,21 +584,21 @@ describe("a machine's accounts", () => {
     const head = program("work-pi").querySelector(
       "[data-program-row]",
     ) as HTMLElement;
-    await chosen(head, "Pi", "Add key tag");
+    await chosen(head, "Pi", "Add key");
     const field = within(program("work-pi")).getByRole("textbox", {
-      name: "New Pi key tag name",
+      name: "New Pi key name",
     });
     expect(opener("work-pi")?.getAttribute("aria-expanded")).toBe("true");
     await key(field, "Escape");
     expect(within(program("work-pi")).queryByRole("textbox")).toBeNull();
-    await chosen(head, "Pi", "Add key tag");
+    await chosen(head, "Pi", "Add key");
     const again = within(program("work-pi")).getByRole("textbox", {
-      name: "New Pi key tag name",
+      name: "New Pi key name",
     });
     fireEvent.change(again, { target: { value: "night-shift" } });
     await key(again, "Enter");
     await waitFor(() =>
-      expect(rowsOf("work-pi").at(-1)).toBe("night-shift | key tag"),
+      expect(rowsOf("work-pi").at(-1)).toBe("night-shift | key"),
     );
     expect([
       fake.sent,
@@ -694,7 +694,7 @@ describe("a machine's accounts", () => {
     expect(fake.sent).toEqual(["remove claude-code night"]);
   });
 
-  test("a key tag's daily reset opens from its ⋯ with its time and zone, Save sets it, No daily reset clears it, the time is picked as a time of day and the zone from the platform's zones, never typed", async () => {
+  test("a key's daily reset opens from its ⋯ with its time and zone, Save sets it, No daily reset clears it, the time is picked as a time of day and the zone from the platform's zones, never typed", async () => {
     const fake = kept(STARTING, NO_SIGN_IN);
     await shown(fake.calls);
     await chosen(rowOf("work-pi", "spare"), "spare", "Set daily reset");
@@ -733,7 +733,7 @@ describe("a machine's accounts", () => {
     await press(panel.getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(rowsOf("work-pi")[1]).toBe(
-        "spare | key tag · resets daily 06:30 Asia/Tokyo · budget · frees at 11:00 AM | budget exceeded",
+        "spare | key · resets daily 06:30 Asia/Tokyo · budget · frees at 11:00 AM | budget exceeded",
       ),
     );
     await chosen(
@@ -748,7 +748,7 @@ describe("a machine's accounts", () => {
         ) as HTMLElement,
       ).getByRole("button", { name: "No daily reset" }),
     );
-    await waitFor(() => expect(rowsOf("work-pi")[0]).toBe("team | key tag"));
+    await waitFor(() => expect(rowsOf("work-pi")[0]).toBe("team | key"));
     expect(fake.sent).toEqual([
       "schedule work-pi spare 06:30 Asia/Tokyo",
       "schedule work-pi team none",
@@ -869,7 +869,7 @@ describe("a machine's accounts", () => {
     await shownOn(kept(STARTING, NO_SIGN_IN).calls, clock);
     expect([programRowOf(PI), rowsOf(PI)[1]]).toEqual([
       "Pi | team · spare | ready",
-      "spare | key tag",
+      "spare | key",
     ]);
   });
 
@@ -1070,7 +1070,7 @@ const waited = async (clock: ManualClock): Promise<void> =>
   act(async () => clock.advance(2_000));
 
 describe("an account signs in from its row", () => {
-  test("a signed-out account, one that reads unknown and a signed-out own sign-in offer Sign in; one signed in, a key tag and a program with no sign-in offer none", async () => {
+  test("a signed-out account, one that reads unknown and a signed-out own sign-in offer Sign in; one signed in, a key and a program with no sign-in offer none", async () => {
     await shown(kept(SIGNING_IN, NO_SIGN_IN).calls);
     const offered = [
       ["claude-code", "own"],

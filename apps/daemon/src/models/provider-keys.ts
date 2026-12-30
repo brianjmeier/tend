@@ -1,35 +1,32 @@
 import {
   SettingId,
+  credentialOf,
   type AddKeyOn,
   type Answer,
   type ProgramName,
 } from "../../../../packages/protocol/src/index";
+import type { Adapters } from "../../../../packages/programs/src/adapters";
 import type { ProgramEntry } from "../../../../packages/programs/src/entries";
-import { CredentialName } from "../../../../packages/programs/src/index";
+import {
+  keyNameOf,
+  CredentialName,
+} from "../../../../packages/programs/src/index";
 import { refused } from "../../../../packages/tend/src/answers";
 import type { SecretStore } from "../settings/index";
 import { serially } from "../scope/serial";
 import type { Models } from "./index";
 
-const originOf = (input: string): string | null => {
-  if (!input.trim()) return "https://api.anthropic.com";
-  try {
-    const url = new URL(input);
-    if (
-      url.protocol === "https:" &&
-      !url.username &&
-      !url.password &&
-      !url.search &&
-      !url.hash &&
-      url.pathname === "/"
-    )
-      return url.origin;
-  } catch {}
-  return null;
+const keyNamed = (id: string): CredentialName => {
+  const credential = credentialOf({ kind: "key", id });
+  return CredentialName.spelled(
+    credential.kind === "own" ? "" : credential.name,
+  );
 };
+
 const secretId = (tag: string) => SettingId.spelled("models." + tag);
 
 export function providerKeys(
+  adapters: Adapters,
   store: SecretStore,
   models: Pick<Models, "accounts" | "addAccount" | "removeAccount">,
   programs: () => readonly ProgramEntry[],
@@ -43,24 +40,21 @@ export function providerKeys(
         ({ account, api }) =>
           api &&
           account.program === program &&
-          account.credential.kind === "tag" &&
-          account.credential.name === tag,
+          keyNameOf(account.credential) === tag,
       );
   const add = (input: Omit<AddKeyOn, "machine">): Promise<Answer> =>
     exclusive(async () => {
       const { program } = input;
       const entry = programs().find((e) => e.name === program);
-      if (!entry || entry.kind !== "claude-code" || !entry.on)
+      const keys = entry ? adapters[entry.kind].auth.keys : null;
+      if (!entry?.on || keys === null)
         return refused(
           "invalid",
-          "Choose an enabled Claude Code provider on this machine.",
+          "Choose a program on this machine that is on and takes API keys.",
         );
-      const endpoint = originOf(input.endpoint);
-      if (!endpoint)
-        return refused(
-          "invalid",
-          "Enter an HTTPS origin with no path, credentials, query or fragment.",
-        );
+      const given = keys.endpoint(input.endpoint);
+      if (given.kind === "none") return refused("invalid", given.why);
+      const { endpoint } = given;
       const label = input.name.trim();
       if (!label || label.length > 64 || /[\r\n]/.test(label))
         return refused("invalid", "Name this provider in 1 to 64 characters.");
@@ -69,7 +63,7 @@ export function providerKeys(
         return refused("invalid", "Enter an API key.");
       if (models.accounts().some((one) => one.api?.label === label))
         return refused("invalid", "Choose a different provider name.");
-      const name = CredentialName.spelled("api." + id());
+      const name = keyNamed(id());
       const secret = secretId(name);
       try {
         await store.keep(secret, key);
@@ -109,14 +103,11 @@ export function providerKeys(
     });
   const read = async (entry: ProgramEntry, name: CredentialName) => {
     const api = find(entry.name, name)?.api;
-    if (
-      !api ||
-      entry.kind !== "claude-code" ||
-      api.executable !== entry.executable ||
-      !entry.on ||
-      originOf(api.endpoint) !== api.endpoint
-    )
+    const { keys } = adapters[entry.kind].auth;
+    if (!api || !keys || !entry.on || api.executable !== entry.executable)
       return null;
+    const now = keys.endpoint(api.endpoint);
+    if (now.kind === "none" || now.endpoint !== api.endpoint) return null;
     const key = await store.read(secretId(name)).catch(() => null);
     return key ? { key, endpoint: api.endpoint } : null;
   };
@@ -125,7 +116,7 @@ export function providerKeys(
     remove,
     read,
     has: (program: ProgramName, name: string) => !!find(program, name),
-    label: (program: ProgramName, tag: string) =>
-      find(program, tag)?.api?.label ?? null,
+    label: (program: ProgramName, id: string) =>
+      find(program, keyNamed(id))?.api?.label ?? null,
   };
 }

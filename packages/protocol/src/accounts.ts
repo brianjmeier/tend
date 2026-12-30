@@ -20,6 +20,7 @@ import {
 } from "./decode";
 import { ProgramName, SettingId } from "./ids";
 import { message, type MessageOf } from "./message";
+import { pickedCredential, type PickedCredential } from "./picks";
 
 export const keyInfo = message({
   program: ProgramName,
@@ -283,10 +284,23 @@ const retryFields = {
   spent: quotaSnapshot,
 };
 export const retryOffer = struct<RetryOffer>(retryFields);
-export const accountRetry = struct<AccountsOn & RetryOffer>({
+export type AccountRetry = AccountsOn &
+  Omit<RetryOffer, "account"> & { readonly account: PickedCredential };
+export const accountRetry = struct<AccountRetry>({
   machine: text,
   ...retryFields,
+  account: pickedCredential,
 });
+
+export const programProvider = message({
+  id: text,
+  how: words(["signIn", "key", "unknown"] as const),
+  models: whole,
+  spent: nullable(quotaSnapshot),
+});
+export type ProgramProvider = MessageOf<typeof programProvider>;
+export type SignedInHow = ProgramProvider["how"];
+export const providersAsked = message({ machine: text, program: ProgramName });
 
 export const signInOn = struct<SignInOn>({
   machine: text,

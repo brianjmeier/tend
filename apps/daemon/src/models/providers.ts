@@ -1,10 +1,13 @@
 import {
+  credentialOf,
+  providerOf,
+  runsOnKey,
   connectionOffer,
   providerSelection,
   providerDefaults,
   answersTo,
   modelIdentity,
-  providerId,
+  listingId,
   namesProgramDefault,
   reportedIdentity,
   type ModelId,
@@ -17,8 +20,11 @@ import {
   type ProgramName,
   type ProviderChoice,
   type RoleId,
+  type SignedInHow,
 } from "../../../../packages/protocol/src/index";
 import {
+  CredentialName,
+  keepsConversation,
   sameProvider,
   sameRoute,
   type Route,
@@ -46,25 +52,116 @@ export type ProviderEntry = {
   readonly billing: ProviderConnection["billing"];
   readonly lockable: boolean;
   readonly catalog: readonly ModelOffer[] | null;
+  readonly serves: (offer: ModelOffer) => boolean;
+  readonly servesUnnamedDefault: boolean;
 };
+
+export type Providing =
+  | { readonly kind: "one"; readonly billing: "subscription" | "managed" }
+  | {
+      readonly kind: "many";
+      readonly how: (provider: string) => SignedInHow;
+    };
+
+const EVERYTHING = {
+  serves: () => true,
+  servesUnnamedDefault: true,
+};
+
+const BILLED: Readonly<Record<SignedInHow, ProviderConnection["billing"]>> = {
+  signIn: "subscription",
+  key: "key",
+  unknown: "managed",
+};
+
+export const signInOf = (
+  program: ProgramName,
+  provider: string,
+): Account | null => {
+  const written = credentialOf({ kind: "signIn", provider });
+  if (written.kind !== "tag") return null;
+  const name = CredentialName.parse(written.name);
+  return name.kind === "id"
+    ? { program, credential: { kind: "tag", name: name.id } }
+    : null;
+};
+
+export const signInsListed = (
+  offers: readonly ModelOffer[],
+): readonly (readonly [provider: string, models: number])[] => {
+  const counts = new Map<string, number>();
+  for (const { id } of offers) {
+    const provider = providerOf(id);
+    if (provider !== null)
+      counts.set(provider, (counts.get(provider) ?? 0) + 1);
+  }
+  return [...counts];
+};
+
 export const programConnections = (
   program: ProgramName,
-  billing: "subscription" | "managed",
+  providing: Providing,
   accounts: readonly CredentialSetup[],
   catalog: (account: Account) => readonly ModelOffer[] | null,
 ): readonly ProviderEntry[] => {
-  const named = accounts.filter((s) => s.account.program === program);
   const own: CredentialSetup = {
     account: { program, credential: { kind: "own" } },
     resets: [],
   };
-  return [own, ...named].map(({ account, api, instance = null }) => ({
+  const saved = accounts.filter((s) => s.account.program === program);
+  const billingOf = ({ credential }: Account) =>
+    runsOnKey(credential)
+      ? "key"
+      : providing.kind === "one"
+        ? providing.billing
+        : "managed";
+  const base = ({
     account,
     instance,
+  }: CredentialSetup): Pick<
+    ProviderEntry,
+    "account" | "instance" | "catalog" | "billing"
+  > => ({
+    account,
+    instance: instance ?? null,
     catalog: catalog(account),
-    billing: api || account.credential.kind === "tag" ? "key" : billing,
-    lockable: !!api || billing === "subscription",
-  }));
+    billing: billingOf(account),
+  });
+  if (providing.kind === "one")
+    return [own, ...saved].map((setup) => ({
+      ...base(setup),
+      ...EVERYTHING,
+      lockable: !!setup.api || providing.billing === "subscription",
+    }));
+  const listed = catalog(own.account);
+  const signedIn = new Map(
+    signInsListed(listed ?? []).flatMap(([provider]) => {
+      const account = signInOf(program, provider);
+      return account === null ? [] : [[provider, account] as const];
+    }),
+  );
+  return [
+    {
+      ...base(own),
+      lockable: false,
+      serves: ({ id }) => !signedIn.has(providerOf(id) ?? ""),
+      servesUnnamedDefault: true,
+    },
+    ...[...signedIn].map(([provider, account]): ProviderEntry => ({
+      account,
+      instance: null,
+      catalog: listed,
+      billing: BILLED[providing.how(provider)],
+      lockable: true,
+      serves: ({ id }) => providerOf(id) === provider,
+      servesUnnamedDefault: false,
+    })),
+    ...saved.map((setup) => ({
+      ...base(setup),
+      ...EVERYTHING,
+      lockable: !!setup.api,
+    })),
+  ];
 };
 export const namesADefault =
   (machine: string, entries: readonly ProviderEntry[]) =>
@@ -72,7 +169,7 @@ export const namesADefault =
     namesProgramDefault(
       entries.map(({ account, instance, catalog }) => ({
         program: account.program,
-        provider: providerId(machine, { account, instance }),
+        provider: listingId(machine, { account, instance }),
         models: catalog ?? [],
       })),
       model,
@@ -94,7 +191,7 @@ export const publicKeys = (
   setups: readonly CredentialSetup[],
 ): readonly KeyInfo[] =>
   setups.flatMap(({ account, api }) =>
-    api && account.credential.kind === "tag"
+    api && account.credential.kind !== "own"
       ? [
           {
             program: account.program,
@@ -123,14 +220,15 @@ export function resolveProviders(input: ProviderInputs) {
   const pick = providerSelection(personal, inherited);
 
   const providers = entries
-    .map(({ account, instance, billing, lockable, catalog }) => {
+    .map((entry) => {
+      const { account, instance, billing, lockable, catalog } = entry;
       const listed = catalog ?? [];
       const blocked = (route: Route) =>
         !!fencedBy(fence, route) || !!ban(route, listed);
       const why =
         restriction(account) ??
         (catalog === null ? "Model catalog unavailable" : null);
-      const id = providerId(machine, { account, instance });
+      const id = listingId(machine, { account, instance });
       const offers = why
         ? []
         : listed.filter((m) =>
@@ -144,6 +242,7 @@ export function resolveProviders(input: ProviderInputs) {
       const preferred = listed.find((m) => m.preferred);
       const defaultAllowed =
         !why &&
+        (preferred ? entry.serves(preferred) : entry.servesUnnamedDefault) &&
         (!preferred || offers.includes(preferred)) &&
         !blocked({ ...account, model: null, effort: null });
       return {
@@ -151,7 +250,7 @@ export function resolveProviders(input: ProviderInputs) {
         instance,
         billing,
         lockable,
-        offers,
+        offers: offers.filter(entry.serves),
         why,
         defaultAllowed,
       };
@@ -242,7 +341,7 @@ export function providerDecision(
   if (sameRoute(current, best)) return { kind: "stay" };
   return {
     kind: "move",
-    freshSession: !sameProvider(current, best),
+    freshSession: !keepsConversation(current, best),
     to: best,
 
     why:

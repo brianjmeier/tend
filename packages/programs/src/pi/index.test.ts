@@ -627,7 +627,7 @@ describe("Pi launched through the world", () => {
     expect(flag(forked.args, "--session-id")).not.toEqual(["earlier"]);
   });
 
-  test("gets every variable of the daemon's environment, one no code names among them, with the server's and the hook's own over the daemon's; on its own sign-in the daemon's key tag stands, and the plan's key tag wins over it", async () => {
+  test("gets every variable of the daemon's environment, one no code names among them, with the server's and the hook's own over the daemon's; on its own sign-in the daemon's key stands, and the plan's key wins over it", async () => {
     const own = await launched();
     expect(own.env).toEqual({
       PATH: "/usr/bin",

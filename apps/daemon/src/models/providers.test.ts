@@ -87,7 +87,7 @@ const input: ProviderInputs = {
   ...setup,
   entries: programConnections(
     program,
-    "subscription",
+    { kind: "one", billing: "subscription" },
     setup.setups,
     () => entries[0]!.models,
   ),

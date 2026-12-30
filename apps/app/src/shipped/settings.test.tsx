@@ -782,9 +782,9 @@ describe("what Settings keeps while it is open and when it opens again", () => {
     const program = await waitFor(() =>
       panel().querySelector<HTMLElement>('[data-account-program="work-pi"]')!,
     );
-    await chooseForAccount(panel(), "work-pi", "Pi", "Add key tag");
+    await chooseForAccount(panel(), "work-pi", "Pi", "Add key");
     fireEvent.change(
-      within(program).getByRole("textbox", { name: "New Pi key tag name" }),
+      within(program).getByRole("textbox", { name: "New Pi key name" }),
       { target: { value: "night-shift" } },
     );
     await act(
@@ -793,7 +793,7 @@ describe("what Settings keeps while it is open and when it opens again", () => {
     expect(
       (
         within(program).getByRole("textbox", {
-          name: "New Pi key tag name",
+          name: "New Pi key name",
         }) as HTMLInputElement
       ).value,
     ).toBe("night-shift");

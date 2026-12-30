@@ -11,6 +11,7 @@ import {
   parsePlace,
   placeWords,
   refused,
+  signInWords,
   startableLines,
   tendiesNamed,
   tendyAbove,
@@ -198,22 +199,13 @@ const pickSeen = (tend: Tend, of: string): Picked => {
 
 const KEYS = WORDS.map((one) => one.word);
 
-type StandsOn = NonNullable<NonNullable<RosterEntry["runsOn"]>["credential"]>;
-
-const standsOnWords = (credential: StandsOn): string => {
-  if (credential.kind === "own") return " on the machine's own sign-in";
-  return credential.kind === "home"
-    ? ` on the account ${credential.name}`
-    : ` on the key tag ${credential.name}`;
-};
-
 const runsOnWords = (entry: RosterEntry): string => {
   if (entry.runsOn === null)
     return "Tend has not yet recorded what you run on.";
   const account =
     entry.runsOn.credential === null
       ? ""
-      : standsOnWords(entry.runsOn.credential);
+      : ` on ${signInWords(entry.runsOn.credential)}`;
   const model =
     entry.runsOn.model === null ? "" : ` with the model ${entry.runsOn.model}`;
   const effort =

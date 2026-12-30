@@ -19,7 +19,7 @@ import {
 import { localMachine } from "../../../../packages/world/src/index";
 import { createDaemonRuntime } from "../scope/daemon-runtime";
 import { openWriter } from "../state/index";
-import { accounts } from "./accounts";
+import { accounts, type AccountsOptions } from "./accounts";
 import { ANYTHING, models } from "./index";
 
 const CLAUDE = ProgramName.spelled("claude-code");
@@ -51,7 +51,11 @@ const ENTRIES: readonly ProgramEntry[] = [
   },
 ];
 
-const bench = async (entries: readonly ProgramEntry[], adapters = ADAPTERS) => {
+const bench = async (
+  entries: readonly ProgramEntry[],
+  adapters = ADAPTERS,
+  signedIn: ReturnType<AccountsOptions["signIns"]> = [],
+) => {
   const fake = fakeWorld(FAKE_START);
   fake.env.set("HOME", "/Users/person");
   const opened = await openWriter(fake.world, "/state", "the accounts test");
@@ -84,6 +88,7 @@ const bench = async (entries: readonly ProgramEntry[], adapters = ADAPTERS) => {
     scope: createDaemonRuntime().scope("programs"),
     report: () => {},
     key: () => `k-${(keys += 1)}`,
+    signIns: () => signedIn,
   });
   return { fake, models: choices, accounts: kept, writer: opened.writer };
 };
@@ -185,7 +190,7 @@ describe("a machine's accounts", () => {
     });
   });
 
-  test("a key tag is added on Pi with no folder, and its daily reset is set, read back and cleared", async () => {
+  test("a key is added on Pi with no folder, and its daily reset is set, read back and cleared", async () => {
     const { fake, accounts: kept } = await bench(ENTRIES);
     await kept.add(PI, "team");
     expect(await fake.files.kind("/tend/homes/pi/team")).toEqual({
@@ -679,11 +684,11 @@ describe("an account's sign-in", () => {
   test("a device-code sign-in shows its code for the page and finishes on its own: a code handed to it is refused, and its status reads signed in once it ends well", async () => {
     const claude = ADAPTERS["claude-code"];
     const takes =
-      claude.takes.kind === "home"
+      claude.auth.takes.kind === "home"
         ? {
             kind: "home" as const,
             home: {
-              ...claude.takes.home,
+              ...claude.auth.takes.home,
               signIn: {
                 login: ["login", "--device-auth"],
                 device: true,
@@ -691,10 +696,10 @@ describe("an account's sign-in", () => {
               },
             },
           }
-        : claude.takes;
+        : claude.auth.takes;
     const { fake, accounts: kept } = await bench(ENTRIES, {
       ...ADAPTERS,
-      "claude-code": { ...claude, takes },
+      "claude-code": { ...claude, auth: { ...claude.auth, takes } },
     });
     await installed(fake, "/bin/claude");
     await kept.add(CLAUDE, "work");
@@ -732,7 +737,7 @@ describe("an account's sign-in", () => {
     ]);
   });
 
-  test("a program that takes key tags, one that takes no accounts, one this machine does not list, and one not installed where its entry says offer no sign-in, in words", async () => {
+  test("a program that takes keys, one that takes no accounts, one this machine does not list, and one not installed where its entry says offer no sign-in, in words", async () => {
     const { accounts: kept } = await bench(ENTRIES);
     const listed = (await kept.list()).map((one) => [one.program, one.signsIn]);
     const refusals = await Promise.all(
@@ -771,6 +776,7 @@ test("a direct API key stays in machine secrets, and a lock cannot silently foll
   let n = 0;
   const store = fakeSecretStore();
   const keys = providerKeys(
+    ADAPTERS,
     store,
     b.models,
     () => ENTRIES,
@@ -812,4 +818,34 @@ test("a direct API key stays in machine secrets, and a lock cannot silently foll
   expect(await keys.read(ENTRIES[0]!, tag.name)).toBeNull();
   expect(b.models.accounts()[0]!.account.credential).not.toEqual(tag);
   await b.writer.close();
+});
+
+test("each provider Pi is signed in to is listed with what it has used up, and can be tried again on its own", async () => {
+  const kept = await bench(ENTRIES, ADAPTERS, [
+    { id: "openai-codex", how: "signIn", models: 9 },
+    { id: "litellm", how: "key", models: 40 },
+  ]);
+  const account = {
+    program: PI,
+    credential: {
+      kind: "tag" as const,
+      name: CredentialName.spelled("signin.openai-codex"),
+    },
+  };
+  await kept.models.mark(account, {
+    kind: "spent",
+    window: WindowName.spelled("quota"),
+    resets: null,
+    reason: "usage limit reached",
+  });
+  const [codex, litellm] = kept.accounts.providers(PI);
+  expect([codex?.id, codex?.spent?.window, litellm?.spent]).toEqual([
+    "openai-codex",
+    "quota",
+    null,
+  ]);
+  expect(
+    (await kept.accounts.retry(PI, account.credential, codex!.spent!)).kind,
+  ).toBe("done");
+  expect(kept.accounts.providers(PI)[0]?.spent).toBeNull();
 });

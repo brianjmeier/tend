@@ -533,7 +533,7 @@ describe("Claude Code launched through the world", () => {
     });
   });
 
-  test("on a key tag is refused in words, and nothing runs", async () => {
+  test("on a key is refused in words, and nothing runs", async () => {
     const w = fakeWorld(FAKE_START);
     w.processes.script(EXECUTABLE, { kind: "runs" });
     const tagged = {
@@ -557,7 +557,7 @@ describe("Claude Code launched through the world", () => {
     );
     expect(launch).toEqual({
       kind: "invalid",
-      why: "Claude Code runs on an account home or its own sign-in, not on the key tag spare",
+      why: "Claude Code runs on an account home or its own sign-in, not on the key spare",
     });
     expect(w.processes.ran()).toEqual([]);
   });
