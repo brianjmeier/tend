@@ -99,7 +99,6 @@ test.each([READING, { kind: "refused" as const, why: "Machine offline" }])(
     expect(menu.getByRole("status").textContent).toBe(
       picks.kind === "reading" ? "Reading models…" : "Machine offline",
     );
-    expect(menu.queryByRole("button", { name: "Save" })).toBeNull();
     const controls = modelControls(picks);
     expect(controls).toBe(NO_MODEL_CONTROLS);
     expect(controls.effort(current, model)).toBeNull();
@@ -111,14 +110,15 @@ test("search reaches models past the first page and combines credentials in one 
   const field = menu.getByRole("searchbox");
   expect(menu.queryByRole("button", { name: /Example 55/ })).toBeNull();
   fireEvent.change(field, { target: { value: "model-1.55" } });
-  fireEvent.click(menu.getByRole("button", { name: /Example 55/ }));
-  fireEvent.click(menu.getByRole("button", { name: "high" }));
-  await act(async () =>
-    fireEvent.click(menu.getByRole("button", { name: "Save" })),
-  );
-  expect(writes).toEqual([
-    { model: ModelId.spelled("model-1.55"), effort: high, lock: null },
-  ]);
+  const press = (name: string | RegExp) =>
+    act(async () => void fireEvent.click(menu.getByRole("button", { name })));
+  await press(/Example 55/);
+  await press("high");
+  expect(writes.at(-1)).toEqual({
+    model: ModelId.spelled("model-1.55"),
+    effort: high,
+    lock: null,
+  });
 });
 test("effort commands cannot borrow an offer from another provider or freeze an inherited lock", () => {
   const [own, regional] = options.providers.connections;

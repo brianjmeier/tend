@@ -644,9 +644,7 @@ test("Safety proposed as reviewing where no reviewer is chosen offers the pick, 
   await act(async () =>
     fireEvent.click(within(picker).getByRole("button", { name: /Fern Large/ })),
   );
-  await act(async () =>
-    fireEvent.click(within(picker).getByRole("button", { name: "Save" })),
-  );
+  await act(async () => {});
   await waitFor(() =>
     expect(
       row.textContent?.includes("A reviewer is chosen on the settings page"),

@@ -168,20 +168,18 @@ export function ProviderPicker({
 }) {
   const info = options.providers;
   const defaults = standsAside(info.defaults);
-  const [draft, setDraft] = useState<{
+  const [applied, apply] = useState<{
     before: ProviderChoice | null;
-    next: ProviderChoice;
+    next: ProviderChoice | null;
   } | null>(null);
   const [query, search] = useState("");
   const [limit, show] = useState(40);
   const [providers, open] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, say] = useState<Notice | null>(null);
-  const pick = draft?.next ?? value ?? EMPTY;
-  const { model, effort, lock } = providerSelection(
-    standsAside(pick),
-    defaults,
-  );
+  const applying = applied !== null && sameJson(value, applied.before);
+  const pick = standsAside((applying ? applied.next : value) ?? EMPTY);
+  const { model, effort, lock } = providerSelection(pick, defaults);
   const rows = useMemo(() => catalogRows(options), [options]);
   const selected = groupOf(rows, model, info.matches);
   const filtered = rows.filter((row) =>
@@ -224,7 +222,7 @@ export function ProviderPicker({
       );
     return offered?.model ? servedBy(offered.model) : null;
   };
-  const kept = !draft ? value : pick.model || pick.lock ? pick : cleared;
+  const kept = applying ? applied.next : value;
   const waits = awaitsAChoice(
     scope
       ? selectionUnder(kept, info.defaults)
@@ -232,7 +230,7 @@ export function ProviderPicker({
   );
   const next = waits
     ? null
-    : !draft && !scope
+    : !applying && !scope
       ? options.next
       : info.connections.find(
           (c) =>
@@ -255,38 +253,23 @@ export function ProviderPicker({
       ? [held.name]
       : [];
   });
-  const update = (part: Partial<ProviderChoice>) => {
+  const update = async (part: Partial<ProviderChoice>): Promise<void> => {
+    if (busy) return;
+    const whole = { ...pick, ...part };
+    const next = whole.model || whole.lock ? whole : cleared;
     say(null);
-    const next = { ...standsAside(pick), ...part };
-    setDraft(
-      !scope && value === null && sameJson(next, EMPTY)
-        ? null
-        : { before: draft ? draft.before : value, next },
-    );
-  };
-  async function submit() {
-    if (!draft || busy) return;
-    if (!sameJson(value, draft.before)) {
-      say({
-        tone: "error",
-        words:
-          "This choice changed elsewhere. Cancel and reopen to see the latest setting.",
-      });
-      return;
-    }
+    if (sameJson(next, value)) return;
+    apply({ before: value, next });
     setBusy(true);
     try {
-      const result = await save(kept);
-      if (result) {
-        say(result);
-        return;
-      }
-      setDraft(null);
-      close?.();
+      const refused = await save(next);
+      if (refused === null) return;
+      say(refused);
+      apply(null);
     } finally {
       setBusy(false);
     }
-  }
+  };
   const source =
     scope ??
     (pick.model
@@ -315,7 +298,7 @@ export function ProviderPicker({
               FOCUS_RING,
               "rounded-press px-2 py-1 text-meta capitalize text-muted hover:bg-hover aria-pressed:bg-card aria-pressed:text-ink touch:min-h-11",
             )}
-            onClick={() => update({ model, effort: level })}
+            onClick={() => void update({ model, effort: level })}
           >
             {level ?? "Default"}
           </button>
@@ -338,7 +321,7 @@ export function ProviderPicker({
             className={ROW}
             aria-pressed={!pick.lock}
             onClick={() => {
-              update({ lock: null });
+              void update({ lock: null });
               open(false);
             }}
           >
@@ -372,7 +355,7 @@ export function ProviderPicker({
                   aria-pressed={current}
                   disabled={missing || busy}
                   onClick={() => {
-                    update({
+                    void update({
                       lock: {
                         machine: options.machine,
                         account: live.account,
@@ -459,7 +442,7 @@ export function ProviderPicker({
                       disabled={busy || !usable}
                       aria-pressed={active}
                       onClick={() => {
-                        update({
+                        void update({
                           model: row.id,
                           effort:
                             effort && row.efforts.includes(effort)
@@ -514,7 +497,7 @@ export function ProviderPicker({
                   type="button"
                   className={labelledPress("ghost")}
                   disabled={busy}
-                  onClick={() => update({ model: null, effort: null })}
+                  onClick={() => void update({ model: null, effort: null })}
                 >
                   Use default{standard ? " · " + standard : ""}
                 </button>
@@ -563,27 +546,14 @@ export function ProviderPicker({
               {notice.words}
             </p>
           )}
-          {(draft || scope) && (
-            <div className="flex flex-wrap justify-end gap-2">
+          {scope && (
+            <div className="flex justify-end">
               <button
                 type="button"
-                disabled={busy}
                 className={labelledPress("ghost")}
-                onClick={() => {
-                  setDraft(null);
-                  say(null);
-                  close?.();
-                }}
+                onClick={close}
               >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={!draft || busy}
-                className={labelledPress("primary")}
-                onClick={() => void submit()}
-              >
-                {busy ? "Saving…" : "Save"}
+                Done
               </button>
             </div>
           )}

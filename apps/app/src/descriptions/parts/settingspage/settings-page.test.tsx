@@ -1755,7 +1755,6 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
     });
     await press(within(picker).getByRole("button", { name: /Provider/ }));
     await press(within(picker).getByRole("button", { name: /Claude Code/ }));
-    await press(within(picker).getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(
         within(section("Safety and permissions")).queryByText(NONE_STARTS),
@@ -1787,7 +1786,6 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
       name: "What the reviewer runs on",
     });
     await press(within(picker).getByRole("button", { name: /Fern Large/ }));
-    await press(within(picker).getByRole("button", { name: "Save" }));
     const refused = await waitFor(() =>
       within(section("Safety and permissions")).getByRole("alert"),
     );

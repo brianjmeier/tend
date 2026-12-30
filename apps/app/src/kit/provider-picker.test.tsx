@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { chooseOption } from "../../test-support/select";
 import "../../test-support/dom";
 import { afterEach, expect, test } from "bun:test";
@@ -129,13 +130,11 @@ test("a model choice follows available providers and never freezes the account l
   const { view, writes, press } = open();
   expect(view.queryByText("Try next")).toBeNull();
   await press(/Claude Sonnet 4.6/);
-  await press("Save");
   expect(writes).toEqual([{ model: sonnet, effort: high, lock: null }]);
 });
 test("resetting the personal model keeps a deliberate lock even if it matches the default today", async () => {
   const { writes, press } = open({ model: sonnet, effort: high, lock });
   await press(/Use default/);
-  await press("Save");
   expect(writes).toEqual([{ model: null, effort: null, lock }]);
 });
 test("only explicitly locking a provider persists it and shows the endpoint", async () => {
@@ -143,7 +142,6 @@ test("only explicitly locking a provider persists it and shows the endpoint", as
   await press(/Subscriptions first/);
   await press(/EU West/);
   expect(view.getByText(/eu.example.com/)).toBeTruthy();
-  await press("Save");
   expect(writes).toEqual([{ model: null, effort: null, lock }]);
 });
 test("a metered key takes over automatically when the first subscription is limited", () => {
@@ -187,9 +185,8 @@ test("setting one role default does not copy a garden provider or change its mod
     view.getByRole("combobox", { name: "Set a role default" }),
     "Builder",
   );
-  fireEvent.click(view.getByRole("button", { name: /Claude Opus 5.6/ }));
   await act(async () => {
-    fireEvent.click(view.getByRole("button", { name: "Save" }));
+    fireEvent.click(view.getByRole("button", { name: /Claude Opus 5.6/ }));
   });
   expect(defaults).toEqual([
     [
@@ -297,7 +294,6 @@ test("while work waits after an update every model can be chosen, and choosing o
   expect(sonnet46.hasAttribute("disabled")).toBe(false);
   expect(view.container.textContent).not.toContain("Choose a new provider");
   await press(/Claude Sonnet 4.6/);
-  await press("Save");
   expect(writes).toEqual([
     expect.objectContaining({ model: sonnet, lock: null }),
   ]);
@@ -307,12 +303,12 @@ test("a default left waiting by an update says so, and Subscriptions first settl
   const writes: ModelDefault[][] = [];
   const view = render(
     <ModelDefaults
+      elsewhere={[]}
+      machine={null}
       options={waitingAtHome}
       roles={[]}
       name="Home"
       home
-      machine={null}
-      elsewhere={[]}
       held={false}
       own={[{ ...AWAITS_A_CHOICE, role: null }]}
       write={async (rows) => {
@@ -327,9 +323,8 @@ test("a default left waiting by an update says so, and Subscriptions first settl
   );
   fireEvent.click(view.getByRole("button", { name: "Change model for Home" }));
   fireEvent.click(view.getByRole("button", { name: /^Provider/ }));
-  fireEvent.click(view.getByRole("button", { name: /Subscriptions first/ }));
   await act(async () => {
-    fireEvent.click(view.getByRole("button", { name: "Save" }));
+    fireEvent.click(view.getByRole("button", { name: /Subscriptions first/ }));
   });
   expect(writes).toEqual([
     [{ role: null, model: null, effort: null, lock: null }],
@@ -340,12 +335,12 @@ test("Use default on a model chosen while work waited leaves nothing waiting", a
   const writes: ModelDefault[][] = [];
   const view = render(
     <ModelDefaults
+      elsewhere={[]}
+      machine={null}
       options={opts}
       roles={[]}
       name="Home"
       home
-      machine={null}
-      elsewhere={[]}
       held={false}
       own={[{ ...AWAITS_A_CHOICE, model: sonnet, role: null }]}
       write={async (rows) => {
@@ -388,7 +383,6 @@ test("a release a locked key lists in one region can be chosen, and an older sav
     .find((one) => !one.textContent?.includes("US"))!;
   expect(row.hasAttribute("disabled")).toBe(false);
   fireEvent.click(row);
-  await press("Save");
   expect(writes).toEqual([{ model: opus, effort: null, lock }]);
   cleanup();
   const older = open(
@@ -428,9 +422,7 @@ test("Subscriptions first at Home is saved as a choice even when Home had none",
   fireEvent.click(view.getByRole("button", { name: "Change model for Home" }));
   fireEvent.click(view.getByRole("button", { name: /^Provider/ }));
   fireEvent.click(view.getByRole("button", { name: /Subscriptions first/ }));
-  await act(async () => {
-    fireEvent.click(view.getByRole("button", { name: "Save" }));
-  });
+  await act(async () => {});
   expect(writes).toEqual([
     [{ role: null, model: null, effort: null, lock: null }],
   ]);
@@ -462,9 +454,7 @@ test("a garden that goes back to the default follows its parent, by the parent's
     view.getByRole("button", { name: "Change model for Willow" }),
   );
   fireEvent.click(view.getByRole("button", { name: /^Use default ·/ }));
-  await act(async () => {
-    fireEvent.click(view.getByRole("button", { name: "Save" }));
-  });
+  await act(async () => {});
   expect(writes).toEqual([[]]);
   view.rerender(
     settings([{ role: null, model: null, effort: null, lock: null }]),
@@ -519,7 +509,7 @@ test("while work waits the picker never says it will run, and an empty choice in
   await conversation.press(/^Provider/);
   await conversation.press(/Subscriptions first/);
   expect(conversation.view.getByRole("status").textContent).toContain(says);
-  expect(conversation.view.queryByRole("button", { name: "Save" })).toBeNull();
+  expect(conversation.writes).toEqual([]);
   await conversation.press(/Claude Sonnet 4.6/);
   expect(conversation.view.getByRole("status").textContent).toContain(
     "Next turn via Claude Code",
@@ -564,6 +554,8 @@ test("in settings Use default says work will wait exactly where saving it leaves
         roles={[{ value: builder, label: "Builder" }]}
         name="Willow"
         home={home}
+        machine={null}
+        elsewhere={[]}
         held={false}
         own={own}
         write={async (rows) => {
@@ -582,10 +574,8 @@ test("in settings Use default says work will wait exactly where saving it leaves
         one.textContent?.startsWith("Use default"),
       )!,
     );
+    await act(async () => {});
     const says = view.getByRole("status").textContent;
-    await act(async () => {
-      fireEvent.click(view.getByRole("button", { name: "Save" }));
-    });
     cleanup();
     return [says, writes];
   };
@@ -618,6 +608,8 @@ test("a garden set to Subscriptions first while Home waits says its work will ru
       roles={[]}
       name="Willow"
       home={false}
+      machine={null}
+      elsewhere={[]}
       held={false}
       own={[{ role: null, model: null, effort: null, lock: null }]}
       write={async () => null}
@@ -630,4 +622,46 @@ test("a garden set to Subscriptions first while Home waits says its work will ru
   expect(view.getByRole("status").textContent).toContain(
     "Next turn via Claude Code",
   );
+});
+
+test("each press applies at once, stays open for the next one, and goes back with the reason when it is refused", async () => {
+  const writes: (ProviderChoice | null)[] = [];
+  let refuse = false;
+  function Kept() {
+    const [value, keep] = useState<ProviderChoice | null>(null);
+    return (
+      <ProviderPicker
+        options={opts}
+        value={value}
+        cleared={null}
+        save={async (next) => {
+          writes.push(next);
+          if (refuse) return { tone: "error", words: "Not on this machine" };
+          keep(next);
+          return null;
+        }}
+      />
+    );
+  }
+  const view = render(<Kept />, { wrapper: Timed });
+  const press = (name: string | RegExp) =>
+    act(async () => {
+      fireEvent.click(view.getByRole("button", { name }));
+    });
+  const shown = () =>
+    view
+      .getAllByRole("button", { pressed: true })
+      .map((one) => one.textContent);
+  await press(/Claude Sonnet 4.6/);
+  await press("Default");
+  expect(writes).toEqual([
+    { model: sonnet, effort: high, lock: null },
+    { model: sonnet, effort: null, lock: null },
+  ]);
+  const before = shown();
+  refuse = true;
+  await press(/^Claude Opus 5.6/);
+  expect(view.getByRole("alert").textContent).toBe("Not on this machine");
+  expect(shown()).toEqual(before);
+  expect(view.queryByRole("button", { name: "Save" })).toBeNull();
 });

@@ -21,6 +21,8 @@ Provider  Subscriptions first ›          Builder        Opus 5.6
 Next turn via Claude Code              Model matches   Review
 ```
 
+- A press applies at once. There is nothing to save. If Tend refuses, the
+  picker goes back to the choice before and says why.
 - Changing the model or effort in a conversation changes that Tendy alone.
   Its children use their own defaults. **Use default** clears just the
   personal model and effort and resumes following changes to the default.
