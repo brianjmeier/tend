@@ -53,7 +53,7 @@ import {
   type MachineId,
   type World,
 } from "../../../../packages/world/src/index";
-import type { Report } from "../scope/task";
+import { whileLive, type Report } from "../scope/task";
 import { reminderRound } from "../tendies/finishing";
 import type { Woken } from "../tendies/index";
 import type { Conversations, Delivered, LetterRow } from "../turns/index";
@@ -99,6 +99,7 @@ export type Mail = {
   ): Promise<Answer>;
   unfyi(by: Hand, to: string, id: SayId): Promise<Answer>;
   keeps(to: TendyId): Promise<boolean>;
+  drain(): Promise<void>;
 };
 
 type Receipt = { readonly body: string; readonly answer: Answer };
@@ -206,7 +207,8 @@ export const mail = (options: MailOptions): Mail => {
     report,
   } = options;
   const { files, ids } = world;
-  const inTurn = serially<string>().on;
+  const turns = serially<string>();
+  const inTurn = turns.on;
   const parked = new Set<TendyId>();
   const pageLetters = new Map<string, SayId>();
 
@@ -446,7 +448,10 @@ export const mail = (options: MailOptions): Mail => {
       const words = framed.words;
       const letter: LetterRow = { words: framed.letter, about };
       const waited = waitsToBegin(to);
-      const woken = await wake(to);
+      const woken = await whileLive(life, () => wake(to), {
+        kind: "asleep",
+        why: "the daemon is stopping",
+      });
       const conversation =
         woken.kind === "awake" && !waitsToBegin(to)
           ? conversations.of(to)
@@ -653,5 +658,10 @@ export const mail = (options: MailOptions): Mail => {
     return parked.has(to);
   };
 
-  return { address, send, deliver, fyi, unfyi, keeps };
+  const drain = async (): Promise<void> => {
+    await found;
+    await turns.quiet();
+  };
+
+  return { address, send, deliver, fyi, unfyi, keeps, drain };
 };

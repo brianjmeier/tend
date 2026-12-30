@@ -242,6 +242,12 @@ export const MODEL_ARGUMENTS: Readonly<Record<string, Json>> = {
   },
 };
 export const folders: string[] = [];
+const runtimes: DaemonRuntime[] = [];
+const harnessRuntime = (): DaemonRuntime => {
+  const runtime = createDaemonRuntime();
+  runtimes.push(runtime);
+  return runtime;
+};
 export const HOLDER = { pid: 1, words: "the compose test" };
 export const UNTOLD: ThisMachine = {
   kind: "dialing",
@@ -555,7 +561,7 @@ export const startedWith = async (
   watched: Diagnostics,
 ): Promise<Daemon> => {
   const under = await scratch();
-  const runtime = createDaemonRuntime();
+  const runtime = harnessRuntime();
   const program = fakeProgram(
     "claude-code",
     ProgramName.spelled("stand-in"),
@@ -1222,7 +1228,7 @@ export const composedOn = async (code: string, reports: string[]) => {
   const under = await scratch();
   const clock = manualClock(FAKE_START);
   const world = { ...helperStandIn(realWorld()), clock };
-  const runtime = createDaemonRuntime();
+  const runtime = harnessRuntime();
   const program = fakeProgram(
     "claude-code",
     ProgramName.spelled("stand-in"),
@@ -1501,7 +1507,7 @@ export const postedInWorld = async (
 ): Promise<Restarting> => {
   const reports: string[] = [];
   const world = shape({ ...helperStandIn(realWorld()), clock });
-  const runtime = createDaemonRuntime();
+  const runtime = harnessRuntime();
   const program = fakeProgram(
     "claude-code",
     ProgramName.spelled("stand-in"),
@@ -1909,7 +1915,7 @@ export const composedWith = async (
   reports: string[],
   clock: Resting,
 ) => {
-  const runtime = createDaemonRuntime();
+  const runtime = harnessRuntime();
   const world = shaping.world(
     clock.world(arrivalsTold(tunnelStandIn(helperStandIn(realWorld()), under))),
     machine,
@@ -3181,7 +3187,7 @@ export const keeperDaemonOver = async (
     );
     if (out.kind !== "checked-out") throw new Error(JSON.stringify(out));
   }
-  const runtime = createDaemonRuntime();
+  const runtime = harnessRuntime();
   const program = fakeProgram(
     "claude-code",
     ProgramName.spelled("stand-in"),
@@ -3776,7 +3782,7 @@ export const askingOn = async (
     ...helperStandIn(realWorld()),
     clock: manualClock(FAKE_START),
   };
-  const runtime = createDaemonRuntime();
+  const runtime = harnessRuntime();
   const program = fakeProgram(
     "claude-code",
     ProgramName.spelled("stand-in"),
@@ -4785,7 +4791,7 @@ export const proxyingDaemon = async (
       var: (name) => vars[name as keyof typeof vars] ?? null,
     },
   };
-  const runtime = createDaemonRuntime();
+  const runtime = harnessRuntime();
   const program = fakeProgram(
     "claude-code",
     ProgramName.spelled("stand-in"),
@@ -5620,6 +5626,7 @@ export const pagePicked = async (
 };
 
 export const cleanupScratch = async (): Promise<void> => {
+  await Promise.all(runtimes.splice(0).map((runtime) => runtime.dispose()));
   await Promise.all(
     folders
       .splice(0)

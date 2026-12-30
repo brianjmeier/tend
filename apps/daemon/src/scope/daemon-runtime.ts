@@ -1,13 +1,14 @@
-export type Phase = "programs" | "serve" | "runs";
+const DRAINED_IN_ORDER = ["serve", "programs", "runs", "writes"] as const;
+
+export type Phase = (typeof DRAINED_IN_ORDER)[number];
 
 const TOLD_FIRST: readonly Phase[] = ["programs", "serve"];
-
-const DRAINED_IN_ORDER: readonly Phase[] = ["serve", "programs", "runs"];
 
 const WORDS: Readonly<Record<Phase, string>> = {
   serve: "serving",
   programs: "the programs it started",
   runs: "its background work",
+  writes: "its last writes",
 };
 
 export type Stop = () => void | Promise<void>;
