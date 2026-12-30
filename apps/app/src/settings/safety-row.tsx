@@ -32,6 +32,7 @@ export const SAFETY_RULES = SettingId.spelled("safety-rules.rules");
 
 export const HomeAwayShown = createContext(false);
 export const MachineDefaults = createContext<ReactNode>(null);
+export const SafetyDiffers = createContext<ReactNode>(null);
 
 const UNLESS_ALLOWED = "deny";
 
@@ -296,18 +297,26 @@ function MachineLines({
   );
 }
 
-type Row = (below: ReactNode) => ReactNode;
+type Row = (below: ReactNode, label?: string) => ReactNode;
 
 function LedSafetyRow({
   chosen,
   at,
   row,
+  differs,
 }: {
   readonly chosen: ReviewerChosen;
   readonly at: GardenRowAt;
   readonly row: Row;
+  readonly differs: ReactNode;
 }) {
-  return row(chosen.none ? null : <MachineLines at={at} chosen={chosen} />);
+  return row(
+    <>
+      {differs}
+      {chosen.none ? null : <MachineLines at={at} chosen={chosen} />}
+    </>,
+    at.marks === "home" ? `Safety in ${at.name}` : undefined,
+  );
 }
 
 function ReadingSafetyRow({
@@ -339,11 +348,13 @@ export function SafetyRow({
   readonly row: Row;
 }) {
   const defaults = useContext(MachineDefaults);
+  const differs = useContext(SafetyDiffers);
   const led = useContext(SafetyOffShown);
   if (defaults !== null && at.marks === "home")
     return (
       <>
         {defaults}
+        {differs}
         {led?.reviewing && !led.none ? (
           <MachineLines at={at} chosen={led} />
         ) : null}
@@ -352,6 +363,11 @@ export function SafetyRow({
   return led === null ? (
     <ReadingSafetyRow state={state} at={at} row={row} />
   ) : (
-    <LedSafetyRow chosen={led} at={at} row={row} />
+    <LedSafetyRow
+      chosen={led}
+      at={at}
+      row={row}
+      differs={at.marks === "home" ? differs : null}
+    />
   );
 }

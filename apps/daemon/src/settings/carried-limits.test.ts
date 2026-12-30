@@ -70,6 +70,7 @@ const starts = async (writer: Writer, home: HomeAt) => {
     satAt: () => false,
     sitsHere: home === "here",
     far: () => (typeof home === "function" ? home() : null),
+    farSafety: () => null,
     safety: () => "reviewing",
     touched: () => {},
     report: (what, error) => {

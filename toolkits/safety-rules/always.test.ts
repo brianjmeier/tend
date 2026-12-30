@@ -153,3 +153,17 @@ test("a program's read of a file under the home folder keeps a decision on the f
     "allow",
   );
 });
+
+test("a tool call whose input holds free text is refused for Always allow so the text is never saved as a rule", async () => {
+  const { builderTend, person } = planted();
+  const answer = await always(person, builderTend, {
+    kind: "tool",
+    call: "messages.mail" as never,
+    input: { to: "elm", body: "Hello there, please check this" },
+    onlyReads: false,
+  });
+  expect(refusedWith(answer)).toEqual([
+    "invalid",
+    "This call's input holds free text, so Always allow would only match that exact text and keep it in Settings. Allow it once instead.",
+  ]);
+});

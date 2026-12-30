@@ -2309,6 +2309,7 @@ const composeIn = async (
     satAt,
     sitsHere: here.kind === "dialing",
     far: (garden) => farListings.settings(garden),
+    farSafety: (garden) => farListings.safety(garden),
     safety: (garden) => gatingIn.safety(garden),
     touched: (ids) => {
       mcpSettingsChanged = true;
@@ -5853,6 +5854,12 @@ const composeIn = async (
         return entry === undefined ? [] : [farLine(one, entry)];
       });
       const values = settings.listing(ids);
+      const localSafety = ids.flatMap((garden) => {
+        const taken = settings.taken(garden, GATE_SAFETY);
+        return taken === null
+          ? []
+          : [{ garden, value: taken.value, from: taken.from }];
+      });
       const listing = listingFor(
         input,
         listingOf(
@@ -5860,6 +5867,7 @@ const composeIn = async (
             live,
             archived: roster.archived(),
             settings: values,
+            localSafety,
             asks: asks.open(),
             answered: asks.answered(),
             drawn: drawing.drawn(),

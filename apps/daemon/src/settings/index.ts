@@ -142,6 +142,7 @@ export type SettingsOptions = {
   readonly satAt: (garden: TendyId) => boolean;
   readonly sitsHere: boolean;
   readonly far: (garden: TendyId) => readonly GardenValue[] | null;
+  readonly farSafety: (garden: TendyId) => Taken | null;
   readonly safety: (garden: TendyId) => Safety;
   readonly touched: (settings?: readonly SettingId[]) => void;
   readonly report: (what: string, error: unknown) => void;
@@ -737,7 +738,15 @@ export const settingsOn = async (
         at === root()
       )
         return { ...seenHere(part, id, declared), from: { kind: "machine" } };
-      const listed = listedFor(at, id, declared);
+      const listed =
+        reading === "shown" && id === GATE_SAFETY && at === way[0]
+          ? (() => {
+              const local = options.farSafety(at);
+              return local === null
+                ? listedFor(at, id, declared)
+                : { ...local, items: null };
+            })()
+          : listedFor(at, id, declared);
       if (reading === "shown") return listed;
       if (
         id === GATE_SAFETY &&

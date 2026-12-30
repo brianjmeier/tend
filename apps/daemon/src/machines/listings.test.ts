@@ -193,6 +193,7 @@ const FAR_ROOT = rootOf("t-far-root", devbox);
 const FIRST_LISTED: ListedAt = { instance: "i-devbox", revision: 1 };
 
 const AS_LISTED = {
+  localSafety: [],
   views: [],
   roles: [],
   offered: { roles: [], toolkits: [], boards: [] },
@@ -1169,6 +1170,13 @@ describe("Home keeps the last listing of each linked machine", () => {
     const direct = {
       ...liveOnly([root, child]),
       settings: [root, child].map(({ id }) => ({ garden: id, values })),
+      localSafety: [
+        {
+          garden: child.id,
+          value: "reviewing",
+          from: { kind: "machine" } as const,
+        },
+      ],
     };
     const relay = {
       ...liveOnly([]),
@@ -1178,9 +1186,31 @@ describe("Home keeps the last listing of each linked machine", () => {
     expect(listingFor(prior, direct).settings.map((one) => one.values)).toEqual(
       [[colour], [colour]],
     );
+    expect(listingFor(prior, direct).localSafety).toEqual([]);
     expect(listingFor(prior, relay).relayed?.settings).toEqual([colour]);
     expect(listingFor(READS, direct)).toBe(direct);
     expect(listingFor(READS, relay)).toBe(relay);
+  });
+
+  test("keeps the machine's actual Safety per garden and defaults older listings without it to none", async () => {
+    const b = await bench();
+    const child = tendy("t-child", devbox);
+    const local = {
+      garden: child.id,
+      value: "reviewing",
+      from: { kind: "machine" } as const,
+    };
+    b.far.listed = { ...liveOnly([child]), localSafety: [local] };
+    b.listings.follow(devbox, b.link, b.life.signal);
+    await settle();
+    const kept = b.listings.safety(child.id);
+    const { localSafety: _, ...older } = liveOnly([child]);
+    const decoded = decodeWith(farListing, older);
+    b.life.abort();
+    expect([
+      kept,
+      decoded.kind === "decoded" ? decoded.value.localSafety : decoded.kind,
+    ]).toEqual([{ value: "reviewing", from: { kind: "machine" } }, []]);
   });
 
   test("Home advertises support for stalls, quiet turns and kept gardens", async () => {

@@ -8,8 +8,10 @@ import {
 import { homeOf, type Choice } from "../../../../../../packages/view/src/index";
 import { hereMachineOf } from "../../../../../../packages/view/src/machines";
 import { useReach } from "../../../kit/offered";
+import { isHere } from "../../../settings/edits";
 import { useFinding } from "../../../settings/finding";
 import { Group } from "../../../settings/group";
+import type { Garden } from "../../../settings/gardens";
 import {
   KEPT_UNDER_SECRETS,
   useGardenSettings,
@@ -22,6 +24,7 @@ import {
   MachineDefaults,
   refusesUnless,
   SAFETY_RULES,
+  SafetyDiffers,
   SafetyOff,
   SafetyOffShown,
   useReviewerChosen,
@@ -38,6 +41,7 @@ import {
 } from "../gardensettings/gardensettings";
 import { useKeptHere, useKeptOn } from "../settings/machines";
 import type { Opened, OpenPort } from "../settings/opened";
+import type { SettingsAt } from "../settingrow/settingrow";
 import { openBubble } from "../tendy/tendy";
 
 export const ON_THIS_COMPUTER = "On this computer";
@@ -85,6 +89,74 @@ function LinkedGate({
       <p className="m-0 row-inset py-3 text-meta text-muted">{`Update Tend on ${machine.label} to set its Safety default.`}</p>
     );
   return machineGate(state, { ...at, name: machine.label }, gate);
+}
+
+const gateWords = (gate: ListedSetting): string => {
+  const { control, value } = gate.setting;
+  if (control.kind === "gate" || control.kind === "select")
+    return (
+      control.options.find((option) => option.value === value)?.words ??
+      String(value)
+    );
+  return String(value);
+};
+
+function DifferingGarden({
+  garden,
+  at,
+  expected,
+}: {
+  readonly garden: Garden;
+  readonly at: SettingsAt;
+  readonly expected: ListedSetting | undefined;
+}) {
+  const state = useGardenSettings(
+    at.readers,
+    at.places.atOf(garden.id),
+    at.moved,
+    KEPT_UNDER_SECRETS,
+  );
+  const gate = gateOf(state);
+  if (
+    gate === undefined ||
+    !isHere(gate.from, { kind: "chosen", at: garden.id })
+  )
+    return null;
+  const baseline =
+    gate.aboveValue !== null && gate.above.kind !== "unheard"
+      ? gate.aboveValue
+      : expected?.setting.value;
+  if (baseline === undefined || gate.setting.value === baseline) return null;
+  return (
+    <p
+      data-safety-differs={garden.id}
+      className="m-0 row-inset py-1 text-meta text-muted"
+    >
+      {`${garden.name}: ${gateWords(gate)}`}
+    </p>
+  );
+}
+
+function DifferingGardens({
+  at,
+  expected,
+}: {
+  readonly at: SettingsAt;
+  readonly expected: ListedSetting | undefined;
+}) {
+  if (at.facts.gardens.length === 0) return null;
+  return (
+    <>
+      {at.facts.gardens.map((garden) => (
+        <DifferingGarden
+          key={garden.id}
+          garden={garden}
+          at={at}
+          expected={expected}
+        />
+      ))}
+    </>
+  );
 }
 
 function HomesAndKeptHere({
@@ -212,16 +284,24 @@ export function SafetyAround({
         <SafetyOff at={home} chosen={led} as="banner" />
       ) : null}
       <SafetyOffShown.Provider value={led}>
-        {readsHere ? (
-          <HomesAndKeptHere
-            port={port}
-            home={home}
-            atHome={atHome}
-            rows={rows}
-          />
-        ) : (
-          rows
-        )}
+        <SafetyDiffers.Provider
+          value={
+            !readsHere || searching ? null : (
+              <DifferingGardens at={at} expected={gateOf(atHome)} />
+            )
+          }
+        >
+          {readsHere ? (
+            <HomesAndKeptHere
+              port={port}
+              home={home}
+              atHome={atHome}
+              rows={rows}
+            />
+          ) : (
+            rows
+          )}
+        </SafetyDiffers.Provider>
       </SafetyOffShown.Provider>
       {searching ? null : (
         <Group level="h3" name="Reviewed now" note={null}>

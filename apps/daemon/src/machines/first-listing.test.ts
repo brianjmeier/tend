@@ -101,6 +101,7 @@ const listingWith = (revision: number, line: string): FarListing => ({
   live: [tendy("ash", line)],
   archived: [],
   settings: [],
+  localSafety: [],
   asks: [],
   answered: [],
   drawn: [],
