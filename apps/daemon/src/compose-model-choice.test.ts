@@ -14,6 +14,7 @@ import {
   isRecord,
   modelOptions,
   SettingId,
+  type TranscriptRow,
 } from "../../../packages/protocol/src/index";
 import { CONTINUE_WORDS } from "./turns/index";
 import { fakeSecretStore } from "./settings/fake";
@@ -134,6 +135,9 @@ test("Settings and the Gardener see the same eligible account and a pick works w
   }
 });
 
+const namesPick = (row: TranscriptRow): boolean =>
+  row.kind === "mail" && row.words.includes("tendy.pick");
+
 test.each([
   "on the same daemon",
   "after recovery with listeners off",
@@ -184,6 +188,23 @@ test.each([
       );
       expect(messages).toHaveLength(1);
       expect(messages[0]?.text).toContain(tendy);
+      const heard = await until(
+        async () =>
+          (
+            await rpcAnswer(daemon, "tendies.transcript", daemon.app, {
+              tendy: daemon.home,
+              at: null,
+            })
+          ).rows.map((one) => one.row),
+        (rows) =>
+          rows.some(
+            (row, at) =>
+              row.kind === "turn" &&
+              row.edge === "ended" &&
+              rows.slice(0, at).some(namesPick),
+          ),
+      );
+      expect(heard.filter(namesPick)).toHaveLength(1);
       let inspect = () => call("tendy.options", { tendy });
       if (when !== "on the same daemon") {
         active = await daemon.restart();
