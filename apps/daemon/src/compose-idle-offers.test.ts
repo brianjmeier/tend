@@ -209,12 +209,12 @@ test("a Builder that cannot start, with another's mail kept for it, is not offer
   await daemon.stop();
   expect([
     mailed.kind,
-    offered.includes(first.builder),
+    [first.builder, other].map((one) => offered.includes(one)),
     kept.map(({ words, waits }) => [words, waits]),
     after,
   ]).toEqual([
     "queued",
-    false,
+    [false, true],
     [["The shelf is up.", { kind: "held", waitsFor: "this agent to start" }]],
     [],
   ]);

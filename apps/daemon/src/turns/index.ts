@@ -807,7 +807,9 @@ export type ParkedLetter = {
   readonly letter: LetterRow;
 };
 
-const TO_START: SayWaits = { kind: "held", waitsFor: "this agent to start" };
+const IT_TO_START = "this agent to start";
+
+const TO_START: SayWaits = { kind: "held", waitsFor: IT_TO_START };
 
 const parkedSay = ({ id, from, letter }: ParkedLetter): QueuedSay => ({
   id,
@@ -3441,7 +3443,7 @@ export const conversations = (
     const owner = ownerOf(tendy);
     const waitsFor = held.stopped
       ? holding.waitsFor(tendy, "stopped")
-      : owner.holdsFor;
+      : (owner.holdsFor ?? (owner.parked.length > 0 ? IT_TO_START : null));
     const waits: SayWaits =
       waitsFor === null ? { kind: "queued" } : { kind: "held", waitsFor };
     hub.told(tendy, [

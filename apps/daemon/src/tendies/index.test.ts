@@ -20654,6 +20654,27 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     ]);
   });
 
+  test("after a restart that could not start it, mail that comes for a Tendy leaves the words kept before waiting for it to start, not for a turn", async () => {
+    const { b, tendy } = await couldNotStart();
+    await b.stop();
+    const again = await bench(b.fake);
+    await again.talks.parks(tendy, [
+      {
+        id: sayOf("parked"),
+        from: { kind: "tend" },
+        letter: { words: "The shelf is up", about: { kind: "nothing" } },
+      },
+    ]);
+    const shown = await queuedOn(again, tendy);
+    await again.stop();
+    const waits = { kind: "held", waitsFor: "this agent to start" } as const;
+    expect(shown).toEqual([
+      ["and sand it", waits],
+      ["Fern is done", waits],
+      ["The shelf is up", waits],
+    ]);
+  });
+
   test("a stop of a Tendy at rest takes your words back, and what stays says it waits for you to resume it, not that a turn is on its way", async () => {
     const { b, tendy } = await couldNotStart();
     await b.talks.stopPending(tendy);
