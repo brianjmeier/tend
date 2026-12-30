@@ -38,6 +38,8 @@ import reviewers, {
 import { otherReviewWords } from "../review/index";
 import {
   drafting,
+  filesAt,
+  post,
   lastReader,
   judgeAll,
   leave,
@@ -64,6 +66,7 @@ import {
   shownWith,
   heldInput,
   EXAMPLE_CHANGE,
+  EXAMPLE_RISKS,
 } from "./fixtures";
 
 const CANVAS = RegionId.spelled("canvas");
@@ -72,6 +75,8 @@ const SPOTS = [
   "1. The refund path rounds before it sums: a refund of three items could be a cent short.",
   "2. Could not show the rounding matches the ledger's.",
 ];
+
+const RISKS = SPOTS.map((risk) => ({ risk, prevention: null }));
 
 const viewsIn = (view: View): readonly View[] => [
   view,
@@ -143,11 +148,12 @@ const held = async () => {
   const on = await reviewerOn();
   const hold = await on.as.call("review-approval.hold", {
     reasons: ["critical code", "not shown safe"],
-    weakSpots: SPOTS,
+    risks: RISKS,
     explain: EXAMPLE_CHANGE,
   });
   keeping(on.g);
-  const approved = await leave(
+  filesAt(on.g);
+  const approved = await post(
     on.g,
     on.as,
     1,
@@ -214,7 +220,7 @@ const explainedHold = async () => {
   const on = await reviewerOn();
   const hold = await on.as.call("review-approval.hold", {
     reasons: ["not shown safe"],
-    weakSpots: SPOTS,
+    risks: RISKS,
     explain: EXPLAIN,
   });
   expect(refusal(hold)).toBe("done");
@@ -305,7 +311,7 @@ describe("deciding on the held version", () => {
       (
         await as.call("review-approval.hold", {
           reasons: ["critical code"],
-          weakSpots: [],
+          risks: EXAMPLE_RISKS,
           explain: EXAMPLE_CHANGE,
         })
       ).kind,
@@ -358,12 +364,13 @@ describe("deciding on the held version", () => {
         ? await head.call("reviewers.addAuthor", { author: KIM.login })
         : await as.call("review-approval.hold", {
             reasons: ["critical code"],
-            weakSpots: SPOTS,
+            risks: RISKS,
             explain: EXPLAIN,
           });
     expect(refusal(held)).toBe("done");
     keeping(g);
-    expect(refusal(await leave(g, as, 1, "approve", "The approval."))).toBe(
+    filesAt(g);
+    expect(refusal(await post(g, as, 1, "approve", "The approval."))).toBe(
       "done",
     );
     const card = g.record().asks.at(-1)!;
@@ -439,7 +446,7 @@ describe("deciding on the held version", () => {
     const { as } = await reviewerOn();
     const invalid = await as.call("review-approval.hold", {
       reasons: ["critical code"],
-      weakSpots: SPOTS,
+      risks: RISKS,
     });
     expect(refusal(invalid)).toContain("explain");
   });
@@ -475,7 +482,7 @@ describe("deciding on the held version", () => {
     const { g, as, ask } = await explainedHold();
     const bad = await as.call("review-approval.hold", {
       reasons: ["critical code"],
-      weakSpots: SPOTS,
+      risks: RISKS,
       explain: { ...EXPLAIN, after: "a b c d e f g h i" },
     });
     expect(refusal(bad)).toContain("eight words");
@@ -555,7 +562,12 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     const { g, as } = await reviewerOn();
     await as.call("review-approval.hold", {
       reasons: ["deploy step first"],
-      weakSpots: ["1. The backfill order is not written down."],
+      risks: [
+        {
+          risk: "1. The backfill order is not written down.",
+          prevention: null,
+        },
+      ],
       explain: EXAMPLE_CHANGE,
     });
     const asked = await asksForChanges(
@@ -588,12 +600,12 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     const { g, as } = await reviewerOn();
     const none = await as.call("review-approval.hold", {
       reasons: [],
-      weakSpots: SPOTS,
+      risks: RISKS,
       explain: EXAMPLE_CHANGE,
     });
     const other = await as.call("review-approval.hold", {
       reasons: ["large change"],
-      weakSpots: SPOTS,
+      risks: RISKS,
       explain: EXAMPLE_CHANGE,
     });
     posting(g);
@@ -850,7 +862,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
       }),
       as.call("review-approval.hold", {
         reasons: ["critical code"],
-        weakSpots: [],
+        risks: EXAMPLE_RISKS,
         explain: EXAMPLE_CHANGE,
       }),
     ]);
@@ -895,7 +907,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
       id: "one",
       head: head(7, 1),
       reasons: ["critical code"],
-      spots: [],
+      risks: [],
       words: "Fine.",
     });
     expect([
@@ -945,7 +957,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     const { g, as } = await reviewerOn();
     await as.call("review-approval.hold", {
       reasons: ["critical code"],
-      weakSpots: SPOTS,
+      risks: RISKS,
       explain: EXAMPLE_CHANGE,
     });
     g.choose(AUTO_REVIEW, "off");
@@ -965,7 +977,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
         id: "one",
         head: head(7, 1),
         reasons: ["critical code"],
-        spots: ["The refund path rounds first."],
+        risks: [{ risk: "The refund path rounds first.", prevention: null }],
         words: "Fine.",
       },
     );
@@ -977,7 +989,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
       [
         ["Approval held for you", 2],
         ["Round refunds after summing", 1],
-        ["Weak spots", 2],
+        ["Risks and Preventions", 2],
         ["The approval", 2],
       ],
       [],
@@ -992,7 +1004,13 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
         id: "one",
         head: head(7, 1),
         reasons: ["critical code"],
-        spots: ["1. See [here](https://example.com/x) **now**", "Twice"],
+        risks: [
+          {
+            risk: "1. See [here](https://example.com/x) **now**",
+            prevention: null,
+          },
+          { risk: "Twice", prevention: null },
+        ],
         words:
           "Fine, [click](https://example.com/y) <b>x</b>\nChecked: the tests.",
       },
@@ -1003,8 +1021,8 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     expect([proseOn(card), plain]).toEqual([
       "",
       [
-        "1. See [here](https://example.com/x) **now**",
-        "2. Twice",
+        "1. See [here](https://example.com/x) **now**. Not prevented.",
+        "2. Twice. Not prevented.",
         "Fine, [click](https://example.com/y) <b>x</b>",
         "Checked: the tests.",
       ],
@@ -1058,11 +1076,12 @@ test("a replaced approval at the same commit cannot be posted from an older boar
   expect(first.context).toContain("Ran the refund tests");
   await as.call("review-approval.hold", {
     reasons: ["critical code"],
-    weakSpots: ["New risk."],
+    risks: [{ risk: "New risk.", prevention: null }],
     explain: EXAMPLE_CHANGE,
   });
   keeping(g);
-  expect((await leave(g, as, 1, "approve", "Replacement approval.")).kind).toBe(
+  filesAt(g);
+  expect((await post(g, as, 1, "approve", "Replacement approval.")).kind).toBe(
     "done",
   );
   posting(g);
@@ -1153,11 +1172,12 @@ test("an earlier build's question cannot authorize a hold, but a refreshed board
   });
   await as.call("review-approval.hold", {
     reasons: ["critical code"],
-    weakSpots: [],
+    risks: EXAMPLE_RISKS,
     explain: EXAMPLE_CHANGE,
   });
   keeping(g);
-  expect((await leave(g, as, 1, "approve", "Older approval.")).kind).toBe(
+  filesAt(g);
+  expect((await post(g, as, 1, "approve", "Older approval.")).kind).toBe(
     "done",
   );
   const old = g.record().asks.at(-1)!;

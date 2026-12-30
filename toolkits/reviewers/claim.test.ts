@@ -17,6 +17,9 @@ import {
 import { GROUPS } from "./board";
 import { adrWhy, waitsWords } from "./index";
 import {
+  post,
+  filesAt,
+  checksRun,
   leave,
   reviewsIn,
   COMMENTS,
@@ -39,6 +42,7 @@ import {
   shownWith,
   heldInput,
   EXAMPLE_CHANGE,
+  EXAMPLE_RISKS,
 } from "./fixtures";
 
 const HELD = RegionId.spelled("held");
@@ -90,9 +94,11 @@ const onTheDesk = async () => {
 
 const keptButUnwritten = async () => {
   const on = await onTheDesk();
+  await checksRun(on.g, on.as, 1);
+  filesAt(on.g);
   posting(on.g);
-  on.g.breakOnce({ keep: "reviewers" }, 1);
-  const first = await leave(on.g, on.as, 1, "approve", "Fine.");
+  on.g.breakOnce({ keep: "reviewers" }, 2);
+  const first = await post(on.g, on.as, 1, "approve", "Fine.");
   return { ...on, first };
 };
 
@@ -115,7 +121,7 @@ describe("a post's claim and the hold it posts", () => {
     const words = "The totals match.";
     await as.call("review-approval.hold", {
       reasons: ["critical code"],
-      weakSpots: [],
+      risks: EXAMPLE_RISKS,
       explain: EXAMPLE_CHANGE,
     });
     shownAt(g, 1, "OPEN");

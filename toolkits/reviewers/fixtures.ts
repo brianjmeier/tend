@@ -37,6 +37,7 @@ import reviewer from "../../roles/reviewer/index";
 import reading from "../reading/index";
 import reviewApproval from "../review-approval/index";
 import type { Verdict } from "./findings";
+import { STEPS } from "./progress";
 import reviewers, {
   AUTO_REVIEW,
   CHECKED_MS,
@@ -52,6 +53,10 @@ export const EXAMPLE_CHANGE = {
   checked: "The switch opened at boiling in the bench test.",
   request: "Please show what happens if the sensor disconnects.",
 };
+
+export const EXAMPLE_RISKS = [
+  { risk: "The kettle could boil dry.", prevention: null },
+];
 
 export const LOOKED = 60_000;
 
@@ -506,7 +511,10 @@ export const reviewsSent = (g: Garden) =>
     body.event,
     body.commit_id,
     [
-      body.body.split("\n\n")[1] ?? "",
+      body.body
+        .split("\n\n")
+        .slice(1)
+        .find((one) => !one.trim().startsWith("What we checked:")) ?? "",
       ...(body.comments ?? []).map(
         (one) => `${one.path}:${one.line} ${one.body}`,
       ),
@@ -576,7 +584,23 @@ const findingOf = (
   return { path: cited[1]!, line: Number(cited[2]), body: cited[3]! };
 };
 
-export const leave = (
+const ranOn = new WeakMap<Garden, Set<string>>();
+
+export const checksRun = async (
+  g: Garden,
+  as: Tend,
+  version: number,
+): Promise<void> => {
+  for (const step of STEPS.slice(0, -1))
+    await as.call("review-approval.progress", {
+      head: headOf(g, 7, version),
+      step,
+      state: "done",
+      line: `Ran the kettle for ${step.toLowerCase()}.`,
+    });
+};
+
+export const post = (
   g: Garden,
   as: Tend,
   version: number,
@@ -592,6 +616,33 @@ export const leave = (
     summary: summary ?? "",
     findings: findings.map(findingOf),
   });
+};
+
+export const readied = async (
+  g: Garden,
+  as: Tend,
+  version: number,
+): Promise<void> => {
+  filesAt(g);
+  const rounds = lettersTo(g, idOf(as)).filter((one) =>
+    one.startsWith("Round "),
+  ).length;
+  const round = `${headOf(g, 7, version)} ${rounds}`;
+  const ran = ranOn.get(g) ?? new Set<string>();
+  ranOn.set(g, ran);
+  if (!ran.has(round)) await checksRun(g, as, version);
+  ran.add(round);
+};
+
+export const leave = async (
+  g: Garden,
+  as: Tend,
+  version: number,
+  verdict: Verdict,
+  words: string,
+): Promise<Answer> => {
+  if (verdict === "approve") await readied(g, as, version);
+  return post(g, as, version, verdict, words);
 };
 
 export const drafting = async (

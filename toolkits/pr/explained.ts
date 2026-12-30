@@ -57,6 +57,10 @@ export type Risk = {
 
 export const RISKS_AT_MOST = 6;
 
+export const risksCodec = list(
+  struct<Risk>({ risk: text, prevention: nullable(text) }),
+);
+
 type Explanation = {
   readonly head: string;
   readonly changes: string;
@@ -67,7 +71,7 @@ type Explanation = {
 const EXPLAINED = {
   head: text,
   changes: text,
-  risks: list(struct<Risk>({ risk: text, prevention: nullable(text) })),
+  risks: risksCodec,
   checked: union<Check>({
     check: { check: text, showed: text },
     shown: { what: text },
@@ -460,8 +464,8 @@ export const reviewedAt = async (
   agreement.review.head === head &&
   acceptedNow(agreement, head, await explanationAt(tend, key, agreement, head));
 
-const riskLine = ({ risk, prevention }: Risk): string =>
-  `- ${sentence(risk)} ${prevention === null ? "Not prevented." : `Prevention: ${sentence(prevention)}`}`;
+export const riskLine = ({ risk, prevention }: Risk): string =>
+  `${sentence(risk)} ${prevention === null ? "Not prevented." : `Prevention: ${sentence(prevention)}`}`;
 
 export const reviewLines = (now: Explaining): readonly string[] => {
   if (now.kind !== "said") return [];
@@ -477,7 +481,7 @@ export const reviewLines = (now: Explaining): readonly string[] => {
     `${LABELS.changes}: ${changes}`,
     ...(now.picture?.kind === "drawn" ? pictureLines(now.picture) : []),
     `${LABELS.risks}, where each prevention must be in the change or its proof:`,
-    ...risks.map(riskLine),
+    ...risks.map((one) => `- ${riskLine(one)}`),
     `${LABELS.checked}: ${proof}`,
   ];
 };
@@ -489,7 +493,7 @@ export const openingLines = (opening: Opening): readonly string[] =>
         `${LABELS.changes}: ${opening.changes}`,
         "",
         `${LABELS.risks}:`,
-        ...opening.risks.map(riskLine),
+        ...opening.risks.map((one) => `- ${riskLine(one)}`),
         "",
         `${LABELS.checked}: ${opening.checked.answers ? "" : `${NOTHING_ANSWERS} `}${opening.checked.words}`,
         "",

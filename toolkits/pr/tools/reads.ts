@@ -31,6 +31,7 @@ import { withSettledChecks } from "../checks";
 import { judgingNow } from "../yes";
 import { gates, landingOf, type Landing } from "../gates";
 import { opinions } from "../hands";
+import { hazardsOf } from "../hazards";
 import { blockedNow } from "../landing";
 import { mergesByItself } from "../owed";
 import { owedFindings, type Sorted } from "../owes";
@@ -349,6 +350,19 @@ export const readTools = {
             cut: read.cut,
           })
         : refusing(read);
+    },
+  }),
+  hazards: defineTool({
+    says: "The files a pull request changes that pr.hazardPaths names, read from GitHub now: for each, whether it is SQL, its statements when Tend can read the whole file, whether it only adds, and whether an approval of it needs the person's yes. whole is false when GitHub lists fewer files than it changes.",
+    input: PR,
+    onlyReads: true,
+    calledBy: "toolkit:reviewers",
+    call: async (tend, input) => {
+      const ruled = rulingsOf(tend);
+      if (ruled.kind === "refused")
+        return { kind: "refused", refusal: ruled.refusal };
+      const read = await hazardsOf(tend, refOf(input), ruled.rulings);
+      return "kind" in read ? refusing(read) : doneAll(read);
     },
   }),
   logs: defineTool({

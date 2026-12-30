@@ -20,7 +20,7 @@ const held = {
   id: "one",
   head: "a".repeat(40),
   reasons: ["critical code"] as const,
-  spots: ["A file might be shared."],
+  risks: [{ risk: "A file might be shared.", prevention: null }],
   words: "The access tests pass.",
 };
 
@@ -58,6 +58,7 @@ const setup = () => {
                   held,
                   input.round,
                   tend.world.clock.now(),
+                  null,
                   null,
                   [],
                 )
@@ -139,7 +140,7 @@ test("one actionable Needs you question per held review, with no post until the 
     "What should Tend do with the review of “Keep files private” (#72)?",
   );
   expect(first.context).toContain("Critical code");
-  expect(first.context).toContain(held.spots[0]!);
+  expect(first.context).toContain(held.risks[0]!.risk);
   expect(first.context).toContain(held.words);
   expect(posted).toEqual([]);
   expect((await g.answer(first.id, "Approve on GitHub")).kind).toBe("done");

@@ -139,7 +139,7 @@ for (const fault of Object.keys(cuts) as (keyof typeof cuts)[])
     if (held) {
       const result = await as.call("review-approval.hold", {
         reasons: ["deploy step first"],
-        weakSpots: ["1. Check the target."],
+        risks: [{ risk: "1. Check the target.", prevention: null }],
         explain: EXAMPLE_CHANGE,
       });
       expect(result.kind).toBe("done");
@@ -213,7 +213,7 @@ test("a held approval and later changes at the same commit are distinct operatio
   const { g, as, calls, queue, reviewer, starts } = await setup("none");
   const result = await as.call("review-approval.hold", {
     reasons: ["deploy step first"],
-    weakSpots: ["1. Check the target."],
+    risks: [{ risk: "1. Check the target.", prevention: null }],
     explain: EXAMPLE_CHANGE,
   });
   expect(result.kind).toBe("done");

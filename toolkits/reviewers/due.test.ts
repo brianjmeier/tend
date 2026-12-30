@@ -27,6 +27,7 @@ import {
   waitsWords,
 } from "./index";
 import {
+  post,
   drafting,
   leave,
   lettersTo,
@@ -235,7 +236,8 @@ describe("a review is posted only while one is still due", () => {
       REVIEWS,
       submittedReview("APPROVED", 41, LINK),
     );
-    const early = await leave(g, as, 1, "approve", "Too early.");
+    filesAt(g);
+    const early = await post(g, as, 1, "approve", "Too early.");
     expect(reviewsSent(g)).toEqual([]);
     expect(late.kind).toBe("refused");
     expect(refusal(early)).toContain(STEPS[0]);
@@ -243,7 +245,8 @@ describe("a review is posted only while one is still due", () => {
     for (const step of STEPS.slice(0, -1)) {
       if (step !== STEPS[1]) expect((await report(step)).kind).toBe("done");
     }
-    expect((await leave(g, as, 1, "approve", "Finished.")).kind).toBe("done");
+    filesAt(g);
+    expect((await post(g, as, 1, "approve", "Finished.")).kind).toBe("done");
     expect(reviewsSent(g)).toHaveLength(1);
   });
 
@@ -257,7 +260,7 @@ describe("a review is posted only while one is still due", () => {
     shownAtWith(g, 1, { mergeable: "UNKNOWN" });
     const second = await report(STEPS[1]);
     shownAtWith(g, 1, { mergeable: "UNKNOWN" });
-    const posted = await leave(g, as, 1, "approve", "Fine.");
+    const posted = await post(g, as, 1, "approve", "Fine.");
     owed.push(owing());
     await look([opened(7, 1, KIM)]);
     owed.push(owing());
@@ -497,9 +500,10 @@ describe("a review is posted only while one is still due", () => {
     const rows = await deskRows(g, lead);
     shownAt(g, 2, "OPEN");
     shownAt(g, 2, "OPEN");
-    const moved = await leave(g, as, 1, "approve", "Fine.");
+    const moved = await post(g, as, 1, "approve", "Fine.");
     shownAt(g, 2, "OPEN");
-    const posted = await leave(g, as, 2, "approve", "Fine.");
+    filesAt(g);
+    const posted = await post(g, as, 2, "approve", "Fine.");
     expect([
       lettersTo(g, reviewer),
       rows.map((row) => [row.group, row.press?.label]),

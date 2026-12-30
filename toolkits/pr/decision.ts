@@ -24,6 +24,11 @@ const DATABASE = "What changes in the database";
 
 const POLICIES = "Policies";
 
+const DRAWN_CHARS = 100_000;
+
+const TOO_LARGE =
+  "This change is too large to draw. Read its SQL on the pull request before you decide.";
+
 const CHECKS = {
   passed: { badge: "Passed", tone: "good", words: "passed on GitHub" },
   skipped: {
@@ -58,18 +63,14 @@ export const schemaOf = (asks: readonly Asking[]): SchemaPicture | null => {
 
 export const schemaSections = (
   schema: SchemaPicture | null,
-): readonly string[] => [
-  ...section(DATABASE, schema?.visual == null ? [] : [schema.visual]),
-  ...section(POLICIES, schema?.policies == null ? [] : [schema.policies]),
-];
-
-const scopeOf = (asks: readonly Asking[]): readonly string[] => {
-  const files = asks.filter(({ detail }) => detail?.kind === "file").length;
-  return files === 0
-    ? []
-    : [
-        `${WHY.hazard}: ${files} file${files === 1 ? " needs" : "s need"} your approval, as Tend could not rule out an unsafe change. Check the files in Full details.`,
-      ];
+): readonly string[] => {
+  const drawn = [
+    ...section(DATABASE, schema?.visual == null ? [] : [schema.visual]),
+    ...section(POLICIES, schema?.policies == null ? [] : [schema.policies]),
+  ];
+  return drawn.join("").length <= DRAWN_CHARS
+    ? drawn
+    : section(DATABASE, [text(TOO_LARGE)]);
 };
 
 type Weighed = readonly [
@@ -80,13 +81,25 @@ type Weighed = readonly [
 
 const yours = (risk: string): Weighed => [risk, "", "yours"];
 
+export const unlistedRow = (what: string): Weighed =>
+  yours(`${WHY.hazard}: ${what}`);
+
+export const scopeOf = (files: number): readonly Weighed[] =>
+  files === 0
+    ? []
+    : [
+        yours(
+          `${WHY.hazard}: ${files} file${files === 1 ? " needs" : "s need"} your approval, as Tend could not rule out an unsafe change. Check the files in Full details.`,
+        ),
+      ];
+
 const concernOf = (ask: Asking): readonly Weighed[] => {
   const { detail, what } = ask;
   if (detail?.kind === "need")
     return detail.need.why === "choice"
       ? []
       : [yours(`${WHY[detail.need.why]}: ${detail.need.what}`)];
-  if (detail?.kind === "unlisted") return [yours(`${WHY.hazard}: ${what}`)];
+  if (detail?.kind === "unlisted") return [unlistedRow(what)];
   return isAboutCheck(ask) ? [yours(`Failed check: ${what}`)] : [];
 };
 
@@ -198,7 +211,7 @@ export const decisionOf = <T extends Evidence>(
     ...schemaSections(schema),
     ...risksSection(said?.risks ?? [], [
       ...asks.flatMap(concernOf),
-      ...scopeOf(asks).map(yours),
+      ...scopeOf(asks.filter(({ detail }) => detail?.kind === "file").length),
     ]),
     ...section(WHY.choice, asks.flatMap(choiceOf).map(text)),
     ...section(LABELS.checked, [

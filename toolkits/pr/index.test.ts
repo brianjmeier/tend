@@ -177,6 +177,7 @@ describe("the pr toolkit", () => {
       "find",
       "view",
       "diff",
+      "hazards",
       "logs",
       "owes",
       "gates",
