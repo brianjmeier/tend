@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
 
-import { DELETE_ANSWER } from "../../../../packages/protocol/src/index";
 import { NOTHING_CHOSEN, replyOf } from "../../../../packages/view/src/asks";
 import type { AskView } from "../../../../packages/view/src/index";
 import {
+  forAllLetter,
   isCommit,
   hasTheKeys,
   isEditable,
@@ -66,10 +66,12 @@ const shortcutIn = (row: HTMLElement, event: KeyboardEvent<HTMLElement>) => {
   ].find((one) => one.getAttribute("aria-keyshortcuts") === key);
 };
 
-const deletesAll = (ask: AskView, event: KeyboardEvent<HTMLElement>) =>
-  event.shiftKey &&
-  event.key.toUpperCase() === "D" &&
-  ask.forAll.some((one) => one.label === DELETE_ANSWER);
+const forAllPressed = (ask: AskView, event: KeyboardEvent<HTMLElement>) =>
+  event.shiftKey
+    ? ask.forAll.find(
+        ({ label }) => forAllLetter(label) === event.key.toUpperCase(),
+      )
+    : undefined;
 
 const ownTarget = (event: KeyboardEvent<HTMLElement>): HTMLElement | null => {
   const { target, currentTarget } = event;
@@ -251,9 +253,10 @@ export const useAskKeys = (ask: AskView, answering: Answering) => {
       if (confirms) return advance(currentTarget, row, target, ask, answering);
     }
     if (key.length !== 1 && key !== "Enter") return;
-    if (deletesAll(ask, event)) {
+    const forAll = forAllPressed(ask, event);
+    if (forAll !== undefined) {
       event.preventDefault();
-      if (!event.repeat) answering.pickForAll(DELETE_ANSWER);
+      if (!event.repeat) answering.pickForAll(forAll.label);
       return;
     }
     const button =

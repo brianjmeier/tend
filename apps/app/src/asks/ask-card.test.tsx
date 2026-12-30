@@ -147,15 +147,15 @@ const ENDED: AskView = {
   raisedBy: "tend",
 };
 
-const DELETED_ALL: Act = {
+const answeredAll = (label: string): Act => ({
   kind: "answer",
   ask: CAP,
   version: 3,
   replies: [
-    { kind: "picked", labels: ["Delete"], words: "" },
-    { kind: "picked", labels: ["Delete"], words: "" },
+    { kind: "picked", labels: [label], words: "" },
+    { kind: "picked", labels: [label], words: "" },
   ],
-};
+});
 
 const drawnCard = (ask: AskView) => {
   const acts: Act[] = [];
@@ -179,52 +179,54 @@ test("Delete all answers every question on the card with Delete, whatever was pi
     fireEvent.click(all);
     fireEvent.click(all);
   });
-  expect(acts).toEqual([DELETED_ALL]);
+  expect(acts).toEqual([answeredAll("Delete")]);
 });
 
-test("Shift+D on the card or one of its options presses Delete all once, and Delete all alone shows the key", async () => {
-  for (const from of ["card", "option"]) {
-    const { acts, view } = drawnCard(ENDED);
-    const option = view.getAllByRole("radio", { name: "Keep" })[1]!;
-    const target =
-      from === "option" ? option : option.closest<HTMLElement>("[data-ask]")!;
-    const keys = view
-      .getAllByRole("button", { name: / all 2$/ })
-      .map((one) => one.getAttribute("aria-keyshortcuts"));
-    await act(async () => {
-      fireEvent.keyDown(target, { key: "D", shiftKey: true, repeat: true });
-      fireEvent.keyDown(target, { key: "d" });
-    });
-    const before = [...acts];
-    await act(async () => {
-      fireEvent.keyDown(target, { key: "D", shiftKey: true });
-      fireEvent.keyDown(target, { key: "D", shiftKey: true });
-    });
-    expect([from, keys, before, acts]).toEqual([
-      from,
-      ["Shift+D", null],
-      [],
-      [DELETED_ALL],
-    ]);
-    cleanup();
-  }
+test("Shift+D and Shift+K on the card or one of its options press Delete all and Keep all, once, and each press shows its key", async () => {
+  for (const [key, label] of [
+    ["D", "Delete"],
+    ["K", "Keep"],
+  ] as const)
+    for (const from of ["card", "option"]) {
+      const { acts, view } = drawnCard(ENDED);
+      const option = view.getAllByRole("radio", { name: "Keep" })[1]!;
+      const target =
+        from === "option" ? option : option.closest<HTMLElement>("[data-ask]")!;
+      const keys = view
+        .getAllByRole("button", { name: / all 2$/ })
+        .map((one) => one.getAttribute("aria-keyshortcuts"));
+      await act(async () => {
+        fireEvent.keyDown(target, { key, shiftKey: true, repeat: true });
+        fireEvent.keyDown(target, { key: key.toLowerCase() });
+      });
+      const before = [...acts];
+      await act(async () => {
+        fireEvent.keyDown(target, { key, shiftKey: true });
+        fireEvent.keyDown(target, { key, shiftKey: true });
+      });
+      expect([from, keys, before, acts]).toEqual([
+        from,
+        ["Shift+D", "Shift+K"],
+        [],
+        [answeredAll(label)],
+      ]);
+      cleanup();
+    }
 });
 
-test("Shift+D sends nothing on a card without Delete all, and nothing while the card waits for its link", async () => {
+test("Shift+D and Shift+K send nothing on a card without those presses, and nothing while the card waits for its link", async () => {
   for (const ask of [
     { ...ENDED, forAll: [] },
     { ...ENDED, waitsFor: "devbox" },
   ]) {
     const { acts, view } = drawnCard(ask);
-    await act(
-      async () =>
-        void fireEvent.keyDown(
-          view
-            .getAllByRole("radio", { name: "Keep" })[0]!
-            .closest("[data-ask]")!,
-          { key: "D", shiftKey: true },
-        ),
-    );
+    const card = view
+      .getAllByRole("radio", { name: "Keep" })[0]!
+      .closest("[data-ask]")!;
+    await act(async () => {
+      fireEvent.keyDown(card, { key: "D", shiftKey: true });
+      fireEvent.keyDown(card, { key: "K", shiftKey: true });
+    });
     expect(acts).toEqual([]);
     cleanup();
   }

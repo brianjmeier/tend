@@ -1,5 +1,6 @@
 import {
   DELETE_ANSWER,
+  KEEP_ANSWER,
   PERSON,
   placeWordsOf,
   questionsOf,
@@ -29,7 +30,6 @@ import type { Report } from "../scope/task";
 import type { DeletionWaiting, Tendies } from "./index";
 
 const KEY = "ended-tendies";
-const KEEP = "Keep";
 const RESULT_SHOWN = 280;
 const UNCHECKED = "Tend could not check whether all its work was pushed.";
 
@@ -101,10 +101,10 @@ const questionOf = (one: Waiting, count: number): StatedQuestion => {
         whole: forAll(DELETE_ANSWER, `All ${count} are deleted for good.`),
       },
       {
-        label: KEEP,
+        label: KEEP_ANSWER,
         consequence: `${one.name} stays in the archive.`,
         lean: false,
-        whole: forAll(KEEP, `All ${count} stay in the archive.`),
+        whole: forAll(KEEP_ANSWER, `All ${count} stay in the archive.`),
       },
     ],
     several: false,

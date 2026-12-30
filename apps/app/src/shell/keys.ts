@@ -1,3 +1,7 @@
+import {
+  DELETE_ANSWER,
+  KEEP_ANSWER,
+} from "../../../../packages/protocol/src/index";
 import { NEW_TENDY } from "../../../../packages/view/src/index";
 import type { ComposerCommand } from "../composer/keys";
 import type { Direction } from "./move";
@@ -423,9 +427,13 @@ export const LOOK_KEY = "O";
 
 export const WRITE_KEY = "W";
 
-export const DELETE_ALL_KEY = "⇧D";
+const FOR_ALL_LETTERS: ReadonlyMap<string, string> = new Map([
+  [DELETE_ANSWER, "D"],
+  [KEEP_ANSWER, "K"],
+]);
 
-export const DELETE_ALL_SHORTCUT = "Shift+D";
+export const forAllLetter = (label: string): string | null =>
+  FOR_ALL_LETTERS.get(label) ?? null;
 
 export const COMMIT_KEY = "⌘↵";
 
@@ -452,9 +460,10 @@ const LISTED_ONLY: readonly KeyRow[] = [
     words: "Pick an option and add words",
   },
   {
-    keys: chord("none", DELETE_ALL_KEY, []),
+    keys: chord("none", "⇧D · ⇧K", []),
     group: "Questions",
-    words: "Delete all, on the card that asks about several ended Tendies",
+    words:
+      "Delete all or keep all, on the card that asks about several ended Tendies",
   },
   {
     keys: chord("none", WRITE_KEY, []),
