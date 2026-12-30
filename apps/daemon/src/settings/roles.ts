@@ -6,6 +6,7 @@ import {
   modelIdentity,
   listingId,
   matchEvidence,
+  servedBy,
   type Answer,
 } from "../../../../packages/protocol/src/index";
 
@@ -46,6 +47,7 @@ export function offeredPrograms(machine: string, reply: Read<Answer>) {
             .map((m) => ({
               id: modelIdentity(entry.name, m, providers.matches, provider),
               name: m.name,
+              servedBy: servedBy(m.id),
               efforts: m.efforts,
               provider,
               offer: m.id,
