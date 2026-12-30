@@ -253,7 +253,12 @@ const boxIn = (
   const had = into.boxes.get(key);
   if (had !== undefined) {
     if (had.is === "same") had.is = is;
-    else if (had.is === "removed" && is === "added" && what !== TABLE) {
+    else if (
+      had.is === "removed" &&
+      is === "added" &&
+      what !== TABLE &&
+      had.what === what
+    ) {
       had.is = "changed";
       noted(had, "Dropped and made again");
     }
@@ -881,10 +886,8 @@ const READERS: readonly Reader[] = [
     ),
     (into, [, replaces, passing, ifMissing, bare]) => {
       const name = passing === undefined ? bare : `pg_temp.${bare}`;
-      return;
-      void (replaces
-        ? boxIn(into, "view", name!, "changed")
-        : made(into, "view", name!, ifMissing));
+      if (replaces) boxIn(into, "view", name!, "changed");
+      else made(into, "view", name!, ifMissing);
     },
   ],
   [
@@ -1022,12 +1025,16 @@ const STRAYS =
   /^set (?:local |session )?(?:search_path|schema)\b|\bset_config\b/i;
 
 const LOSES_UNDRAWN =
-  /^(?:truncate|drop (?:table|schema|owned|database|foreign table))\b|(?<!\b(?:on|for|or|before|after|of) )\b(?:delete|merge into)\b/i;
+  /^(?:truncate|drop (?:table|schema|owned|database|foreign table)|alter (?:foreign )?table\b.* drop)\b|(?<!\b(?:on|for|or|before|after|of) )\b(?:delete|merge into)\b/i;
+
+const losesUnread = (statement: string): boolean =>
+  !/^alter default privileges\b/i.test(statement) &&
+  LOSES_UNDRAWN.test(statement);
 
 const read = (into: Reading, statement: string): void => {
   if (statement.startsWith(UNREAD)) {
     into.undrawn.unshift(
-      `comments, text or function bodies that say ${statement.slice(UNREAD.length)}`,
+      `names, comments, text or function bodies that say ${statement.slice(UNREAD.length)}`,
     );
     return;
   }
@@ -1043,8 +1050,10 @@ const read = (into: Reading, statement: string): void => {
       into.undrawn.push(labelOf(statement));
     return;
   }
-  into.losesData ||= LOSES_UNDRAWN.test(statement);
-  into.undrawn.push(labelOf(statement));
+  if (losesUnread(statement)) {
+    into.losesData = true;
+    into.undrawn.unshift(labelOf(statement));
+  } else into.undrawn.push(labelOf(statement));
 };
 
 const usesOfEnums = (into: Reading, boxes: readonly OpenBox[]): void => {

@@ -46,9 +46,11 @@ const commentEnd = (sql: string, from: number): number => {
 
 const LONE_RETURN = /\r(?!\n)/;
 
-const GOES_ON = /[ \t\r\f\v]*\n\s*'/y;
+const GOES_ON = /(?:\s|--[^\n]*|\/\*[\s\S]*?\*\/)*'/y;
 
-const LOSING = /\b(?:drop|delete|truncate|merge)\b/gi;
+const LOSING = /\b(?:drop|delete|truncate|merge|execute)\b/gi;
+
+const HOLDS_A_BODY = /^\s*create (?:or replace )?(?:function|procedure)\b/i;
 
 export const UNREAD = "-- ";
 
@@ -104,6 +106,9 @@ export const statementsIn = (sql: string): readonly string[] | null => {
   if (LONE_RETURN.test(sql)) return null;
   const found: string[] = [];
   const said = new Set<string>();
+  const hear = (words: string): void => {
+    for (const [word] of words.matchAll(LOSING)) said.add(word.toLowerCase());
+  };
   let bare = "";
   let whole = "";
   let at = 0;
@@ -112,9 +117,7 @@ export const statementsIn = (sql: string): readonly string[] | null => {
     if (piece?.end === -1) return null;
     if (piece !== null) {
       bare += piece.bare;
-      if (sql[at] !== '"')
-        for (const [word] of sql.slice(at, piece.end).matchAll(LOSING))
-          said.add(word.toLowerCase());
+      hear(sql.slice(at, piece.end));
       whole +=
         sql[at] === '"' || piece.bare === " "
           ? piece.bare
@@ -132,9 +135,10 @@ export const statementsIn = (sql: string): readonly string[] | null => {
     }
     at += 1;
   }
+  const all = [...found, kept(bare, whole)];
+  all.filter((one) => HOLDS_A_BODY.test(one)).forEach(hear);
   return [
-    ...found,
-    kept(bare, whole),
+    ...all,
     said.size === 0 ? "" : `${UNREAD}${[...said].sort().join(", ")}`,
   ].filter((one) => one !== "");
 };

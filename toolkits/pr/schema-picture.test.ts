@@ -86,6 +86,7 @@ describe("what a migration makes only if it is missing may stand already", () =>
 describe("a drop is never hidden by something else the migration makes", () => {
   test.each([
     ["a schema", "create schema users; drop table users;"],
+    ["a starred table", "alter table users* drop column email;"],
     ["an extension", "create extension users; drop table users;"],
     ["a sequence", "create sequence users; drop table users;"],
     [
@@ -173,12 +174,38 @@ describe("a drop is never hidden by something else the migration makes", () => {
     expect(statementsIn(sql)).toBeNull();
   });
 
+  test("a string that goes on after a comment is not read at all", () => {
+    expect(
+      statementsIn("select E'a' -- c\n'\\'\" '); drop table users;"),
+    ).toBeNull();
+  });
+
+  test.each([
+    ["a quoted name", 'select 1 as "x; drop table users;";', "drop"],
+    [
+      "a body with no quotes",
+      "create function f() returns int language sql begin atomic with d as (delete from users returning 1) select 1; end;",
+      "delete",
+    ],
+    [
+      "a body that builds its SQL",
+      "create function f() returns void language plpgsql as $$ begin execute 'dr' || 'op table users'; end $$;",
+      "execute",
+    ],
+  ])("%s that holds such words is named", (_what, sql, word) => {
+    expect(drawn(sql).visual).toContain(
+      `names, comments, text or function bodies that say ${word}`,
+    );
+  });
+
   test("words that remove data are named wherever they stand unread", () => {
     expect(
       drawn(
         "create table n (id int); -- drop later\ncreate function f() returns void language sql as $$ delete from users $$;",
       ).visual,
-    ).toContain("comments, text or function bodies that say delete, drop");
+    ).toContain(
+      "names, comments, text or function bodies that say delete, drop",
+    );
   });
 
   test("a view or function dropped and made again shows both", () => {
@@ -199,6 +226,65 @@ describe("a drop is never hidden by something else the migration makes", () => {
         "create policy p on plots using (true); drop policy p on plots;",
       ).join(),
     ).toContain("- p");
+  });
+});
+
+describe("every kind of statement is on the card", () => {
+  test.each([
+    ["create table a (id int);", "+ table a:"],
+    ["create view v as select 1;", "+ view v"],
+    ["create or replace view v as select 1;", "~ view v"],
+    ["create materialized view if not exists v as select 1;", "+ view v"],
+    ["create temp view v as select 1;", "+ view pg_temp.v"],
+    ["drop view v; create view v as select 1;", "~ view v"],
+    ["drop view v;", "- view v"],
+    ["create function f() returns int as $$ $$;", "+ function f()"],
+    ["create or replace procedure f() as $$ $$;", "~ function f()"],
+    ["drop function f(int); create function f() as $$ $$;", "~ function f()"],
+    ["create type m as enum ('a');", "+ enum m:"],
+    ["alter type m add value 'b';", "~ enum m:"],
+    ["create type c as (a int);", "+ type c"],
+    ["create domain d as text;", "+ type d"],
+    ["create sequence s;", "+ sequence s"],
+    ["create schema s;", "+ schema s"],
+    ["create extension e;", "+ extension e"],
+    ["drop extension e;", "- extension e"],
+    ["alter table a add column b int;", "    + b int"],
+    ["alter table a rename to b;", "~ table a → b"],
+    [
+      "create index on a (id);",
+      "    ! Index added, blocking writes while it builds",
+    ],
+    ["truncate a;", "    ! Deletes every row"],
+    ["insert into a values (1);", "    ! Adds rows"],
+    ["update a set b = 1;", "    ! Overwrites values in every row"],
+    ["delete from a where b = 1;", "    ! Deletes some rows"],
+    [
+      "alter table a enable row level security;",
+      "access to a, row security turned on:",
+    ],
+    ["grant select on a to anon;", "    + grant select to anon (select)"],
+    ["create role r;", "Not drawn: create role r"],
+  ])("%s", (sql, line) => {
+    const { visual, policies, lines } = drawn(sql);
+    expect(lines).toContain(line);
+    expect(visual + policies).not.toContain("no statement that changes");
+  });
+
+  test("a view that takes a dropped table's name does not stand in for it", () => {
+    const { visual, lines } = drawn(
+      "drop table users; create view users as select 1;",
+    );
+    expect(visual).toStartWith('Migration("7.sql", "removes"');
+    expect(lines.join()).toContain("- table users");
+  });
+
+  test("rights given on tables to come lose nothing", () => {
+    expect(
+      drawn(
+        "alter default privileges in schema public grant select, delete on tables to member;",
+      ).visual,
+    ).toStartWith('Migration("7.sql", "changes"');
   });
 });
 
