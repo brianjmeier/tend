@@ -80,7 +80,7 @@ requires a provider that offers the exact effort.
 
 A release also runs on a gateway that lists it in one region, in the usual
 provider order. So when Claude Code is used up, Opus 5.5 can go on through
-`litellm/anthropic/us/claude-opus-5-5`. A model chosen in one region runs only
+`gateway/anthropic/us/claude-opus-5-5`. A model chosen in one region runs only
 there. **Keep separate** stops a listing from being used this way. A program's
 "default" is not a model, so it is not offered as one: leave the model open.
 

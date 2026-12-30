@@ -48,9 +48,9 @@ const claudeModels = [
   listed("claude-sonnet-5", "Sonnet 5"),
 ];
 const piModels = [
-  listed("litellm/openai/us/gpt-6.1-sol", "GPT-6.1 Sol", true),
-  listed("litellm/anthropic/us/claude-opus-5-5", "Claude Opus 5.5"),
-  listed("litellm/fireworks/global/claude-opus-5-5", "Not Anthropic's"),
+  listed("gateway/openai/us/gpt-6.1-sol", "GPT-6.1 Sol", true),
+  listed("gateway/anthropic/us/claude-opus-5-5", "Claude Opus 5.5"),
+  listed("gateway/fireworks/global/claude-opus-5-5", "Not Anthropic's"),
 ];
 const work: CredentialSetup = {
   account: {
@@ -87,7 +87,7 @@ const order = (...of: Parameters<typeof plan>) =>
     model,
   ]);
 const opus = ModelId.spelled("claude-opus-5-5");
-const viaPi = "litellm/anthropic/us/claude-opus-5-5";
+const viaPi = "gateway/anthropic/us/claude-opus-5-5";
 
 describe("falling back from Claude Code to Pi", () => {
   test("a chosen release runs on every sign-in, then on Pi's own listing of it", () => {
