@@ -88,6 +88,12 @@ function makerFor(row: ModelGroup) {
 export const standsAside = (choice: ProviderChoice): ProviderChoice =>
   awaitsAChoice(choice) ? EMPTY : withoutStandIn(choice);
 
+export const selectionUnder = (
+  own: ProviderChoice | null,
+  base: ProviderChoice,
+): ProviderChoice =>
+  providerSelection(own, own && !awaitsAChoice(own) ? standsAside(base) : base);
+
 export type ApplyChoice = (
   value: ProviderChoice | null,
 ) => Promise<Notice | null>;
@@ -95,6 +101,7 @@ export type ApplyChoice = (
 export function ProviderPicker({
   options,
   value,
+  cleared,
   save,
   close,
   scope,
@@ -103,6 +110,7 @@ export function ProviderPicker({
 }: {
   readonly options: ModelOptions;
   readonly value: ProviderChoice | null;
+  readonly cleared: ProviderChoice | null;
   readonly save: ApplyChoice;
   readonly close?: () => void;
   readonly scope?: string;
@@ -155,9 +163,12 @@ export function ProviderPicker({
       );
     return !!offered?.model && live.models.includes(offered.model);
   };
-  const waits = scope
-    ? !draft && awaitsAChoice(providerSelection(pick, info.defaults))
-    : awaitsAChoice(providerSelection(standsAside(pick), info.defaults));
+  const kept = !draft ? value : pick.model || pick.lock ? pick : cleared;
+  const waits = awaitsAChoice(
+    scope
+      ? selectionUnder(kept, info.defaults)
+      : providerSelection(kept && standsAside(kept), info.defaults),
+  );
   const next = waits
     ? null
     : !draft && !scope
@@ -197,7 +208,7 @@ export function ProviderPicker({
     }
     setBusy(true);
     try {
-      const result = await save(pick.model || pick.lock ? pick : null);
+      const result = await save(kept);
       if (result) {
         say(result);
         return;

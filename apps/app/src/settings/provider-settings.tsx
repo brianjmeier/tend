@@ -20,6 +20,7 @@ import {
   modelName,
   ProviderPicker,
   providerWords,
+  selectionUnder,
 } from "../kit/provider-picker";
 import { labelledPress } from "../kit/primitives";
 import type { Notice } from "../kit/refusal";
@@ -76,7 +77,7 @@ export function ModelDefaults({
     const current = row
       ? { model: row.model, effort: row.effort, lock: row.lock }
       : null;
-    const parent = providerSelection(role ? (here ?? null) : null, inherited);
+    const parent = selectionUnder(role ? (here ?? null) : null, inherited);
     const context = {
       ...options,
       providers: { ...options.providers, defaults: parent },
@@ -141,15 +142,16 @@ export function ModelDefaults({
               scope={title(role)}
               options={context}
               value={current}
+              cleared={
+                (home && role === null) || awaitsAChoice(row ?? parent)
+                  ? EMPTY_PROVIDER_CHOICE
+                  : null
+              }
               close={() => edit(undefined)}
               save={(next) =>
                 write([
                   ...own.filter((r) => r.role !== role),
-                  ...(next
-                    ? [{ ...next, role }]
-                    : (home && role === null) || awaitsAChoice(row ?? parent)
-                      ? [{ ...EMPTY_PROVIDER_CHOICE, role }]
-                      : []),
+                  ...(next ? [{ ...next, role }] : []),
                 ])
               }
             />

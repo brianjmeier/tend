@@ -19,6 +19,18 @@ type IssuePorts = {
   readonly tell: (to: TendyId, words: string, key: string) => Promise<void>;
 };
 
+export type Issue = {
+  readonly kind: "account" | "program";
+  readonly why: string;
+};
+
+export const NO_ACCOUNT = "No chosen account can continue this turn.";
+
+const keptIssue = (why: string): Issue => ({
+  kind: why.startsWith(NO_ACCOUNT) ? "account" : "program",
+  why,
+});
+
 const keyOf = (tendy: TendyId) => "model-choice/" + tendy;
 
 export function modelIssues({
@@ -31,14 +43,14 @@ export function modelIssues({
   helperOf,
   tell,
 }: IssuePorts) {
-  const initialIssues = new Map<TendyId, string>();
+  const initialIssues = new Map<TendyId, Issue>();
   for (const ask of asks.open()) {
     if (
       ask.askedBy === "reminder" &&
       ask.wants.kind === "look" &&
       ask.key === keyOf(ask.from)
     )
-      initialIssues.set(ask.from, ask.context);
+      initialIssues.set(ask.from, keptIssue(ask.context));
   }
   const notices = serially<TendyId>();
   const onIssue = (tendy: TendyId, why: string | null) => {
