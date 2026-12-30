@@ -188,7 +188,12 @@ describe("a Media", () => {
       data,
     );
     play(view);
+    view.container
+      .querySelector<HTMLElement>("[data-question]")!
+      .parentElement!.closest<HTMLElement>("[tabindex]")!
+      .focus();
     const video = await waitFor(() => view.getByLabelText("Picking a week"));
+    expect(document.activeElement).toBe(video);
     expect([...from]).toEqual([WREN]);
     fireEvent.keyDown(video, { key: " " });
     fireEvent.keyDown(video, { key: "ArrowRight" });
@@ -200,7 +205,10 @@ describe("a Media", () => {
     expect(picked()).not.toContain(true);
     fireEvent.keyDown(video, { key: "b" });
     expect(picked().slice(0, 2)).toEqual([false, true]);
-    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    const choice = document.activeElement!;
+    fireEvent.keyDown(video, { key: "Enter" });
+    expect(acts).toEqual([]);
+    fireEvent.keyDown(choice, { key: "Enter" });
     expect(acts).toMatchObject([{ kind: "answer" }]);
   });
 });

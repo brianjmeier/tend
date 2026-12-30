@@ -1,4 +1,10 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { Media } from "../../../../../../packages/kit/src/parts/media/media";
 import {
@@ -9,7 +15,6 @@ import { GlyphPress } from "../../../kit/glyph-press";
 import { Icon } from "../../../kit/icons";
 import { Loader } from "../../../kit/loader";
 import { FOCUS_RING, Press } from "../../../kit/primitives";
-import { RETURNS_WHEN_LOST } from "../../../kit/use-overlay-focus";
 import { PagesContext } from "../../../pages/context";
 import type { MediaRead } from "../../../pages/media";
 import { useBoxSeen } from "../../../transcript/visibility";
@@ -23,6 +28,7 @@ const PLACE =
 const FITS = "max-h-[60dvh] max-w-full rounded-press object-contain";
 
 const PLAYER_KEYS: ReadonlySet<string> = new Set([
+  "Enter",
   " ",
   "ArrowLeft",
   "ArrowRight",
@@ -120,8 +126,10 @@ function Moving({
   readonly failed: () => void;
 }) {
   const video = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    if (RETURNS_WHEN_LOST()) video.current?.focus({ preventScroll: true });
+  useLayoutEffect(() => {
+    const shown = video.current;
+    if (shown !== null && document.activeElement?.contains(shown))
+      shown.focus({ preventScroll: true });
   }, []);
   return (
     <video
