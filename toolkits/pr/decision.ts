@@ -9,8 +9,15 @@ import {
   type Proof,
 } from "./agreement";
 import type { Names } from "./blocks";
-import { checkState, LABELS, openingOf, type Risk } from "./explained";
+import {
+  checkState,
+  LABELS,
+  openingOf,
+  riskLine,
+  type Risk,
+} from "./explained";
 import { diagram, pictureLines } from "./picture";
+import { isSql, PAST_THE_LIST, type Hazards } from "./hazards";
 import { schemaPicture, type SchemaPicture } from "./schema-picture";
 import { inTheirLines, short } from "./send";
 
@@ -81,10 +88,9 @@ type Weighed = readonly [
 
 const yours = (risk: string): Weighed => [risk, "", "yours"];
 
-export const unlistedRow = (what: string): Weighed =>
-  yours(`${WHY.hazard}: ${what}`);
+const unlistedRow = (what: string): Weighed => yours(`${WHY.hazard}: ${what}`);
 
-export const scopeOf = (files: number): readonly Weighed[] =>
+const scopeOf = (files: number): readonly Weighed[] =>
   files === 0
     ? []
     : [
@@ -92,6 +98,45 @@ export const scopeOf = (files: number): readonly Weighed[] =>
           `${WHY.hazard}: ${files} file${files === 1 ? " needs" : "s need"} your approval, as Tend could not rule out an unsafe change. Check the files in Full details.`,
         ),
       ];
+
+const UNREAD_FILES =
+  "Tend could not read its files, so it cannot rule out a migration or infrastructure";
+
+const linesUnder = (
+  title: string,
+  lines: readonly string[],
+): readonly string[] =>
+  lines.length === 0
+    ? []
+    : [[title, ...lines.map((one) => `- ${one}`)].join("\n")];
+
+export const hazardParts = (
+  hazards: Hazards | null,
+  risks: readonly Risk[],
+): { readonly drawn: readonly string[]; readonly lines: readonly string[] } => {
+  const files = hazards?.files ?? [];
+  const sql = files.filter((one) => isSql(one.path));
+  const others = files.filter((one) => !isSql(one.path));
+  const schema = sql.length === 0 ? null : schemaPicture(sql);
+  const unlisted =
+    hazards === null ? UNREAD_FILES : hazards.whole ? null : PAST_THE_LIST;
+  const rows = unlisted === null ? [] : [unlistedRow(unlisted)];
+  return {
+    drawn: [
+      ...schemaSections(schema),
+      ...risksSection(risks, [...scopeOf(others.length), ...rows]),
+    ],
+    lines: [
+      ...linesUnder(`${LABELS.risks}:`, risks.map(riskLine)),
+      ...(schema === null ? [] : [schema.lines.join("\n")]),
+      ...linesUnder(
+        "Files that may be a deploy risk:",
+        others.map((one) => one.path),
+      ),
+      ...rows.map(([risk]) => risk),
+    ],
+  };
+};
 
 const concernOf = (ask: Asking): readonly Weighed[] => {
   const { detail, what } = ask;

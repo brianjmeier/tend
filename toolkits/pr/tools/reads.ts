@@ -353,7 +353,7 @@ export const readTools = {
     },
   }),
   hazards: defineTool({
-    says: "The files a pull request changes that pr.hazardPaths names, read from GitHub now: for each, whether it is SQL, its statements when Tend can read the whole file, whether it only adds, and whether an approval of it needs the person's yes. whole is false when GitHub lists fewer files than it changes.",
+    says: "What a pull request changes, read from GitHub now: paths is every file, and hazards the ones pr.hazardPaths names. For each of those, its statements when Tend can read the whole file, whether it only adds, and whether an approval of it needs the person's yes. whole is false when GitHub lists fewer files than it changes.",
     input: PR,
     onlyReads: true,
     calledBy: "toolkit:reviewers",

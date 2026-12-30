@@ -6,6 +6,7 @@ import {
   doneAll,
   json,
   type Answer,
+  type Ask,
   type CommitId,
   type Json,
   type Tend,
@@ -57,6 +58,12 @@ export const EXAMPLE_CHANGE = {
 export const EXAMPLE_RISKS = [
   { risk: "The kettle could boil dry.", prevention: null },
 ];
+
+export const drawnOn = ({ wants }: Ask): string => {
+  const visual = wants.kind === "answer" ? wants.argument : null;
+  if (visual?.kind !== "visual") throw Error("No drawing on the card");
+  return visual.statements;
+};
 
 export const LOOKED = 60_000;
 

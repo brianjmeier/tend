@@ -1,3 +1,4 @@
+import { authorsKey } from "./authors";
 import { expect, test } from "bun:test";
 import { isRecord, type Json, type Store, type Tend } from "tend";
 import { RegionId } from "../../packages/protocol/src/index";
@@ -675,7 +676,12 @@ for (const cut of [
       ...tend,
       call: async (name, args) => {
         const result = await tend.call(name, args);
-        if (!changed && name === "pr.diff" && !cut.endsWith("before dispatch"))
+        if (
+          !changed &&
+          name === "pr.view" &&
+          !cut.startsWith("author") &&
+          !cut.endsWith("before dispatch")
+        )
           await replace();
         return result;
       },
@@ -688,7 +694,14 @@ for (const cut of [
             cut.endsWith("before dispatch")
           )
             await replace();
-          return tend.store.get(name);
+          const value = await tend.store.get(name);
+          if (
+            !changed &&
+            cut === "author before claim" &&
+            name === authorsKey(idOf(c.head))
+          )
+            await replace();
+          return value;
         },
       },
     }));

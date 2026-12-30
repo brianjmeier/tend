@@ -17,6 +17,7 @@ import {
   linesOf,
   pending,
   run,
+  STATES,
   STEPS,
   tally,
   update,
@@ -26,14 +27,6 @@ import {
 import { NOT_EXERCISED } from "./words";
 
 export const LIVE = "reviewers.liveProgress";
-export const STATES = [
-  "started",
-  "done",
-  "skipped",
-  "stopped",
-  "not rerun",
-  "experiment",
-] as const;
 export const PROGRESS =
   "Report a check on the pull request assigned to you. Give the full head, step, state and one public line of evidence. Keep findings and verdicts for review.post.";
 export const INPUT = {

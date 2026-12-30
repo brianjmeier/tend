@@ -10,17 +10,9 @@ import {
   type Tend,
   type Trouble,
 } from "tend";
-import {
-  risksSection,
-  schemaSections,
-  scopeOf,
-  section,
-  text as paragraph,
-  unlistedRow,
-} from "../pr/decision";
-import { LABELS, riskLine } from "../pr/explained";
-import { PAST_THE_LIST, type Hazards } from "../pr/hazards";
-import { schemaPicture } from "../pr/schema-picture";
+import { hazardParts, section, text as paragraph } from "../pr/decision";
+import { LABELS } from "../pr/explained";
+import type { Hazards } from "../pr/hazards";
 import {
   holdingInput,
   reasonWords,
@@ -34,8 +26,6 @@ import { checkedWords } from "./compatibility";
 
 const PREFIX = "held-approval-";
 const DAY = 24 * 60 * 60 * 1000;
-const UNREAD_FILES =
-  "Tend could not read its files, so it cannot rule out a migration or infrastructure";
 const UNSAVED = "Could not save the question.";
 
 const picture = (facts: Explanation) =>
@@ -53,12 +43,7 @@ export const decisionFor = (
   const pr = titled(pull.title, `#${pull.number}`);
   const commit = held.head.slice(0, 7);
   const reasons = held.reasons.map(reasonWords);
-  const files = hazards?.files ?? [];
-  const sql = files.filter((one) => one.isSql);
-  const schema = sql.length === 0 ? null : schemaPicture(sql);
-  const others = files.filter((one) => !one.isSql);
-  const unlisted =
-    hazards === null ? UNREAD_FILES : hazards.whole ? null : PAST_THE_LIST;
+  const hazard = hazardParts(hazards, held.risks);
   const checked =
     facts?.checked ?? "See Full details for the Reviewer’s evidence.";
   const request =
@@ -71,11 +56,7 @@ export const decisionFor = (
     facts
       ? picture(facts)
       : paragraph("No comparison was supplied for this review."),
-    ...schemaSections(schema),
-    ...risksSection(held.risks, [
-      ...scopeOf(others.length),
-      ...(unlisted === null ? [] : [unlistedRow(unlisted)]),
-    ]),
+    ...hazard.drawn,
     ...section(LABELS.checked, [paragraph(checked)]),
     ...section("Why this needs you", [`Stack("row", [${badges.join(", ")}])`]),
     ...section("If you request changes", [paragraph(request)]),
@@ -86,26 +67,9 @@ export const decisionFor = (
     context: [
       `${pr} at ${commit} · ${pull.link}`,
       ...(facts ? [`Before: ${facts.before}\nAfter: ${facts.after}`] : []),
-      `What was checked: ${checked}`,
+      `${LABELS.checked}: ${checked}`,
       reasons.join(" · "),
-      ...(held.risks.length === 0
-        ? []
-        : [
-            [
-              `${LABELS.risks}:`,
-              ...held.risks.map((one) => `- ${riskLine(one)}`),
-            ].join("\n"),
-          ]),
-      ...(schema === null ? [] : [schema.lines.join("\n")]),
-      ...(others.length === 0
-        ? []
-        : [
-            [
-              "Files that may be a deploy risk:",
-              ...others.map((one) => `- ${one.path}`),
-            ].join("\n"),
-          ]),
-      ...(unlisted === null ? [] : [`Deploy risk: ${unlisted}`]),
+      ...hazard.lines,
       ...(checklist.length
         ? [`Included with either verdict:\n${checkedWords(checklist)}`]
         : []),

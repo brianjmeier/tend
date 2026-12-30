@@ -37,6 +37,7 @@ import reviewers, {
 } from "./index";
 import { otherReviewWords } from "../review/index";
 import {
+  drawnOn,
   drafting,
   filesAt,
   post,
@@ -234,16 +235,15 @@ const explainedHold = async () => {
 describe("deciding on the held version", () => {
   test("the picture shows the change, checks, risks and exact change request, with the approval in full details", async () => {
     const { g, ask, summary } = await explainedHold();
-    const visual = ask.wants.kind === "answer" ? ask.wants.argument : null;
-    if (visual?.kind !== "visual") throw Error("Missing decision picture");
-    expect(staticNote(visual.statements).kind).toBe("drawn");
-    expect(visual.statements).toContain("Diagram(");
+    const drawn = drawnOn(ask);
+    expect(staticNote(drawn).kind).toBe("drawn");
+    expect(drawn).toContain("Diagram(");
     for (const fact of [...Object.values(EXPLAIN), ...SPOTS]) {
-      expect(visual.statements).toContain(fact);
+      expect(drawn).toContain(fact);
       expect(ask.context).toContain(fact);
     }
     expect(ask.context).toContain(summary);
-    expect(visual.statements).not.toContain(summary);
+    expect(drawn).not.toContain(summary);
     const options = questionsOf(ask)[0]!.options;
     expect(options.map((option) => option.label)).toContain("Request changes");
     expect(
@@ -502,13 +502,10 @@ describe("deciding on the held version", () => {
         .kind,
     ).toBe("done");
     const ask = g.record().asks.at(-1)!;
-    const visual = ask.wants.kind === "answer" ? ask.wants.argument : null;
-    if (visual?.kind !== "visual") throw Error("Missing fallback");
-    expect(visual.statements).toContain("No comparison");
-    expect(visual.statements).not.toContain("Diagram(");
-    expect(visual.statements).toContain(
-      "You require confirmation for this author",
-    );
+    const drawn = drawnOn(ask);
+    expect(drawn).toContain("No comparison");
+    expect(drawn).not.toContain("Diagram(");
+    expect(drawn).toContain("You require confirmation for this author");
     expect(ask.context).not.toContain(EXAMPLE_CHANGE.checked);
     expect(reviewsSent(g)).toEqual([]);
   });

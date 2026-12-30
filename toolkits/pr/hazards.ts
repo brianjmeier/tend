@@ -118,7 +118,8 @@ const wholeOf = (one: File): string | null => {
     : null;
 };
 
-const isSql = (path: string): boolean => path.toLowerCase().endsWith(".sql");
+export const isSql = (path: string): boolean =>
+  path.toLowerCase().endsWith(".sql");
 
 const STATEMENTS_AT_MOST = 200_000;
 
@@ -277,7 +278,6 @@ const spottedIn = (
 
 export type Hazard = {
   readonly path: string;
-  readonly isSql: boolean;
   readonly statements: readonly string[] | null;
   readonly onlyAdds: boolean;
   readonly needsYes: boolean;
@@ -293,7 +293,6 @@ export const hazardsCodec = struct<Hazards>({
   files: list(
     struct<Hazard>({
       path: text,
-      isSql: flag,
       statements: nullable(list(text)),
       onlyAdds: flag,
       needsYes: flag,
@@ -301,22 +300,34 @@ export const hazardsCodec = struct<Hazards>({
   ),
 });
 
+export type HazardsRead = {
+  readonly paths: readonly string[];
+  readonly hazards: Hazards;
+};
+
+export const hazardsRead = struct<HazardsRead>({
+  paths: list(text),
+  hazards: hazardsCodec,
+});
+
 export const hazardsOf = async (
   tend: Tend,
   ref: PrRef,
   { hazardPaths, reviewerClearsAddOnly }: Rulings,
-): Promise<Hazards | Refused> => {
+): Promise<HazardsRead | Refused> => {
   const files = await listFiles(client(tend), ref, "all");
   if (files.kind === "fault") return faultRefusal(files.fault);
   return {
-    whole: !files.value.cut,
-    files: spottedIn(files.value.files, hazardPaths).map((one) => ({
-      path: one.path,
-      isSql: isSql(one.path),
-      statements: one.statements,
-      onlyAdds: one.beyond === null,
-      needsYes: one.beyond !== null || !reviewerClearsAddOnly,
-    })),
+    paths: files.value.files.map((one) => one.path),
+    hazards: {
+      whole: !files.value.cut,
+      files: spottedIn(files.value.files, hazardPaths).map((one) => ({
+        path: one.path,
+        statements: one.statements,
+        onlyAdds: one.beyond === null,
+        needsYes: one.beyond !== null || !reviewerClearsAddOnly,
+      })),
+    },
   };
 };
 

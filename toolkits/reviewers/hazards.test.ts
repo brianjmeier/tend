@@ -5,6 +5,7 @@ import type { Garden } from "tend/testing";
 import { staticNote } from "../../packages/kit/src/index";
 import { ok, status, submittedReview } from "../github/fixtures";
 import {
+  drawnOn,
   checksRun,
   drafting,
   judgeAll,
@@ -93,9 +94,8 @@ const cardFor = async (files: Json) => {
   on.g.world.http.respond("POST", COMMENTS, ok({ id: 90, html_url: LINK }));
   expect(refusal(await approve(on.g, on.as))).toBe("done");
   const ask = on.g.record().asks.at(-1)!;
-  const visual = ask.wants.kind === "answer" ? ask.wants.argument : null;
-  if (visual?.kind !== "visual") throw Error("No drawing on the card");
-  return { ...on, ask, drawn: visual.statements };
+  const drawn = drawnOn(ask);
+  return { ...on, ask, drawn };
 };
 
 describe("a pull request somebody else opened waits for the person where Tend's own would", () => {
@@ -274,10 +274,9 @@ describe("the card for a held approval", () => {
       await g.acted();
     }
     const ask = g.record().asks.at(-1)!;
-    const visual = ask.wants.kind === "answer" ? ask.wants.argument : null;
-    if (visual?.kind !== "visual") throw Error("No drawing on the card");
-    expect(visual.statements).toContain("Migration(");
-    expect(visual.statements).toContain("Nobody checked its findings");
+    const drawn = drawnOn(ask);
+    expect(drawn).toContain("Migration(");
+    expect(drawn).toContain("Nobody checked its findings");
     expect(reviewsSent(g)).toEqual([]);
   });
 

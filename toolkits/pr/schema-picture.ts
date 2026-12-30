@@ -10,6 +10,7 @@ import {
   type Rule,
   type SchemaDiff,
 } from "./schema-diff";
+import { clipped as clippedTo } from "./send";
 
 const ROWS = 24;
 
@@ -33,8 +34,7 @@ const WORD_CHARS = 40;
 
 const LINE_CHARS = 300;
 
-const short = (said: string): string =>
-  said.length <= LINE_CHARS ? said : `${said.slice(0, LINE_CHARS - 1)}…`;
+const inLine = (said: string): string => clippedTo(said, LINE_CHARS);
 
 const clipped = (said: string, most: number): string => {
   const words = said.split(/\s+/).filter((word) => word !== "");
@@ -221,10 +221,10 @@ const rulesText = (rules: readonly Rule[]) => [
   ...rules
     .slice(0, RULES)
     .map((rule) => [
-      short(named(ruleTitle(rule))),
-      short(rule.who),
+      inLine(named(ruleTitle(rule))),
+      inLine(rule.who),
       rule.may,
-      short(rule.rows),
+      inLine(rule.rows),
       rule.is,
     ]),
   ...(rules.length <= RULES
@@ -237,7 +237,7 @@ const accessText = (access: readonly Access[]): string =>
     access
       .slice(0, ACCESS_TABLES)
       .map(({ table, security, rules }) => [
-        short(named(table)),
+        inLine(named(table)),
         security,
         rulesText(rules),
       ]),
@@ -346,7 +346,7 @@ export const schemaPicture = (files: readonly SchemaFile[]): SchemaPicture => {
         `Schema change in ${files.map((one) => one.path).join(", ")}:`,
         ...unread.map((one) => `Not drawn: ${one}`),
         ...linesOf(diff),
-      ].map(short),
+      ].map(inLine),
     ),
   };
 };

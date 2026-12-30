@@ -9,9 +9,9 @@ import {
 import { PATHS_AT_MOST, validTopic, validPath } from "../memory/limits";
 import { byReviewCheck } from "../pr/acting";
 import { wrongRisks } from "../pr/agreeing";
-import { risksCodec } from "../pr/explained";
+import { risksCodec, type Risk } from "../pr/explained";
 import { isAdr } from "../pr/gates";
-import { hazardsCodec, type Hazards } from "../pr/hazards";
+import { hazardsRead, type Hazards, type HazardsRead } from "../pr/hazards";
 import { REVIEW_UNCHECKED } from "../pr/review";
 import { ADR_LABEL, adrLabelOf, DEFAULT_RULINGS } from "../pr/rulings";
 import { wrongReason } from "../pr/verdicts";
@@ -299,7 +299,6 @@ export {
   headMovedWords,
   heldLine,
   HOLD_TAKEN,
-  needsYesWords,
   NO_REASON,
   NOT_OPEN,
   ONLY_THE_PERSON,
@@ -1248,10 +1247,10 @@ const pathsOf = async (
     : { kind: "value", value: paths };
 };
 
-const hazardsIn = async (tend: Tend, pull: Pull): Promise<Got<Hazards>> => {
+const hazardsIn = async (tend: Tend, pull: Pull): Promise<Got<HazardsRead>> => {
   const answer = await tend.call("pr.hazards", refOf(pull));
   if (answer.kind !== "done") return answer;
-  const read = decodeWith(hazardsCodec, answer.done);
+  const read = decodeWith(hazardsRead, answer.done);
   return read.kind === "decoded"
     ? { kind: "value", value: read.value }
     : {
@@ -2971,8 +2970,12 @@ const memoryOf = async (
   found: Mine,
   outcome: string,
   said: string,
+  known: readonly string[] | null,
 ): Promise<Memory> => {
-  const paths = await pathsOf(tend, found.kept);
+  const paths =
+    known === null
+      ? await pathsOf(tend, found.kept)
+      : ({ kind: "value", value: known } as const);
   const topic = reviewedAbout(found.kept.link, outcome);
   return {
     about: validTopic(topic)
@@ -2997,6 +3000,7 @@ const posted = async (
   view: Facts,
   verdict: Verdict,
   posting: Posting,
+  paths: readonly string[] | null,
 ): Promise<Answer> => {
   const written = await reviewSent(
     tend,
@@ -3026,6 +3030,7 @@ const posted = async (
         found,
         verdict,
         wordsWith(posting.summary, posting.comments),
+        paths,
       ),
     },
   );
@@ -3050,33 +3055,19 @@ const explanationOf = async (
   return saved?.id === hold.id ? saved.facts : null;
 };
 
-const hazardsAt = async (
-  tend: Tend,
-  key: string,
-  hold: Hold,
-): Promise<Hazards | null> => {
-  const saved = decodedOr(
-    heldHazards,
-    await tend.store.get(partKey("hazards", key)),
-    null,
-  );
-  return saved?.id === hold.id ? saved.hazards : null;
-};
-
 const hazardsShown = async (
   tend: Tend,
   { key, kept }: Mine,
   hold: Hold,
 ): Promise<Hazards | null> => {
-  const saved = await hazardsAt(tend, key, hold);
-  if (saved !== null) return saved;
+  const name = partKey("hazards", key);
+  const saved = decodedOr(heldHazards, await tend.store.get(name), null);
+  if (saved?.id === hold.id) return saved.hazards;
   const read = await hazardsIn(tend, kept);
   if (read.kind !== "value") return null;
-  await tend.store.put(partKey("hazards", key), {
-    id: hold.id,
-    hazards: read.value,
-  });
-  return read.value;
+  const { hazards } = read.value;
+  await tend.store.put(name, { id: hold.id, hazards });
+  return hazards;
 };
 
 const keptForThePerson = async (
@@ -3084,7 +3075,7 @@ const keptForThePerson = async (
   found: Mine,
   view: Facts,
   was: Omit<Hold, "id">,
-  hazards: Hazards,
+  { hazards, paths }: HazardsRead,
   posting: Posting,
 ): Promise<Answer> => {
   if (isHeld(found.kept.hold) && found.kept.hold.head === view.head)
@@ -3114,7 +3105,7 @@ const keptForThePerson = async (
       changes.set(partKey("hazards", found.key), { id: held.id, hazards });
       return { ...now, hold: held };
     },
-    await memoryOf(tend, found, HELD_FOR_THE_PERSON, said),
+    await memoryOf(tend, found, HELD_FOR_THE_PERSON, said, paths),
     done("held", held.head),
   );
   if (written.kind === "refused") return written;
@@ -3340,7 +3331,7 @@ const waitingComment = async (
   );
 };
 
-const uncheckedRisk = (why: string): Hold["risks"][number] => ({
+const uncheckedRisk = (why: string): Risk => ({
   risk: `Nobody checked its findings: ${why}`,
   prevention: null,
 });
@@ -3349,11 +3340,12 @@ const delivered = async (
   tend: Tend,
   found: Mine,
   view: Facts,
-  approves: Hazards | null,
+  approves: HazardsRead | null,
   posting: Posting,
-  unchecked: string | null,
+  unchecked: readonly Risk[],
 ): Promise<Answer> => {
-  if (approves === null) return posted(tend, found, view, "changes", posting);
+  if (approves === null)
+    return posted(tend, found, view, "changes", posting, null);
   const hold =
     found.kept.hold !== null && found.kept.hold.head === view.head
       ? found.kept.hold
@@ -3375,13 +3367,11 @@ const delivered = async (
       tend,
       found,
       view,
-      unchecked === null
-        ? held
-        : { ...held, risks: [...held.risks, uncheckedRisk(unchecked)] },
+      { ...held, risks: [...held.risks, ...unchecked] },
       approves,
       posting,
     );
-  return posted(tend, found, view, "approve", posting);
+  return posted(tend, found, view, "approve", posting, approves.paths);
 };
 
 const needsYes = ({ whole, files }: Hazards): Answer | null => {
@@ -3395,7 +3385,7 @@ const approvalOf = (
   tend: Tend,
   found: Mine,
   verdict: Verdict,
-): Promise<Got<Hazards | null>> =>
+): Promise<Got<HazardsRead | null>> =>
   verdict === "approve"
     ? hazardsIn(tend, found.kept)
     : Promise.resolve({ kind: "value", value: null });
@@ -3456,7 +3446,8 @@ const reviewedOf = async (
   const unheld =
     found.kept.hold?.head === view.facts.head ? null : approves.value;
   if (unheld !== null) {
-    const refusal = claimRefusal(found.kept, found.review) ?? needsYes(unheld);
+    const refusal =
+      claimRefusal(found.kept, found.review) ?? needsYes(unheld.hazards);
     if (refusal !== null) return refusal;
   }
   const incomplete = await checklist.finish(
@@ -3477,7 +3468,7 @@ const reviewedOf = async (
         view.facts,
         approves.value,
         { summary: review.value.summary, comments: [] },
-        null,
+        [],
       ),
     );
   const patches = await patchesFrom(tend, found.kept, review.value.findings);
@@ -3898,7 +3889,7 @@ const postChecked = async (
   tend: Tend,
   mine: Drafted,
   posting: Posting,
-  unchecked: string | null,
+  unchecked: readonly Risk[],
 ): Promise<Outcome> => {
   const found = await mineOf(tend);
   if (!isMine(found)) return unposted(tend, mine, found, "tell");
@@ -3929,7 +3920,7 @@ const postChecked = async (
     return unposted(tend, mine, approves, "reassign");
   if (approves.value !== null && found.kept.hold?.head !== mine.draft.head) {
     const refusal =
-      needsYes(approves.value) ??
+      needsYes(approves.value.hazards) ??
       ((await checklist.exercised(tend, found.key, found.review))
         ? null
         : refused("invalid", NOT_EXERCISED));
@@ -3994,7 +3985,7 @@ const checkedThen = async (
     tend.world.clock.now(),
   );
   if (due.kind === "wait") return null;
-  if (due.kind === "post") return postChecked(tend, mine, due.posting, null);
+  if (due.kind === "post") return postChecked(tend, mine, due.posting, []);
   if (due.kind === "dropped") return droppedAll(tend, mine, due.reasons);
   const found = await mineOf(tend);
   if (!isMine(found)) return SETTLED;
@@ -4003,14 +3994,10 @@ const checkedThen = async (
     !isAt(found.review, draft.head, draft.round)
   )
     return draftDropped(tend, mine);
-  if (
-    due.kind === "hold" &&
-    draft.verdict === "approve" &&
-    found.kept.hold?.head === draft.head
-  )
-    return postChecked(tend, mine, heldPosting(draft), due.why);
   if (due.kind === "hold")
-    return outcomeOf(await heldDraft(tend, found, mine, due.why));
+    return draft.verdict === "approve" && found.kept.hold?.head === draft.head
+      ? postChecked(tend, mine, heldPosting(draft), [uncheckedRisk(due.why)])
+      : outcomeOf(await heldDraft(tend, found, mine, due.why));
   const started = await assignDraft(tend, mine, draft.findings);
   if (started.kind !== "done") return outcomeOf(started);
   const assigned = valueOf(started, "state", readingState);

@@ -141,20 +141,16 @@ const heldNow = filledSince(
   }),
 );
 
-const spotted = struct<{ readonly spots: readonly string[] }>({
-  spots: list(text),
-});
-
 export const hold: Decoder<Hold> = {
   decode: (value, where, refuse) => {
     if (!isRecord(value) || !("spots" in value))
       return heldNow.decode(value, where, refuse);
     const { spots, ...rest } = value;
-    const read = spotted.decode({ spots }, where, refuse);
     return heldNow.decode(
       {
         ...rest,
-        risks: read.spots
+        risks: list(text)
+          .decode(spots, `${where}.spots`, refuse)
           .filter((spot) => spot.trim() !== "")
           .map((risk) => ({ risk, prevention: null })),
       },
