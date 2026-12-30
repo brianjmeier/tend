@@ -35,6 +35,7 @@ import {
   SDK,
   shedCode,
   startUnder,
+  toldOf,
   until,
   type Daemon,
   type GitHubStandIn,
@@ -206,11 +207,31 @@ const boardSays = async (
   );
 };
 
+const rests = (daemon: Daemon, garden: TendyId) =>
+  until(
+    () => rpcAnswer(daemon, "tendies.state", daemon.app, { tendy: garden }),
+    (state) => state.kind !== "working",
+  );
+
+const hears = async (
+  daemon: Daemon,
+  garden: TendyId,
+  words: string,
+): Promise<void> => {
+  await toldOf(daemon, garden, words);
+  await rests(daemon, garden);
+};
+
 const answer = async (
   daemon: Daemon,
   garden: TendyId,
   label: "Save" | "Drop",
-): Promise<string> => (await pressCard(daemon, garden, { label })).kind;
+): Promise<string> => {
+  const pressed = await pressCard(daemon, garden, { label });
+  if (pressed.kind === "done")
+    await hears(daemon, garden, `[tend answer] ${pressed.done.answered}`);
+  return pressed.kind;
+};
 
 const close = async (daemon: Daemon, garden: TendyId): Promise<void> => {
   const card = await proposalsOf(daemon, garden);
@@ -218,10 +239,8 @@ const close = async (daemon: Daemon, garden: TendyId): Promise<void> => {
     ask: card!.id,
   });
   expect(closed.status).toBe(200);
-  await until(
-    () => proposalsOf(daemon, garden),
-    (seen) => seen === null,
-  );
+  await hears(daemon, garden, "The person cleared your proposals");
+  expect(await proposalsOf(daemon, garden)).toBeNull();
 };
 
 const chosen = async (daemon: Daemon, garden: TendyId) =>
@@ -297,13 +316,9 @@ test("a garden that reviewed by itself before the update gets the ordinary setti
     expect([still.id, still.version]).toEqual([card.id, card.version]);
     expect(await answer(daemon, garden, "Save")).toBe("done");
     expect(await chosen(daemon, garden)).toEqual([NEW, "o/shed", true]);
-    const heard = JSON.stringify(
-      await until(
-        () => rowsOf(daemon, garden),
-        (rows) => JSON.stringify(rows).includes("[tend answer]"),
-      ),
+    expect(JSON.stringify(await rowsOf(daemon, garden))).toContain(
+      "do not propose or ask it again",
     );
-    expect(heard).toContain("do not propose or ask it again");
     await look(daemon);
     expect(await proposalsOf(daemon, garden)).toBeNull();
     await boardSays(daemon, garden, "on");
@@ -382,6 +397,7 @@ const proposing = async (
     changes: set.map((one) => ({ ...one, was: null })),
   });
   expect(proposed.kind).toBe("done");
+  await rests(daemon, garden);
   return call;
 };
 

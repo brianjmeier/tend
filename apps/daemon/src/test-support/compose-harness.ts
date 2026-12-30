@@ -3354,7 +3354,7 @@ export const callerIn = async (
   let id = sayOf("hello");
   while (prior.some((row) => row.kind === "person" && row.id === id))
     id = sayOf(`hello ${++n}`);
-  await rpc(daemon, "tendies.say", daemon.app, {
+  const answer = await rpcAnswer(daemon, "tendies.say", daemon.app, {
     tendy,
     words: "hello",
     id,
@@ -3362,9 +3362,10 @@ export const callerIn = async (
     files: [],
     pointed: [],
   });
+  if (answer.kind === "refused") throw new Error(answer.refusal.why);
   await until(
-    () => rowsOf(daemon, tendy),
-    (rows) => rows.some((row) => row.kind === "person" && row.id === id),
+    async () => ({ answer, rows: await rowsOf(daemon, tendy) }),
+    ({ rows }) => rows.some((row) => row.kind === "person" && row.id === id),
   );
   const token = tendyToken(daemon, daemon.program.launches().length - 1);
   return (name, input) =>
