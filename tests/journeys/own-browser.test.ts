@@ -6,9 +6,11 @@ for (const platform of ["darwin", "linux"]) {
     const personal = { url: "inbox" };
     class Browser {
       readonly page: { url: string };
-      constructor({ backend }: Bun.WebView.ConstructorOptions) {
+      readonly store: Bun.WebView.ConstructorOptions["dataStore"];
+      constructor({ backend, dataStore }: Bun.WebView.ConstructorOptions) {
         if (backend === "webkit" && platform !== "darwin")
           throw new Error("WebKit requires a Mac");
+        this.store = dataStore;
         this.page =
           backend === "webkit" ||
           (typeof backend === "object" &&
@@ -21,13 +23,26 @@ for (const platform of ["darwin", "linux"]) {
         this.page.url = url;
       }
     }
+    const scratch = () => "/scratch/chrome";
     const existing = new Browser({ backend: "chrome" });
-    const board = openOwnView(platform, Browser, { width: 160, height: 100 });
-    const journey = openOwnView(platform, Browser, {
-      width: 1280,
-      height: 800,
-      console: () => {},
-    });
+    const board = openOwnView(
+      platform,
+      Browser,
+      { width: 160, height: 100 },
+      undefined,
+      scratch,
+    );
+    const journey = openOwnView(
+      platform,
+      Browser,
+      {
+        width: 1280,
+        height: 800,
+        console: () => {},
+      },
+      undefined,
+      scratch,
+    );
     board.navigate("preview");
     journey.navigate("journey");
     expect([existing.page.url, board.page.url, journey.page.url]).toEqual([
@@ -35,5 +50,10 @@ for (const platform of ["darwin", "linux"]) {
       "preview",
       "journey",
     ]);
+    expect([board.store, journey.store]).toEqual(
+      platform === "darwin"
+        ? [undefined, undefined]
+        : [{ directory: "/scratch/chrome" }, { directory: "/scratch/chrome" }],
+    );
   });
 }
