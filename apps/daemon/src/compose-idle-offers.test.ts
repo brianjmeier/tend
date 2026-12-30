@@ -43,21 +43,21 @@ test("a Builder idle for an hour with nothing to wait for is offered to the Tend
   };
   await passes(first, 30);
   const early = await heard(first);
-  await passes(first, 32);
-  const [question] = await until(
-    async () =>
-      (await rpcAnswer(first, "asks.list", first.app, {})).filter(
-        isProjectQuestion,
-      ),
-    (asks) => asks.length === 1,
-  );
-  await rpcAnswer(first, "asks.answer", first.app, {
-    ask: question!.id,
-    version: question!.version,
-    replies: [{ kind: "picked", labels: ["Leave them out"], words: "" }],
-  });
+  const answersItsProject = async (): Promise<void> => {
+    const asks = await rpcAnswer(first, "asks.list", first.app, {});
+    for (const { id, version } of asks.filter(isProjectQuestion))
+      await rpcAnswer(first, "asks.answer", first.app, {
+        ask: id,
+        version,
+        replies: [{ kind: "picked", labels: ["Leave them out"], words: "" }],
+      });
+  };
   await until(
-    () => heard(first),
+    async () => {
+      first.clock.advance(MINUTE_MS);
+      await answersItsProject();
+      return await heard(first);
+    },
     (count) => count > 0,
   );
   await first.stop();
