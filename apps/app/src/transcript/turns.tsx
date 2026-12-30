@@ -363,7 +363,7 @@ export function UserTurn({
       data-queued={QUEUED_MARK[caption.kind]}
     >
       {edit === null ? null : (
-        <span className="mt-1 flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+        <span className="mt-1 flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 touch:mt-0 [@media(hover:none)]:opacity-100">
           <GlyphPress
             glyph="pencil"
             words={EDIT_MESSAGE}

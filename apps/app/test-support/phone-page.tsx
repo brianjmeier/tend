@@ -1,5 +1,6 @@
 import { useSyncExternalStore, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import { answered } from "../../../packages/client/src/fake";
 import type { Client } from "../../../packages/client/src/index";
 import { KIT_VERSION } from "../../../packages/kit/src/index";
 import { CallId, TendyId } from "../../../packages/protocol/src/index";
@@ -13,9 +14,10 @@ import { phoneWordsFor } from "../../../packages/view/src/phone-line";
 import { manualClock } from "../../../packages/world/src/manual-clock";
 import { HOME_TEMPLATE } from "../../../toolkits/board/index";
 import { sceneClient } from "../scenes/client";
-import { agent, heardFrom } from "../scenes/decide";
+import { agent, heardFrom, person } from "../scenes/decide";
 import { HERO } from "../scenes/hero";
 import { SceneApp } from "../scenes/scene-app";
+import type { Scene } from "../scenes/timeline";
 import { browserScroll, browserVisibility } from "../src/browser-window";
 import { QUIET_NOTIFIER, type Alerts } from "../src/asks/alerts";
 import { HOME_OPENING } from "../src/garden-app";
@@ -47,8 +49,14 @@ const data = (lines: number) => ({
   descriptions: [{ tendy: moss, text: route(lines), kit: KIT_VERSION }],
 });
 const wide = "Constellation".repeat(15);
-const scene = {
+const HARBOUR = "Walk the harbour first.";
+const scene: Scene = {
   ...HERO,
+  script: (stage, clock) => ({
+    ...HERO.script(stage, clock),
+    "tendies.goBack": () =>
+      answered({ kind: "done", done: { wentBack: HARBOUR } }),
+  }),
   opening: HOME_OPENING,
   first: data(0),
   heard: heardFrom(
@@ -78,6 +86,7 @@ const scene = {
               `| ${wide} | ${wide} | ${wide} |`,
             ].join("\n"),
           ),
+          person(HARBOUR),
         ],
       ],
     ]),

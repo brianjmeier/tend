@@ -1333,3 +1333,71 @@ for (const [width, height] of [
         false,
       ),
   );
+
+const EDIT = '[data-transcript] button[aria-label="Edit message"]';
+
+const offersEdit = (view: Bun.WebView, opens: "talk" | "bubble") =>
+  view.evaluate(`(async () => {
+    await phone.${opens}();
+    phone.waits("t-moss", "the tide table");
+    await phone.ready(${JSON.stringify(EDIT)});
+  })()`);
+
+const editSeen = (view: Bun.WebView) =>
+  view.evaluate(`(() => {
+    const edit = document.querySelector(${JSON.stringify(EDIT)});
+    const { width, height } = edit.getBoundingClientRect();
+    return { width, height, opacity: getComputedStyle(edit.parentElement).opacity };
+  })()`);
+
+for (const [width, height, opens] of [
+  [375, 812, "talk"],
+  [820, 1180, "bubble"],
+] as const)
+  browserTest(
+    `at ${width} by ${height} under a finger, Edit message shows beside your own message without a tap, big enough to press, and a tap puts the words back in the box`,
+    () =>
+      phone(
+        async (view) => {
+          await offersEdit(view, opens);
+          expect(await editSeen(view)).toEqual({
+            width: PRESS_PX,
+            height: PRESS_PX,
+            opacity: "1",
+          });
+          await finger(view).tap(EDIT);
+          await view.evaluate(
+            `phone.until(() => document.querySelector("[data-composer] textarea").value === "Walk the harbour first.")`,
+          );
+        },
+        width,
+        height,
+      ),
+  );
+
+browserTest(
+  "with a mouse, Edit message stays small and hidden until the pointer is on the message",
+  () =>
+    phone(
+      async (view) => {
+        await offersEdit(view, "bubble");
+        const away = await editSeen(view);
+        const over = (await view.evaluate(
+          `phone.point(${JSON.stringify(EDIT)})`,
+        )) as { x: number; y: number };
+        await view.cdp("Input.dispatchMouseEvent", {
+          type: "mouseMoved",
+          ...over,
+        });
+        await view.evaluate("phone.frame()");
+        expect([away, await editSeen(view)]).toEqual([
+          { width: 24, height: 24, opacity: "0" },
+          { width: 24, height: 24, opacity: "1" },
+        ]);
+      },
+      1280,
+      800,
+      (css) => css,
+      false,
+    ),
+);
