@@ -80,9 +80,11 @@ import {
 import {
   parseBranch,
   parseCommitId,
+  handedOn,
   type Branch,
   type BuiltFrom,
   type Command,
+  type Env,
   type HttpAnswer,
   type HttpRequest,
   type MachineId,
@@ -335,6 +337,15 @@ const emptyHome = (): string => {
   return home;
 };
 
+const FROM_THE_SHELL = [
+  "PATH",
+  "TMPDIR",
+  "USER",
+  "SHELL",
+  "LANG",
+  "BUN_CHROME_PATH",
+];
+
 export const helperStandIn = (real: World): World => {
   const run = async (
     cmd: Command,
@@ -380,15 +391,13 @@ export const helperStandIn = (real: World): World => {
     };
     return ended(reply.result.isError ? 1 : 0);
   };
-  const home = emptyHome();
-  const env = {
-    ...real.env,
-    var: (name: string) =>
-      name === "HOME"
-        ? home
-        : name === "CLAUDE_CONFIG_DIR"
-          ? null
-          : real.env.var(name),
+  const vars: Readonly<Record<string, string>> = {
+    ...Object.fromEntries(handedOn(real.env, FROM_THE_SHELL)),
+    HOME: emptyHome(),
+  };
+  const env: Env = {
+    vars: () => vars,
+    var: (name) => vars[name] ?? null,
   };
   return { ...real, env, processes: { ...real.processes, run } };
 };
