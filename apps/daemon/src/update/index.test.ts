@@ -20,10 +20,20 @@ import {
   type Lease,
 } from "./index";
 
-type Work = { tendies: number; linked: number; placing: string | null };
+type Work = {
+  tendies: number;
+  linked: number;
+  placing: string | null;
+  compactionsDue: number;
+};
 
 const made = () => {
-  const work: Work = { tendies: 0, linked: 0, placing: null };
+  const work: Work = {
+    tendies: 0,
+    linked: 0,
+    placing: null,
+    compactionsDue: 0,
+  };
   const clock = manualClock(0);
   let minted = 0;
   const owner = updates(
@@ -31,6 +41,10 @@ const made = () => {
       tendies: () => work.tendies,
       linked: () => work.linked,
       placing: () => work.placing,
+      hastenCompactions: () => {
+        work.tendies += work.compactionsDue;
+        work.compactionsDue = 0;
+      },
     },
     clock,
     { mint: () => `lease-${(minted += 1)}` },
@@ -162,6 +176,27 @@ describe("the update hold's owner", () => {
     expect(owner.fence()).toBe(FENCED);
     expect(lease!.close()).toBe(false);
     expect(owner.fence()).toBeNull();
+  });
+
+  test("an update that waits for idle has the compactions that are due run first, once nothing else is at work, and takes the lease when they end", () => {
+    const { work, owner } = made();
+    work.compactionsDue = 2;
+    work.tendies = 1;
+    expect(owner.holdIfIdle()).toBeNull();
+    expect(work.compactionsDue).toBe(2);
+    work.tendies = 0;
+    expect(owner.holdIfIdle()).toBeNull();
+    expect(owner.waiting()).toEqual({ tendies: 2, linked: 0, placing: null });
+    expect(owner.fence()).toBeNull();
+    work.tendies = 0;
+    expect(owner.holdIfIdle()?.lease).toBe("lease-1");
+  });
+
+  test("a forced update waits for no compaction", async () => {
+    const { work, owner } = made();
+    work.compactionsDue = 1;
+    leaseOf(await owner.holdForced(new AbortController().signal));
+    expect(work.compactionsDue).toBe(1);
   });
 
   test("an update that waits for idle takes no lease while another hold stands and takes it once that hold is released", async () => {

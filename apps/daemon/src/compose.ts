@@ -1966,6 +1966,7 @@ const composeIn = async (
       tendies: () => roster.atWork(),
       linked: () => applied.running(),
       placing: () => startingOn(machines.links()),
+      hastenCompactions: talks.hastenCompactions,
     },
     world.clock,
     world.ids,
