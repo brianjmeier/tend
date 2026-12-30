@@ -3456,8 +3456,9 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     },
     stop: async () => {
       disarmAll();
-      await Promise.allSettled([...answering.values(), ...sending]);
+      await Promise.allSettled(answering.values());
       await serial.drain();
+      await Promise.allSettled(sending);
     },
   };
 };
