@@ -4,6 +4,7 @@ import type { Palette } from "../../../../packages/view/src/index";
 import { cx, Icon, type IconName } from "./icons";
 import { imageSetOf } from "./loader";
 import { NAV_GLYPH } from "./primitives";
+import { WAITS } from "./waits";
 
 export type Look = "waits" | "working" | "stuck" | "resting";
 
@@ -79,24 +80,59 @@ export const LEAF_INK: Readonly<Record<Palette, string>> = {
   unlisted: "text-faint",
 };
 
-export type LeafProps = {
-  readonly glyph: IconName | null;
-  readonly current: boolean;
-  readonly look: Look;
-  readonly palette: Palette;
-  readonly ink: string;
+const RHYTHMS = [0, 1, 2, 3] as const;
+
+const LEADS = 37;
+
+const LEAD_STEP_MS = 100;
+
+export type Wind = {
+  readonly rhythm: (typeof RHYTHMS)[number];
+  readonly leadMs: number;
 };
 
-export function Leaf({ glyph, current, look, palette, ink }: LeafProps) {
-  const swaying = current && look === "working";
+export const windOf = (id: string): Wind => {
+  const sum = [...id].reduce(
+    (total, letter) => total + letter.charCodeAt(0),
+    0,
+  );
+  return {
+    rhythm: RHYTHMS[sum % RHYTHMS.length]!,
+    leadMs: (Math.floor(sum / RHYTHMS.length) % LEADS) * LEAD_STEP_MS,
+  };
+};
+
+export type LeafProps = {
+  readonly palette: Palette;
+  readonly ink: string;
+} & (
+  | {
+      readonly glyph: null;
+      readonly look: Look;
+      readonly current: boolean;
+      readonly wind: Wind;
+    }
+  | { readonly glyph: IconName; readonly look: Exclude<Look, "working"> }
+);
+
+export function Leaf(props: LeafProps) {
+  const { glyph, look, palette, ink } = props;
+  const sprout = props.glyph === null ? props : null;
+  const blowing = sprout !== null && sprout.current && look === "working";
   return (
     <span
       aria-hidden="true"
       data-leaf={glyph ?? "sprout"}
       data-look={look}
       data-palette={palette}
-      data-swaying={swaying ? "" : undefined}
+      data-blowing={blowing ? "" : undefined}
+      data-wind={sprout?.wind.rhythm}
       className={cx("leaf", ink)}
+      style={
+        sprout === null
+          ? undefined
+          : ({ "--wind-lead": `-${sprout.wind.leadMs}ms` } as CSSProperties)
+      }
     >
       {glyph === null ? (
         <span
@@ -111,6 +147,9 @@ export function Leaf({ glyph, current, look, palette, ink }: LeafProps) {
           <Icon name={glyph} size={NAV_GLYPH} />
         </span>
       )}
+      {look === "waits" ? (
+        <span data-mark="waits" className={WAITS.dot} />
+      ) : null}
     </span>
   );
 }

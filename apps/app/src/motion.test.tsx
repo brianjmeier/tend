@@ -208,22 +208,32 @@ describe("the sidebar's peek", () => {
 
 describe("the sidebar's sprout", () => {
   const named = (style: CSSStyleDeclaration): string =>
-    style.animationName || "none";
+    (style.animationName || "none").replaceAll(" ", "");
   const firstDelay = (style: CSSStyleDeclaration): number =>
     millisecondsOf(style.transitionDelay.split(",")[0]!);
-  const leafIn = (
+  const leafOn = (
     bed: Bed,
     look: string,
-    swaying: boolean,
+    blowing: boolean,
     around: HTMLElement = bed.view.document.body,
-  ): ((part: string) => CSSStyleDeclaration) => {
+  ): HTMLElement => {
     const leaf = bed.view.document.createElement("span");
     leaf.className = "leaf";
     around.append(leaf);
     leaf.dataset.look = look;
     leaf.style.color = "rgb(10, 20, 30)";
-    if (swaying) leaf.dataset.swaying = "";
-    leaf.innerHTML = '<span data-part="sprout"></span>';
+    if (blowing) leaf.dataset.blowing = "";
+    leaf.innerHTML =
+      '<span data-part="sprout"></span><span data-mark="waits"></span>';
+    return leaf;
+  };
+  const leafIn = (
+    bed: Bed,
+    look: string,
+    blowing: boolean,
+    around: HTMLElement = bed.view.document.body,
+  ): ((part: string) => CSSStyleDeclaration) => {
+    const leaf = leafOn(bed, look, blowing, around);
     return (part) =>
       bed.view.getComputedStyle(leaf.querySelector(`[data-part="${part}"]`)!);
   };
@@ -240,22 +250,68 @@ describe("the sidebar's sprout", () => {
   const strengthsIn = (bed: () => Bed): readonly string[] =>
     LOOKS.map((look) => leafIn(bed(), look, false)("sprout").opacity);
 
-  test("blows in the wind while it works, and holds still at the top of its lean when a person asks for reduced motion", () => {
+  test("sways in a breeze while it works, selected or not, the selected one also blowing, and holds still at the top of its lean, tilted, when a person asks for reduced motion", () => {
     const moving = leafIn(bedWith("no-preference"), "working", true)("sprout");
+    const aside = leafIn(bedWith("no-preference"), "working", false)("sprout");
     const still = leafIn(bedWith("reduce"), "working", true)("sprout");
+    const stillAside = leafIn(bedWith("reduce"), "working", false)("sprout");
     expect([
       named(moving),
+      named(aside),
       named(still),
+      named(stillAside),
       still.backgroundPositionX.replaceAll(" ", ""),
-    ]).toEqual(["tend-blowing", "none", "calc(800%/47)"]);
+      stillAside.getPropertyValue("rotate"),
+    ]).toEqual([
+      "tend-breeze,tend-flutter,tend-blowing",
+      "tend-breeze,tend-flutter",
+      "none",
+      "none",
+      "calc(800%/47)",
+      "10deg",
+    ]);
   });
 
   test("each gust is 48 frames over 1.6 seconds, each frame two refreshes long, the same wind as the loader", () => {
     const moving = leafIn(bedWith("no-preference"), "working", true)("sprout");
     expect([
-      millisecondsOf(moving.animationDuration),
-      moving.animationTimingFunction.replaceAll(" ", ""),
-    ]).toEqual([1600, "steps(48,jump-none)"]);
+      millisecondsOf(moving.animationDuration.split(",").at(-1)!),
+      moving.animationTimingFunction
+        .replaceAll(" ", "")
+        .endsWith("steps(48,jump-none)"),
+    ]).toEqual([1600, true]);
+  });
+
+  test("the breeze has four rhythms, and a sprout starts into it as far along as its own lead says", () => {
+    const sproutWith = (wind: string, lead: string): CSSStyleDeclaration => {
+      const bed = bedWith("no-preference");
+      const leaf = leafOn(bed, "working", false);
+      leaf.dataset.wind = wind;
+      leaf.style.setProperty("--wind-lead", lead);
+      return bed.view.getComputedStyle(leaf.firstElementChild!);
+    };
+    expect([
+      new Set(
+        ["0", "1", "2", "3"].map(
+          (wind) => sproutWith(wind, "0ms").animationDuration,
+        ),
+      ).size,
+      sproutWith("0", "-700ms").animationDelay.replaceAll(" ", ""),
+      /@keyframes tend-breeze \{[^@]*rotate: /.test(stylesheet),
+      /@keyframes tend-flutter \{[^@]*transform: skewX\(/.test(stylesheet),
+    ]).toEqual([4, "-700ms,-700ms,-4ms", true, true]);
+  });
+
+  test("where the web view knows spring easing each push of the breeze lands on a spring, and elsewhere it glides on the breeze's own curve", () => {
+    expect([
+      /--ease-sway: var\(--ease-breeze\);/.test(stylesheet),
+      /@supports \(animation-timing-function: linear\(0, 1\)\) \{ :root \{ --ease-sway: linear\(/.test(
+        stylesheet,
+      ),
+      /animation-timing-function: var\(--ease-sway\), var\(--ease-breeze\), var\(--blow-steps\);/.test(
+        stylesheet,
+      ),
+    ]).toEqual([true, true, true]);
   });
 
   test("never blows while it rests, waits on you or stands still", () => {
@@ -286,41 +342,23 @@ describe("the sidebar's sprout", () => {
     ]);
   });
 
-  test("a sprout that waits on you sits in a halo of its own role's colour, lightened in light and darkened in dark so the sprout stays clear of it, ringed in that colour, the same under Increase Contrast, and no other look has one", () => {
-    const haloOf = (bed: Bed, look: string): string => {
-      leafIn(bed, look, false);
-      return bed.view.getComputedStyle(
-        [
-          ...bed.view.document.querySelectorAll(`.leaf[data-look="${look}"]`),
-        ].at(-1)!,
-      ).boxShadow;
-    };
-    const halo = (strength: number, base: string): string =>
-      `0 0 0 2px color-mix(in srgb, currentColor ${strength}%, ${base}), 0 0 0 3px currentColor`;
-    const more: Asked = { ...ASKED, contrast: "more" };
-    expect([
-      haloOf(bedAsking(ASKED), "waits"),
-      haloOf(dark(bedAsking(ASKED)), "waits"),
-      haloOf(bedAsking(more), "waits"),
-      haloOf(dark(bedAsking(more)), "waits"),
-    ]).toEqual([
-      halo(2, "#ffffff"),
-      halo(30, "#000000"),
-      halo(2, "#ffffff"),
-      halo(30, "#000000"),
-    ]);
-    const waits =
-      /&\[data-look="waits"\] \{ background-color: ([^;]+); box-shadow: 0 0 0 2px ([^;]+), 0 0 0 3px currentColor; \}/.exec(
-        stylesheet.replace(/\( +/g, "(").replace(/ +\)/g, ")"),
-      );
-    expect(waits === null ? null : waits[1]).toBe(
-      waits === null ? "" : waits[2]!,
+  test("no look draws a halo or a ring around the sprout, and the dot of a sprout that waits on you sits at its top right", () => {
+    const bed = bedAsking(ASKED);
+    const shadows = LOOKS.map(
+      (look) => bed.view.getComputedStyle(leafOn(bed, look, false)).boxShadow,
     );
-    expect(
-      ["working", "stuck", "resting"].map((look) =>
-        haloOf(bedAsking(ASKED), look),
-      ),
-    ).toEqual(["", "", ""]);
+    const dot = bed.view.getComputedStyle(
+      leafOn(bed, "waits", false).querySelector('[data-mark="waits"]')!,
+    );
+    expect(shadows).toEqual(["", "", "", ""]);
+    expect([
+      dot.position,
+      dot.top,
+      dot.right,
+      dot.width,
+      dot.height,
+      dot.borderRadius,
+    ]).toEqual(["absolute", "-3px", "-4px", "6px", "6px", "50%"]);
   });
 
   test("Increase Contrast lifts a resting sprout to full strength in both appearances, and outlines a sprout that stands still, so the two still differ", () => {
@@ -339,7 +377,7 @@ describe("the sidebar's sprout", () => {
     ).toEqual(["drop-shadow(0 0 1px currentColor)", ""]);
   });
 
-  test("in forced colours a sprout that waits on you sits in the system's highlight, which stands out on the page where its role's colour does not", async () => {
+  test("in forced colours the sprout is still drawn, so its sway still says it works, and the dot of a sprout that waits on you is the system's highlight, which stands out on the page where the waiting amber may not", async () => {
     const sheet = (
       await compile(
         await Bun.file(new URL("./design-system.css", import.meta.url)).text(),
@@ -352,11 +390,14 @@ describe("the sidebar's sprout", () => {
       .build(["leaf"])
       .replaceAll(/\s+/g, " ");
     const forced = sheet.slice(sheet.indexOf("@media (forced-colors: active)"));
-    expect(
-      /^@media \(forced-colors: active\) \{ &?\.?[^{]*\[data-look="waits"\] \{ forced-color-adjust: none; background-color: Highlight; box-shadow: 0 0 0 2px Highlight; \}/.test(
+    expect([
+      /^@media \(forced-colors: active\) \{ &?\.?[^{]*> \[data-mark="waits"\] \{ forced-color-adjust: none; background-color: Highlight; \}/.test(
         forced,
       ),
-    ).toBe(true);
+      /^@media \(forced-colors: active\) \{[^@]*> \[data-part="sprout"\] \{ forced-color-adjust: none; \}/.test(
+        forced,
+      ),
+    ]).toEqual([true, true]);
   });
 
   test("brightens slowly a second after work starts and dims two seconds after it ends, so a short turn never flickers, but shows at once that it waits on you or stopped", () => {

@@ -290,13 +290,7 @@ function RailGlyph({
 }) {
   if (waits === null) return <Icon name={icon} size={16} />;
   return (
-    <Leaf
-      glyph={icon}
-      current={false}
-      look="waits"
-      palette={waits}
-      ink={LEAF_INK[waits]}
-    />
+    <Leaf glyph={icon} look="waits" palette={waits} ink={LEAF_INK[waits]} />
   );
 }
 

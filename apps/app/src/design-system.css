@@ -41,6 +41,7 @@
   --turn-from: -90deg;
   --turn-scale: 0.5;
   --ease-breeze: cubic-bezier(0.37, 0, 0.63, 1);
+  --ease-sway: var(--ease-breeze);
   --duration-rise: 340ms;
   --duration-arrival: 180ms;
   --duration-rappel: 900ms;
@@ -56,10 +57,41 @@
   --delay-rest: 2000ms;
   --blow-period: 1600ms;
   --blow-lead: -4ms;
+  --blow-steps: steps(48, jump-none);
   --leaf-rest: 0.75;
   --leaf-rest-role-6: 0.75;
-  --leaf-halo: 2%;
-  --leaf-halo-base: #ffffff;
+}
+
+@supports (animation-timing-function: linear(0, 1)) {
+  :root {
+    --ease-sway: linear(
+      0,
+      0.028,
+      0.101,
+      0.204,
+      0.322,
+      0.447,
+      0.568,
+      0.682,
+      0.783,
+      0.87,
+      0.941,
+      0.997,
+      1.038,
+      1.067,
+      1.085,
+      1.093,
+      1.095,
+      1.09,
+      1.083,
+      1.072,
+      1.061,
+      1.049,
+      1.038,
+      1.027,
+      1
+    );
+  }
 }
 
 @utility toggle-motion {
@@ -220,7 +252,7 @@
 @utility blowing {
   animation-name: tend-blowing;
   animation-duration: var(--blow-period);
-  animation-timing-function: steps(48, jump-none);
+  animation-timing-function: var(--blow-steps);
   animation-delay: var(--blow-lead);
   animation-iteration-count: infinite;
 }
@@ -234,6 +266,41 @@
   }
 }
 
+@keyframes tend-breeze {
+  0%,
+  100% {
+    rotate: -4deg;
+  }
+  17% {
+    rotate: 10deg;
+  }
+  31% {
+    rotate: 3deg;
+  }
+  48% {
+    rotate: 16deg;
+  }
+  63% {
+    rotate: -3deg;
+  }
+  79% {
+    rotate: 8deg;
+  }
+}
+
+@keyframes tend-flutter {
+  0%,
+  100% {
+    transform: skewX(0deg);
+  }
+  40% {
+    transform: skewX(-9deg);
+  }
+  70% {
+    transform: skewX(6deg);
+  }
+}
+
 @utility leaf {
   position: relative;
   display: block;
@@ -241,35 +308,28 @@
   width: 14px;
   height: 14px;
   --rest: var(--leaf-rest);
-  border-radius: 9999px;
-  transition-property: background-color, box-shadow;
-  transition-duration: var(--duration-fade);
-  transition-timing-function: var(--ease-out);
-  &[data-look="waits"] {
-    background-color: color-mix(
-      in srgb,
-      currentColor var(--leaf-halo),
-      var(--leaf-halo-base)
-    );
-    box-shadow:
-      0 0 0 2px
-        color-mix(in srgb, currentColor var(--leaf-halo), var(--leaf-halo-base)),
-      0 0 0 3px currentColor;
+  --wind-period: 3840ms;
+  --wind-flutter: 2300ms;
+  --wind-lead: 0ms;
+  &[data-wind="1"] {
+    --wind-period: 4740ms;
+    --wind-flutter: 2900ms;
   }
-  &[data-look="working"]::after {
-    content: "";
+  &[data-wind="2"] {
+    --wind-period: 3180ms;
+    --wind-flutter: 1900ms;
+  }
+  &[data-wind="3"] {
+    --wind-period: 4300ms;
+    --wind-flutter: 2600ms;
+  }
+  & > [data-mark="waits"] {
     position: absolute;
-    right: -2px;
-    bottom: -1px;
-    width: 4px;
-    height: 4px;
+    top: -3px;
+    right: -4px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
-    background-color: currentColor;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    :root:not([data-phone], [data-tablet]) &[data-swaying]::after {
-      content: none;
-    }
   }
   &[data-palette="role-6"] {
     --rest: var(--leaf-rest-role-6);
@@ -289,6 +349,7 @@
     background-repeat: no-repeat;
     background-size: 4800% 200%;
     background-position: 0% 0%;
+    transform-origin: 50% 100%;
   }
   &[data-look="waits"] > [data-part="icon"] svg {
     stroke-width: 2.25;
@@ -307,26 +368,32 @@
   &:is([data-look="waits"], [data-look="stuck"]) > [data-part] {
     transition-delay: 0s;
   }
-  &[data-swaying] > [data-part="sprout"] {
-    @apply blowing;
+  &[data-look="working"] > [data-part="sprout"] {
+    animation-name: tend-breeze, tend-flutter;
+    animation-duration:
+      var(--wind-period), var(--wind-flutter), var(--blow-period);
+    animation-timing-function:
+      var(--ease-sway), var(--ease-breeze), var(--blow-steps);
+    animation-delay: var(--wind-lead), var(--wind-lead), var(--blow-lead);
+    animation-iteration-count: infinite;
+  }
+  &[data-blowing] > [data-part="sprout"] {
+    animation-name: tend-breeze, tend-flutter, tend-blowing;
   }
   @media (prefers-reduced-motion: reduce) {
-    &[data-swaying] > [data-part="sprout"] {
-      animation-name: none;
-    }
     &[data-look="working"] > [data-part="sprout"] {
+      animation-name: none;
       background-position-x: calc(800% / 47);
+      rotate: 10deg;
     }
   }
   @media (forced-colors: active) {
-    &[data-look="waits"] {
+    & > [data-mark="waits"] {
       forced-color-adjust: none;
       background-color: Highlight;
-      box-shadow: 0 0 0 2px Highlight;
     }
-    &[data-look="working"]::after {
+    & > [data-part="sprout"] {
       forced-color-adjust: none;
-      background-color: CanvasText;
     }
   }
   @media (prefers-contrast: more) {
@@ -687,8 +754,6 @@
 :root[data-appearance="dark"] {
   --leaf-rest: 0.6;
   --leaf-rest-role-6: 0.85;
-  --leaf-halo: 30%;
-  --leaf-halo-base: #000000;
   --color-paper: #101915;
   --color-paper-deep: #0b120f;
   --color-surface: #1b2822;

@@ -113,7 +113,7 @@ describe("what is drawn on the chrome ground", () => {
     expect(short).toEqual([]);
   });
 
-  test("a leaf's colour, which draws its waiting ring and its working dot, stands out at 3:1 from what it sits on at full strength, a waiting one from its own halo, a resting one fades but keeps 2:1 in light and 3:1 in dark, and the focus colour stands out from the chrome, in both appearances", async () => {
+  test("a leaf's colour, which inks a glyph and outlines a sprout that stands still, stands out at 3:1 from what it sits on at full strength, a resting one fades but keeps 2:1 in light and 3:1 in dark, and the focus colour stands out from the chrome, in both appearances", async () => {
     const html = await drawnFrame();
     const FLOOR: Readonly<Record<Appearance, number>> = { light: 2, dark: 3 };
     const short = APPEARANCES.flatMap((appearance) => {
@@ -155,28 +155,29 @@ describe("what is drawn on the chrome ground", () => {
     expect(short).toEqual([]);
   });
 
-  test("a waiting leaf's halo is a step lighter than the row in light and darker in dark, at 1.15:1 or more, so it is seen without its colour", async () => {
+  test("the dot of a sprout that waits on you stands out at 3:1 from its row, on its own, hovered and selected, in both appearances", async () => {
     const html = await drawnFrame();
-    const flat = APPEARANCES.flatMap((appearance) => {
+    const faint = APPEARANCES.flatMap((appearance) => {
       const bed = groundBedOf(html, appearance);
-      const waiting = [
-        ...rowsOf(bed, "row"),
-        ...rowsOf(bed, "selected"),
-      ].filter(
-        (row) => row.querySelector('[data-leaf][data-look="waits"]') !== null,
+      const waiting = (["row", "hovered", "selected"] as const).flatMap(
+        (kind) =>
+          rowsOf(bed, kind).flatMap((row) => {
+            const dot = row.querySelector('[data-leaf] > [data-mark="waits"]');
+            return dot === null ? [] : [{ kind, row, dot }];
+          }),
       );
       return waiting.length === 0
-        ? [`${appearance}: no waiting leaf drawn`]
+        ? [`${appearance}: no waiting dot drawn`]
         : waiting
             .filter(
-              (row) => ratioOf(bed.ground(leafOf(row)), bed.ground(row)) < 1.15,
+              ({ row, dot }) => ratioOf(bed.ground(dot), bed.ground(row)) < 3,
             )
             .map(
-              (row) =>
-                `${appearance} ${row.getAttribute("aria-label")} ${ratioOf(bed.ground(leafOf(row)), bed.ground(row))}`,
+              ({ kind, row, dot }) =>
+                `${appearance} ${kind} ${row.getAttribute("aria-label")} ${ratioOf(bed.ground(dot), bed.ground(row))}`,
             );
     });
-    expect(flat).toEqual([]);
+    expect(faint).toEqual([]);
   });
 
   test("in the light appearance the band above the pane is told from the pane: the pane is the lightest, the band a step deeper, and the pane's edge deeper than both", async () => {
