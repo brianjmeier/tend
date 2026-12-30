@@ -1,4 +1,3 @@
-import type { ChangeKind } from "../../../../../../packages/kit/src/parts/diagram/shared";
 import {
   EVERY_ROW,
   policiesOf,
@@ -12,6 +11,7 @@ import {
 import { cx, Icon } from "../../../kit/icons";
 import { Trouble } from "../../could-not-draw";
 import { CHIP, TONE_LOOK } from "../badge/chip";
+import { CHANGE_MARK, ChangeMark } from "../diagram/diagram";
 import { drawn } from "../drawing";
 
 const MAY: Readonly<Record<PolicyOperation, string>> = {
@@ -25,36 +25,9 @@ const SECURITY: Readonly<
   Record<RowSecurity, { readonly words: string; readonly look: string } | null>
 > = {
   "": null,
-  off: { words: "Row security off", look: "bg-paper-deep text-muted" },
+  off: { words: "Row security off", look: TONE_LOOK.plain },
   "turned on": { words: "+ Row security", look: TONE_LOOK.good },
   "turned off": { words: "− Row security", look: TONE_LOOK.warn },
-};
-
-const CHANGE: Readonly<
-  Record<
-    ChangeKind,
-    {
-      readonly mark: string;
-      readonly says: string;
-      readonly look: string;
-      readonly ink: string;
-    }
-  >
-> = {
-  same: { mark: "", says: "", look: "", ink: "text-ink" },
-  added: { mark: "+", says: "New", look: "bg-green-wash", ink: "text-green" },
-  removed: {
-    mark: "−",
-    says: "Gone",
-    look: "bg-amber-wash",
-    ink: "text-amber",
-  },
-  changed: {
-    mark: "~",
-    says: "Changed",
-    look: "bg-changed/10",
-    ink: "text-changed",
-  },
 };
 
 const NO_POLICIES = "No policy in this change";
@@ -100,7 +73,7 @@ function Rows({ rows }: { readonly rows: string }) {
 }
 
 function RuleRow({ rule }: { readonly rule: PolicyRule }) {
-  const { mark, says, look, ink } = CHANGE[rule.change];
+  const { look, ink } = CHANGE_MARK[rule.change];
   return (
     <li
       data-policy={rule.name}
@@ -108,8 +81,7 @@ function RuleRow({ rule }: { readonly rule: PolicyRule }) {
       className={cx("flex min-w-0 gap-1.5 px-2.5 py-2", look)}
     >
       <span className={cx("w-3 flex-none font-mono text-meta", ink)}>
-        <span aria-hidden="true">{mark}</span>
-        {says === "" ? null : <span className="sr-only">{says}: </span>}
+        <ChangeMark change={rule.change} />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">

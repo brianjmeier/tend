@@ -2047,7 +2047,7 @@ export const merge = async (
         now.rulings,
       );
       if ("kind" in judging) return judging;
-      if (revision !== cardKey(ref, mergeCard(judging, namesOf(tend))))
+      if (revision !== cardKey(ref, mergeCard(judging)))
         return invalid(
           "The change shown on this card has changed. Read the new question before merging; nothing was merged or queued.",
         );

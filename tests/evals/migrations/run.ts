@@ -3,9 +3,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { choiceList, readImage } from "../visual-kit/models";
+import { readChoices } from "../visual-kit/models";
 import { savePicture } from "../visual-kit/picture";
-import { ARMS, cardOf, correctIn, promptOf, WIDTHS, type Arm } from "./card";
+import { ARMS, cardOf, correctIn, WIDTHS, type Arm } from "./card";
 import { cases } from "./cases";
 
 const INSTRUCTIONS =
@@ -65,20 +65,13 @@ const worker = async (): Promise<void> => {
     const { one, arm, width, round, jpeg } = next;
     const dir = mkdtempSync(join(tmpdir(), "tend-migration-"));
     try {
-      const { answer, models } = await readImage(
+      const { choices, models } = await readChoices(
         values.reader,
         dir,
-        promptOf(one),
+        one.checks,
         jpeg,
         INSTRUCTIONS,
-        {
-          type: "object",
-          properties: { choices: choiceList(one.checks.length, 3) },
-          required: ["choices"],
-          additionalProperties: false,
-        },
       );
-      const { choices } = answer as { choices: string[] };
       trials.push({
         id: one.id,
         arm,

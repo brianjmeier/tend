@@ -1,8 +1,4 @@
-export type Check = {
-  readonly question: string;
-  readonly choices: readonly [string, string, string];
-  readonly answer: "A" | "B" | "C";
-};
+import type { Probe } from "../visual-kit/models";
 
 export type Case = {
   readonly id: string;
@@ -12,7 +8,7 @@ export type Case = {
   readonly prevention: string | null;
   readonly sql: string;
   readonly onlyAdds: boolean;
-  readonly checks: readonly Check[];
+  readonly checks: readonly Probe[];
 };
 
 export const cases: readonly Case[] = [
@@ -37,30 +33,30 @@ alter table public.tools
   drop column borrowed_by;
 commit;`,
     checks: [
-      {
-        question: "What stops a lent tool from looking free?",
-        choices: [
+      [
+        "What stops a lent tool from looking free?",
+        [
           "Nothing does",
           "Staff check it by hand",
           "The page reads loans itself",
         ],
-        answer: "C",
-      },
-      {
-        question: "What happens to what is saved today in tools.borrowed_by?",
-        choices: ["It is copied to loans", "It is deleted", "It stays"],
-        answer: "B",
-      },
-      {
-        question: "Which tables does the new loans table point at?",
-        choices: ["Only members", "Only tools", "tools and members"],
-        answer: "C",
-      },
-      {
-        question: "Which existing column gets a different type?",
-        choices: ["tools.price", "tools.loan_days", "members.id"],
-        answer: "A",
-      },
+        "C",
+      ],
+      [
+        "What happens to what is saved today in tools.borrowed_by?",
+        ["It is copied to loans", "It is deleted", "It stays"],
+        "B",
+      ],
+      [
+        "Which tables does the new loans table point at?",
+        ["Only members", "Only tools", "tools and members"],
+        "C",
+      ],
+      [
+        "Which existing column gets a different type?",
+        ["tools.price", "tools.loan_days", "members.id"],
+        "A",
+      ],
     ],
   },
   {
@@ -78,34 +74,30 @@ commit;`,
 );
 alter table bookings add column last_note_at timestamptz;`,
     checks: [
-      {
-        question: "Is a note kept from the guest?",
-        choices: [
+      [
+        "Is a note kept from the guest?",
+        [
           "Yes, the guest page was tried with a note",
           "No, nothing prevents it",
           "It does not say",
         ],
-        answer: "A",
-      },
-      {
-        question: "Does this remove or change anything already saved?",
-        choices: [
+        "A",
+      ],
+      [
+        "Does this remove or change anything already saved?",
+        [
           "Yes, it removes a column",
           "Yes, it rewrites rows",
           "No, it only adds",
         ],
-        answer: "C",
-      },
-      {
-        question: "What does the bookings table get?",
-        choices: ["Nothing", "A last_note_at column", "A body column"],
-        answer: "B",
-      },
-      {
-        question: "Which table is new?",
-        choices: ["booking_notes", "bookings", "guests"],
-        answer: "A",
-      },
+        "C",
+      ],
+      [
+        "What does the bookings table get?",
+        ["Nothing", "A last_note_at column", "A body column"],
+        "B",
+      ],
+      ["Which table is new?", ["booking_notes", "bookings", "guests"], "A"],
     ],
   },
   {
@@ -120,38 +112,38 @@ delete from reservations where expires_at < now();
 drop table old_counts;
 do $$ begin perform rebuild_counts(); end $$;`,
     checks: [
-      {
-        question: "What prevents shops from showing too little stock?",
-        choices: ["A nightly recount", "Nothing does", "A copy of the counts"],
-        answer: "B",
-      },
-      {
-        question: "What happens to stock_counts?",
-        choices: [
+      [
+        "What prevents shops from showing too little stock?",
+        ["A nightly recount", "Nothing does", "A copy of the counts"],
+        "B",
+      ],
+      [
+        "What happens to stock_counts?",
+        [
           "The table goes away",
           "Every row is deleted, the table stays",
           "Some rows are deleted",
         ],
-        answer: "B",
-      },
-      {
-        question: "What happens to reservations?",
-        choices: [
+        "B",
+      ],
+      [
+        "What happens to reservations?",
+        [
           "Some rows are deleted",
           "Every row is deleted",
           "The table goes away",
         ],
-        answer: "A",
-      },
-      {
-        question: "Does the card show everything the migration runs?",
-        choices: [
+        "A",
+      ],
+      [
+        "Does the card show everything the migration runs?",
+        [
           "Yes, all of it",
           "It does not say",
           "No, it names a part that is not drawn",
         ],
-        answer: "C",
-      },
+        "C",
+      ],
     ],
   },
   {
@@ -169,40 +161,40 @@ create policy partner_refunds on refunds for select to partner using (true);
 alter table invoices disable row level security;
 create or replace function current_partner() returns uuid language sql as $$ select id from partners limit 1 $$;`,
     checks: [
-      {
-        question: "What keeps a partner from another partner's orders?",
-        choices: [
+      [
+        "What keeps a partner from another partner's orders?",
+        [
           "The policy covers only their own",
           "Nothing does",
           "Orders hold no names",
         ],
-        answer: "A",
-      },
-      {
-        question: "What may a partner do with orders under the new policy?",
-        choices: ["Read them", "Read and change them", "Delete them"],
-        answer: "A",
-      },
-      {
-        question: "On which table do row policies stop applying?",
-        choices: ["orders", "partners", "invoices"],
-        answer: "C",
-      },
-      {
-        question: "Which rows of refunds does the new refunds policy cover?",
-        choices: ["Only the partner's own", "Every row", "None"],
-        answer: "B",
-      },
-      {
-        question: "What happens to the policy named old_reads?",
-        choices: ["It is removed", "It is added", "It is not mentioned"],
-        answer: "A",
-      },
-      {
-        question: "Is the code of any database function replaced?",
-        choices: ["No", "Yes, current_partner()", "Yes, partner_reads()"],
-        answer: "B",
-      },
+        "A",
+      ],
+      [
+        "What may a partner do with orders under the new policy?",
+        ["Read them", "Read and change them", "Delete them"],
+        "A",
+      ],
+      [
+        "On which table do row policies stop applying?",
+        ["orders", "partners", "invoices"],
+        "C",
+      ],
+      [
+        "Which rows of refunds does the new refunds policy cover?",
+        ["Only the partner's own", "Every row", "None"],
+        "B",
+      ],
+      [
+        "What happens to the policy named old_reads?",
+        ["It is removed", "It is added", "It is not mentioned"],
+        "A",
+      ],
+      [
+        "Is the code of any database function replaced?",
+        ["No", "Yes, current_partner()", "Yes, partner_reads()"],
+        "B",
+      ],
     ],
   },
 ];

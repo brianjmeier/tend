@@ -1,4 +1,5 @@
 import {
+  rowOf,
   schemaDiff,
   type Access,
   type Box,
@@ -22,6 +23,12 @@ const PIN_WORDS = 24;
 
 const UNDRAWN = 12;
 
+const ACCESS_TABLES = 20;
+
+const RULES = 20;
+
+const LINES = 300;
+
 const WORD_CHARS = 40;
 
 const clipped = (said: string, most: number): string => {
@@ -41,36 +48,42 @@ const clipped = (said: string, most: number): string => {
 const isListed = ({ what }: Box): boolean =>
   what === "table" || what === "enum";
 
-const REST: Row = {
-  name: "other columns",
-  type: "unchanged",
-  key: "",
-  is: "same",
+const restOf = (name: string): Row =>
+  rowOf(name, "same", { type: "unchanged" });
+
+const titleOf = ({ name, was }: Pick<Row, "name" | "was">): string =>
+  was === null ? name : `${was} → ${name}`;
+
+const typeOf = ({ type, now, was }: Row): string => {
+  if (now !== "") return `${type} → ${now}`.trim();
+  return type === "" && was !== null ? "renamed" : type;
 };
+
+const noteOf = ({ says, column }: Note): string =>
+  column === null ? says : `${column} ${says}`;
+
+const ruleTitle = (rule: Rule): string =>
+  `${titleOf(rule)}${rule.narrows ? " (narrows the others)" : ""}`;
 
 const untouchedFirst = (rows: readonly Row[]): readonly Row[] => [
   ...rows.filter((one) => one.is === "same"),
   ...rows.filter((one) => one.is !== "same"),
 ];
 
+const orSaying = (rows: readonly Row[], blank: Row): readonly Row[] =>
+  rows.length === 0 ? [blank] : rows;
+
 const rowsOf = ({ what, is, rows }: Box): readonly Row[] => {
   if (what === "enum")
     return is === "changed"
-      ? [...rows, { ...REST, name: "other values" }]
-      : rows.length === 0
-        ? [{ name: "values", type: "", key: "", is }]
-        : rows;
-  if (is === "added")
-    return rows.length === 0
-      ? [{ name: "no columns", type: "", key: "", is: "same" }]
-      : rows;
+      ? [...rows, restOf("other values")]
+      : orSaying(rows, rowOf("values", is));
+  if (is === "added") return orSaying(rows, rowOf("no columns", "same"));
   if (is === "removed")
-    return rows.length === 0
-      ? [{ name: "all columns and rows", type: "", key: "", is }]
-      : rows;
+    return orSaying(rows, rowOf("all columns and rows", is));
   return rows.length === 0
-    ? [{ ...REST, name: "columns" }]
-    : [...untouchedFirst(rows), REST];
+    ? [restOf("columns")]
+    : [...untouchedFirst(rows), restOf("other columns")];
 };
 
 const fitting = (rows: readonly Row[]): readonly Row[] => {
@@ -78,12 +91,10 @@ const fitting = (rows: readonly Row[]): readonly Row[] => {
   const over = rows.slice(ROWS - 1);
   return [
     ...rows.slice(0, ROWS - 1),
-    {
-      name: `+${over.length} more`,
-      type: "",
-      key: "",
-      is: over.find((one) => one.is !== "same")?.is ?? "same",
-    },
+    rowOf(
+      `+${over.length} more`,
+      over.find((one) => one.is !== "same")?.is ?? "same",
+    ),
   ];
 };
 
@@ -92,23 +103,28 @@ const written = (value: unknown): string => JSON.stringify(value);
 const idOf = (at: number): string => `t${at}`;
 
 const boxText = (box: Box, at: number): string => {
-  const title = clipped(box.name, 8);
+  const title = clipped(titleOf(box), 8);
   if (!isListed(box))
     return `Node(${written(idOf(at))}, ${written(title)}, ${written([box.what])}, "", ${written(box.is)})`;
-  const rows = fitting(rowsOf(box)).map(({ name, type, key, is }) => [
-    clipped(name, 4),
-    type === "" ? "" : clipped(type, 4),
-    key.split(" ").slice(0, 2).join(" "),
-    ...(is === "same" || box.is === "removed" ? [] : [is]),
-  ]);
+  const rows = fitting(rowsOf(box)).map((row) => {
+    const type = typeOf(row);
+    return [
+      clipped(titleOf(row), 4),
+      type === "" ? "" : clipped(type, 4),
+      row.key.split(" ").slice(0, 2).join(" "),
+      ...(row.is === "same" || box.is === "removed" ? [] : [row.is]),
+    ];
+  });
   return `Entity(${written(idOf(at))}, ${written(title)}, ${written(rows)}, ${written(box.what === "enum" ? "enum" : "")}, ${written(box.is)})`;
 };
 
-const counted = (all: readonly string[]): readonly string[] =>
-  [...new Set(all)].map((one) => {
-    const times = all.filter((other) => other === one).length;
-    return times === 1 ? one : `${one} ×${times}`;
-  });
+const counted = (all: readonly string[]): readonly string[] => {
+  const times = new Map<string, number>();
+  for (const one of all) times.set(one, (times.get(one) ?? 0) + 1);
+  return [...times].map(([one, count]) =>
+    count === 1 ? one : `${one} ×${count}`,
+  );
+};
 
 const wordsIn = (said: string): number => said.split(/\s+/).length;
 
@@ -116,7 +132,7 @@ const notesOf = (notes: readonly Note[], loud: boolean): readonly string[] =>
   counted(
     notes
       .filter((one) => one.loud === loud)
-      .map((one) => clipped(one.says, PIN_WORDS - 1)),
+      .map((one) => clipped(noteOf(one), PIN_WORDS - 1)),
   ).reduce<readonly string[]>((pins, one) => {
     const last = pins.at(-1);
     return last !== undefined && wordsIn(`${last} · ${one}`) <= PIN_WORDS
@@ -151,6 +167,11 @@ const byChange = (boxes: readonly Box[]): readonly number[] => {
   ];
 };
 
+const withinLines = (lines: readonly string[]): readonly string[] =>
+  lines.length <= LINES
+    ? lines
+    : [...lines.slice(0, LINES), `… and ${lines.length - LINES} more lines`];
+
 const listOf = (all: readonly string[]): readonly string[] =>
   all.length <= UNDRAWN
     ? all
@@ -174,12 +195,12 @@ const MARK: Readonly<Record<Is, string>> = {
   changed: "~ ",
 };
 
-const ruleLine = ({ name, who, may, rows, is }: Rule): string =>
-  `    ${MARK[is]}${[
-    name,
-    who === "" ? "" : `to ${who}`,
-    may.length === 0 ? "" : `(${may.join(", ")})`,
-    rows === "" ? "" : `on ${rows}`,
+const ruleLine = (rule: Rule): string =>
+  `    ${MARK[rule.is]}${[
+    ruleTitle(rule),
+    rule.who === "" ? "" : `to ${rule.who}`,
+    rule.may.length === 0 ? "" : `(${rule.may.join(", ")})`,
+    rule.rows === "" ? "" : `on ${rule.rows}`,
   ]
     .filter(Boolean)
     .join(" ")}`;
@@ -191,19 +212,30 @@ const accessLines = ({ table, security, rules }: Access): readonly string[] => [
 
 const named = (name: string): string => (name.trim() === "" ? "…" : name);
 
+const rulesText = (rules: readonly Rule[]) => [
+  ...rules
+    .slice(0, RULES)
+    .map((rule) => [
+      named(ruleTitle(rule)),
+      rule.who,
+      rule.may,
+      rule.rows,
+      rule.is,
+    ]),
+  ...(rules.length <= RULES
+    ? []
+    : [[`+${rules.length - RULES} more`, "", [], "", "same"]]),
+];
+
 const accessText = (access: readonly Access[]): string =>
   `Policies(${written(
-    access.map(({ table, security, rules }) => [
-      named(table),
-      security,
-      rules.map(({ name, who, may, rows, is }) => [
-        named(name),
-        who,
-        may,
-        rows,
-        is,
+    access
+      .slice(0, ACCESS_TABLES)
+      .map(({ table, security, rules }) => [
+        named(table),
+        security,
+        rulesText(rules),
       ]),
-    ]),
   )})`;
 
 const linesOf = ({
@@ -213,12 +245,12 @@ const linesOf = ({
   undrawn,
 }: SchemaDiff): readonly string[] => [
   ...boxes.flatMap((box) => [
-    `${MARK[box.is]}${box.what} ${box.name}${box.rows.length === 0 ? "" : ":"}`,
+    `${MARK[box.is]}${box.what} ${titleOf(box)}${box.rows.length === 0 ? "" : ":"}`,
     ...box.rows.map(
-      ({ name, type, key, is }) =>
-        `    ${[`${MARK[is]}${name}`, type, key].filter(Boolean).join(" ")}`,
+      (row) =>
+        `    ${[`${MARK[row.is]}${titleOf(row)}`, typeOf(row), row.key].filter(Boolean).join(" ")}`,
     ),
-    ...counted(box.notes.map((one) => one.says)).map((one) => `    ! ${one}`),
+    ...counted(box.notes.map(noteOf)).map((one) => `    ! ${one}`),
   ]),
   ...links.map(
     ({ from, to, label, is }) =>
@@ -240,9 +272,6 @@ export type SchemaPicture = {
   readonly lines: readonly string[];
 };
 
-export const isSql = (path: string): boolean =>
-  path.toLowerCase().endsWith(".sql");
-
 const nameOf = (files: readonly SchemaFile[]): string =>
   files.length === 1
     ? files[0]!.path.split("/").at(-1)!
@@ -254,10 +283,15 @@ export const schemaPicture = (files: readonly SchemaFile[]): SchemaPicture => {
     .filter((one) => one.statements === null)
     .map((one) => `${one.path}, not a new file Tend can read whole`);
   const order = byChange(diff.boxes);
-  const shown = order.slice(0, BOXES).map((at) => diff.boxes[at]!);
-  const placeOf = (at: number): number => shown.indexOf(diff.boxes[at]!);
+
+  const placed = order.slice(0, BOXES);
+  const shown = placed.map((at) => diff.boxes[at]!);
   const links = diff.links
-    .map((one) => ({ ...one, from: placeOf(one.from), to: placeOf(one.to) }))
+    .map((one) => ({
+      ...one,
+      from: placed.indexOf(one.from),
+      to: placed.indexOf(one.to),
+    }))
     .filter((one) => one.from !== -1 && one.to !== -1)
     .map((one) => ({
       ...one,
@@ -272,10 +306,11 @@ export const schemaPicture = (files: readonly SchemaFile[]): SchemaPicture => {
     ...diff.undrawn,
     ...order
       .slice(BOXES)
-      .map((at) => `${diff.boxes[at]!.what} ${diff.boxes[at]!.name}`),
+      .map((at) => `${diff.boxes[at]!.what} ${titleOf(diff.boxes[at]!)}`),
     ...links
       .slice(LINKS)
       .map(({ from, to }) => `${shown[from]!.name} → ${shown[to]!.name}`),
+    ...diff.access.slice(ACCESS_TABLES).map((one) => `access to ${one.table}`),
     ...pins.slice(PINS).map(({ at, says }) => `${shown[at]!.name}: ${says}`),
   ];
   const children = [
@@ -301,10 +336,10 @@ export const schemaPicture = (files: readonly SchemaFile[]): SchemaPicture => {
             ),
           )}, ${written(nothing ? ["no statement that changes the schema"] : undrawn)}, [${children.join(", ")}])`,
     policies: diff.access.length === 0 ? null : accessText(diff.access),
-    lines: [
+    lines: withinLines([
       `Schema change in ${files.map((one) => one.path).join(", ")}:`,
-      ...linesOf(diff),
       ...unread.map((one) => `Not drawn: ${one}`),
-    ],
+      ...linesOf(diff),
+    ]),
   };
 };

@@ -3,6 +3,7 @@ import { z } from "zod/v4";
 import {
   all,
   given,
+  isOneOf,
   isWords,
   quoted,
   read,
@@ -30,9 +31,6 @@ export type RiskRow = {
   readonly state: RiskState;
 };
 
-const isState = (value: unknown): value is RiskState =>
-  (RISK_STATES as readonly unknown[]).includes(value);
-
 const rowOf = (value: unknown, at: number): Read<RiskRow> => {
   const where = `risk ${at + 1}`;
   if (
@@ -40,7 +38,7 @@ const rowOf = (value: unknown, at: number): Read<RiskRow> => {
     value.length !== 3 ||
     !isWords(value[0]) ||
     !isWords(value[1]) ||
-    !isState(value[2])
+    !isOneOf(RISK_STATES, value[2])
   )
     return wrong(
       thisOneIs(

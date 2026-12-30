@@ -17,7 +17,7 @@ test.each(cases)(
 
 test("a reader is right only where it names the answer, and an unknown is not right", () => {
   const [one] = cases;
-  const answers = one!.checks.map(({ answer }) => answer);
+  const answers = one!.checks.map(([, , answer]) => answer);
   expect(correctIn(one!, answers)).toBe(answers.length);
   expect(correctIn(one!, ["?", ...answers.slice(1)])).toBe(answers.length - 1);
 });

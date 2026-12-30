@@ -294,10 +294,12 @@ const landConfirm = (
   judging: Judging,
   asks: readonly Asking[],
   names: Names,
-  question: string,
-): string => {
-  const facts = confirmationFacts(judging, asks, names);
-  return facts.length === 0 ? question : [...facts, "", question].join("\n");
+): ((question: string) => string) => {
+  let facts: readonly string[] | null = null;
+  return (question) => {
+    facts ??= confirmationFacts(judging, asks, names);
+    return facts.length === 0 ? question : [...facts, "", question].join("\n");
+  };
 };
 
 const offered = (
@@ -314,6 +316,7 @@ const offered = (
   const { intervention, older } = judging;
   if (facts.state !== "open") return [];
   const actions: Actions[number][] = [];
+  const confirming = landConfirm(judging, asks, names);
   const commit = facts.head;
   const at = `${nameOf(ref)} at ${short(commit)}`;
   if (
@@ -326,10 +329,7 @@ const offered = (
   )
     actions.push({
       label: "Let it land",
-      confirm: landConfirm(
-        judging,
-        asks,
-        names,
+      confirm: confirming(
         isExplainedFirst(judging)
           ? `May ${titled(facts.title, nameOf(ref))} land?`
           : `Say yes to ${at}: ${needsOf(asks)}?`,
@@ -418,7 +418,7 @@ const offered = (
       : `${label} ${at} into ${facts.baseRef}${facts.optionalRed.length === 0 ? "" : `, though ${together(facts.optionalRed)} failed`}?`;
     actions.push({
       label,
-      confirm: landConfirm(judging, asks, names, question),
+      confirm: confirming(question),
       prompt: null,
       then: [],
       by: null,
@@ -428,7 +428,7 @@ const offered = (
           ...ref,
           head: commit,
           how: null,
-          revision: cardKey(ref, mergeCard(judging, names)),
+          revision: cardKey(ref, mergeCard(judging)),
         },
       },
     });
@@ -614,7 +614,7 @@ export const pullDetail = async (
       judging.agreement.review === null,
       explainedMark(judging.explaining),
       judging.older.map((one) => one.by),
-      asks,
+      asks.map(({ covers, what, look }) => [covers, what, look]),
     ]),
     actions: offered(
       ref,

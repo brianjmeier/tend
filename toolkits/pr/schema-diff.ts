@@ -2,15 +2,28 @@ export type Is = "same" | "added" | "removed" | "changed";
 
 export type Row = {
   readonly name: string;
+  readonly was: string | null;
   readonly type: string;
+  readonly now: string;
   readonly key: string;
   readonly is: Is;
 };
 
-export type Note = { readonly says: string; readonly loud: boolean };
+export const rowOf = (
+  name: string,
+  is: Is,
+  more: Partial<Omit<Row, "name" | "is">> = {},
+): Row => ({ name, was: null, type: "", now: "", key: "", ...more, is });
+
+export type Note = {
+  readonly says: string;
+  readonly loud: boolean;
+  readonly column: string | null;
+};
 
 export type Box = {
   readonly name: string;
+  readonly was: string | null;
   readonly what: string;
   readonly is: Is;
   readonly rows: readonly Row[];
@@ -25,19 +38,21 @@ export type Link = {
   readonly runs: boolean;
 };
 
-export const OPERATIONS = ["select", "insert", "update", "delete"] as const;
+const OPERATIONS = ["select", "insert", "update", "delete"] as const;
 
-export type Operation = (typeof OPERATIONS)[number];
+type Operation = (typeof OPERATIONS)[number];
 
 export type Rule = {
   readonly name: string;
+  readonly was: string | null;
+  readonly narrows: boolean;
   readonly who: string;
   readonly may: readonly Operation[];
   readonly rows: string;
   readonly is: Is;
 };
 
-export type Security = "" | "off" | "turned on" | "turned off";
+type Security = "" | "off" | "turned on" | "turned off";
 
 export type Access = {
   readonly table: string;
@@ -56,7 +71,6 @@ export type SchemaDiff = {
 type Open<T> = { -readonly [K in keyof T]: T[K] };
 
 type OpenBox = Omit<Open<Box>, "rows" | "notes"> & {
-  key: string;
   rows: Row[];
   notes: Note[];
 };
@@ -89,37 +103,47 @@ const nameOf = (written: string): string => {
   ).join(".");
 };
 
-const splitTop = (words: string): readonly string[] => {
-  const parts: string[] = [];
+function* scanned(words: string) {
   let depth = 0;
-  let quoted = "";
-  let so = "";
-  for (const one of words) {
-    if (quoted !== "") quoted = one === quoted ? "" : quoted;
-    else if (one === "'" || one === '"') quoted = one;
+  let quote = "";
+  for (let at = 0; at < words.length; at += 1) {
+    const one = words[at]!;
+    const inside = quote !== "";
+    if (inside) quote = one === quote ? "" : quote;
+    else if (one === "'" || one === '"') quote = one;
     else if (one === "(" || one === "[") depth += 1;
     else if (one === ")" || one === "]") depth -= 1;
-    if (one === "," && depth === 0 && quoted === "") {
-      parts.push(so.trim());
-      so = "";
-    } else so += one;
+    yield { one, at, depth, bare: !inside && quote === "" };
   }
-  return [...parts, so.trim()].filter((part) => part !== "");
+}
+
+const splitTop = (words: string): readonly string[] => {
+  const parts: string[] = [];
+  let from = 0;
+  for (const { one, at, depth, bare } of scanned(words))
+    if (one === "," && depth === 0 && bare) {
+      parts.push(words.slice(from, at));
+      from = at + 1;
+    }
+  return [...parts, words.slice(from)]
+    .map((part) => part.trim())
+    .filter((part) => part !== "");
 };
 
 const inBrackets = (words: string): string | null => {
   if (!words.startsWith("(")) return null;
-  let depth = 0;
-  let quoted = "";
-  for (let at = 0; at < words.length; at += 1) {
-    const one = words[at]!;
-    if (quoted !== "") quoted = one === quoted ? "" : quoted;
-    else if (one === "'" || one === '"') quoted = one;
-    else if (one === "(") depth += 1;
-    else if (one === ")") depth -= 1;
+  for (const { at, depth } of scanned(words))
     if (depth === 0) return words.slice(1, at);
-  }
   return null;
+};
+
+const reachOf = (statement: string, from: number): string => {
+  let so = "";
+  for (const { one, depth, bare } of scanned(statement.slice(from))) {
+    if (depth < 0) return so;
+    if (depth === 0 && bare) so += one;
+  }
+  return so;
 };
 
 const SHORTER: readonly (readonly [RegExp, string])[] = [
@@ -216,37 +240,73 @@ const boxIn = (
     if (had.is === "same") had.is = is;
     return had;
   }
-  const made: OpenBox = { key: name, name, what, is, rows: [], notes: [] };
+  const made: OpenBox = { name, was: null, what, is, rows: [], notes: [] };
   into.boxes.set(name, made);
   return made;
 };
 
-const noted = (box: OpenBox, says: string, loud = false): void =>
-  void box.notes.push({ says, loud });
+const noted = (
+  box: OpenBox,
+  says: string,
+  loud = false,
+  column: string | null = null,
+): void => void box.notes.push({ says, loud, column });
 
 const bothKeys = (was: string, now: string): string =>
   [...new Set([was, now].filter((key) => key !== ""))]
     .sort((one) => (one === "PK" ? -1 : 0))
     .join(" ");
 
-const isAfter = (was: Is, now: Is): Is => {
-  if (was === "added") return "added";
-  return was === "removed" && now === "added" ? "changed" : now;
+const placeOf = (box: OpenBox, name: string): number => {
+  const standing = box.rows.findIndex(
+    (one) => one.name === name && one.is !== "removed",
+  );
+  return standing === -1
+    ? box.rows.findIndex((one) => one.name === name)
+    : standing;
 };
+
+const isNew = (box: OpenBox, column: string): boolean =>
+  box.is === "added" || box.rows[placeOf(box, column)]?.is === "added";
+
+const joined = (...parts: readonly string[]): string =>
+  [...new Set(parts.filter((part) => part !== ""))].join(", ");
 
 const put = (box: OpenBox, row: Row): void => {
   const so = box.is === "added" ? { ...row, is: "same" as const } : row;
-  const at = box.rows.findIndex((one) => one.name === row.name);
-  if (at === -1) box.rows.push(so);
-  else {
-    const was = box.rows[at]!;
+  const at = placeOf(box, row.name);
+  const had = box.rows[at];
+  if (had === undefined) box.rows.push(so);
+  else if (had.is === "removed") box.rows[at] = { ...so, is: "changed" };
+  else
     box.rows[at] = {
       ...so,
-      type: so.type || was.type,
-      key: bothKeys(was.key, so.key),
-      is: isAfter(was.is, so.is),
+      was: had.was,
+      type: so.type || had.type,
+      now: joined(had.now, so.now),
+      key: bothKeys(had.key, so.key),
+      is: had.is === "added" ? "added" : so.is,
     };
-  }
+};
+
+const renamed = (
+  into: Reading,
+  box: OpenBox,
+  was: string,
+  name: string,
+): void => {
+  const at = placeOf(box, was);
+  const had = box.rows[at];
+  if (had === undefined) put(box, rowOf(name, "changed", { was }));
+  else
+    box.rows[at] = isNew(box, was)
+      ? { ...had, name }
+      : { ...had, name, was: had.was ?? was, is: "changed" };
+  box.notes = box.notes.map((one) =>
+    one.column === was ? { ...one, column: name } : one,
+  );
+  for (const one of into.links)
+    if (one.from === box && one.label === was) one.label = name;
 };
 
 const refer = (
@@ -260,19 +320,16 @@ const refer = (
   const to = boxIn(into, TABLE, written);
   const named = target === undefined ? "" : nameOf(splitTop(target)[0] ?? "");
   if (named !== "" && !to.rows.some((one) => one.name === named))
-    to.rows.push({ name: named, type: "", key: "", is: "same" });
+    to.rows.push(rowOf(named, "same"));
   const same = into.links.some(
     (one) => one.from === from && one.to === to && one.label === column,
   );
   if (!same) into.links.push({ from, to, label: column, is, runs: false });
 };
 
-const failsWithRows = (column: string): string =>
-  `${column} has no default, so this fails if there are rows`;
-
 const taken = (into: Reading, box: OpenBox, column: string): void => {
   box.rows = box.rows.filter((one) => one.name !== column);
-  box.notes = box.notes.filter((one) => one.says !== failsWithRows(column));
+  box.notes = box.notes.filter((one) => one.column !== column);
   const kept = into.links.filter(
     (one) => one.from !== box || one.label !== column,
   );
@@ -293,8 +350,9 @@ const columnIn = (
     box.is !== "added" &&
     /\bnot null\b/i.test(rest) &&
     !/\bdefault\b/i.test(rest);
-  put(box, { name, type: typeIn(rest), key: keyIn(rest), is });
-  if (mustFill) noted(box, failsWithRows(name), true);
+  put(box, rowOf(name, is, { type: typeIn(rest), key: keyIn(rest) }));
+  if (mustFill)
+    noted(box, "has no default, so this fails if there are rows", true, name);
   const to = REFERS.exec(rest);
   if (to !== null) refer(into, box, name, to[1]!, to[2], "added");
   return true;
@@ -304,27 +362,26 @@ const ruleIn = (into: Reading, box: OpenBox, written: string): boolean => {
   const found = TABLE_RULE.exec(written);
   if (found === null) return false;
   const [, kind, rest] = found as unknown as [string, string, string];
-  const isNew = box.is === "added";
   const key = { "primary key": "PK", unique: "UQ", "foreign key": "FK" }[
     kind.toLowerCase()
   ];
   if (key === undefined) {
     if (/^like$/i.test(kind))
-      put(box, {
-        name: rest.trim().split(" ")[0] ?? kind,
-        type: "same columns",
-        key: "",
-        is: "same",
-      });
-    else if (!isNew) noted(box, "New check that every row must pass", true);
+      put(
+        box,
+        rowOf(rest.trim().split(" ")[0] ?? kind, "same", {
+          type: "same columns",
+        }),
+      );
+    else if (box.is !== "added")
+      noted(box, "New check that every row must pass", true);
     return true;
   }
   const columns = listed(rest);
   const alone = columns.length === 1;
   if (key !== "UQ" || alone)
-    for (const name of columns)
-      put(box, { name, type: "", key, is: "changed" });
-  if (key === "UQ" && !isNew)
+    for (const name of columns) put(box, rowOf(name, "changed", { key }));
+  if (key === "UQ" && box.is !== "added")
     noted(
       box,
       `Rows must now differ in ${columns.join(" and ") || "a key"}`,
@@ -341,8 +398,10 @@ type Action = readonly [
   (into: Reading, box: OpenBox, found: readonly string[]) => boolean | void,
 ];
 
-const altered = (box: OpenBox, name: string, type: string): void =>
-  put(box, { name: nameOf(name), type, key: "", is: "changed" });
+const altered = (box: OpenBox, written: string, now: string): void => {
+  const name = nameOf(written);
+  if (!isNew(box, name)) put(box, rowOf(name, "changed", { now }));
+};
 
 const IF_THERE = "(?:if exists )?";
 
@@ -360,34 +419,37 @@ const ACTIONS: readonly Action[] = [
     whole(`drop (?:column )?${IF_THERE}(${WORD})(?: cascade| restrict)?`),
     (into, box, [, column]) => {
       const name = nameOf(column!);
-      const was = box.rows.find((one) => one.name === name);
-      if (box.is === "added" || was?.is === "added") taken(into, box, name);
+      if (isNew(box, name)) taken(into, box, name);
       else {
-        put(box, { name, type: "", key: "", is: "removed" });
+        put(box, rowOf(name, "removed"));
         into.losesData = true;
       }
     },
   ],
   [
     whole(`alter (?:column )?(${WORD}) (?:set data )?type (.+)`),
-    (_into, box, [, column, type]) =>
-      altered(box, column!, `→ ${typeIn(type!)}`),
+    (_into, box, [, column, written]) => {
+      const name = nameOf(column!);
+      const type = typeIn(written!);
+      if (isNew(box, name)) put(box, rowOf(name, "added", { type }));
+      else altered(box, column!, type);
+    },
   ],
   [
     whole(`alter (?:column )?(${WORD}) set not null`),
-    (_into, box, [, column]) => altered(box, column!, "→ required"),
+    (_into, box, [, column]) => altered(box, column!, "required"),
   ],
   [
     whole(`alter (?:column )?(${WORD}) drop not null`),
-    (_into, box, [, column]) => altered(box, column!, "→ may be empty"),
+    (_into, box, [, column]) => altered(box, column!, "may be empty"),
   ],
   [
     whole(`alter (?:column )?(${WORD}) set default .+`),
-    (_into, box, [, column]) => altered(box, column!, "→ new default"),
+    (_into, box, [, column]) => altered(box, column!, "new default"),
   ],
   [
     whole(`alter (?:column )?(${WORD}) drop default`),
-    (_into, box, [, column]) => altered(box, column!, "→ no default"),
+    (_into, box, [, column]) => altered(box, column!, "no default"),
   ],
   [
     whole(`validate constraint (${WORD})`),
@@ -406,20 +468,18 @@ const RENAMES: readonly Action[] = [
     (into, box, [, name]) => {
       const now = nameOf(name!);
       const there = into.boxes.get(now);
-      if (there !== undefined && there !== box) {
-        there.key = `${now} (${into.boxes.size})`;
-        into.boxes.set(there.key, there);
-      }
-      into.boxes.delete(box.key);
+      if (there !== undefined && there !== box)
+        into.boxes.set(`${now} (${into.boxes.size})`, there);
+      into.boxes.delete(box.name);
       into.boxes.set(now, box);
-      const access = into.access.get(box.key);
-      if (access !== undefined) {
-        into.access.delete(box.key);
-        into.access.set(now, access);
+      const access = into.access.get(box.name);
+      into.access.delete(box.name);
+      if (access !== undefined) into.access.set(now, access);
+      if (box.is !== "added") {
+        box.was ??= box.name;
+        box.is = "changed";
       }
-      box.key = now;
-      box.name = box.is === "added" ? now : `${box.name} → ${now}`;
-      box.is = box.is === "added" ? "added" : "changed";
+      box.name = now;
     },
   ],
   [
@@ -429,13 +489,7 @@ const RENAMES: readonly Action[] = [
   ],
   [
     whole(`rename (?:column )?(${WORD}) to (${WORD})`),
-    (_into, box, [, was, now]) =>
-      put(box, {
-        name: `${nameOf(was!)} → ${nameOf(now!)}`,
-        type: "renamed",
-        key: "",
-        is: "changed",
-      }),
+    (into, box, [, was, now]) => renamed(into, box, nameOf(was!), nameOf(now!)),
   ],
 ];
 
@@ -473,11 +527,11 @@ const alterTable = (into: Reading, name: string, actions: string): void => {
   const others = all.filter((one) => !SECURED.test(one));
   if (others.length === 0) return;
   const box = boxIn(into, TABLE, name);
-  const was = JSON.stringify(box.rows);
   for (const one of others)
     if (!act(into, box, [...RENAMES, ...ACTIONS], one))
       into.undrawn.push(labelOf(`alter table ${box.name} ${one}`));
-  if (box.is === "same" && JSON.stringify(box.rows) !== was) box.is = "changed";
+  if (box.is === "same" && box.rows.some((row) => row.is !== "same"))
+    box.is = "changed";
 };
 
 const createTable = (into: Reading, name: string, rest: string): void => {
@@ -498,7 +552,7 @@ const createTable = (into: Reading, name: string, rest: string): void => {
   for (const one of splitTop(body ?? ""))
     if (!ruleIn(into, box, one)) columnIn(into, box, one, "same");
   if (box.rows.length === 0)
-    put(box, { name: "columns", type: FROM_ELSEWHERE, key: "", is: "same" });
+    put(box, rowOf("columns", "same", { type: FROM_ELSEWHERE }));
 };
 
 const enumRows = (
@@ -509,12 +563,7 @@ const enumRows = (
 ): OpenBox => {
   const box = boxIn(into, "enum", name, is);
   for (const [, said] of values.matchAll(/'((?:[^']|'')*)'/g))
-    put(box, {
-      name: said!.replaceAll("''", "'"),
-      type: "",
-      key: "",
-      is: "added",
-    });
+    put(box, rowOf(said!.replaceAll("''", "'"), "added"));
   return box;
 };
 
@@ -522,21 +571,6 @@ const WRITES = new RegExp(
   String.raw`\b(delete from|update|insert into) (?:only )?(${NAME})`,
   "gi",
 );
-
-const reachOf = (statement: string, from: number): string => {
-  let depth = 0;
-  let quoted = "";
-  let so = "";
-  for (const one of statement.slice(from)) {
-    if (quoted !== "") quoted = one === quoted ? "" : quoted;
-    else if (one === "'" || one === '"') quoted = one;
-    else if (one === "(") depth += 1;
-    else if (one === ")") depth -= 1;
-    else if (depth === 0) so += one;
-    if (depth < 0) return so;
-  }
-  return so;
-};
 
 const writes = (into: Reading, statement: string): boolean => {
   const found = [...statement.matchAll(WRITES)].filter(
@@ -582,7 +616,7 @@ const LOSES_IF_CASCADED: ReadonlySet<string> = new Set([
   "extension",
 ]);
 
-export const EVERY_ROW = "every row";
+const EVERY_ROW = "every row";
 
 const EVERYONE = "everyone";
 
@@ -620,20 +654,52 @@ const operationsIn = (rights: string): readonly Operation[] =>
         ),
       );
 
+const UNSAID = { was: null, narrows: false, who: "", may: [], rows: "" };
+
+const ruleAt = (access: OpenAccess, name: string) => {
+  const at = access.rules.findIndex((one) => one.name === name);
+  return { at, had: access.rules[at] };
+};
+
 const ruled = (into: Reading, table: string, rule: Rule): void => {
   const access = accessIn(into, table);
-  const at = access.rules.findIndex((one) => one.name === rule.name);
-  const was = access.rules[at];
-  if (was === undefined) access.rules.push(rule);
-  else if (rule.is === "removed") access.rules[at] = { ...was, is: "removed" };
+  const { at, had } = ruleAt(access, rule.name);
+  if (had === undefined) access.rules.push(rule);
   else
     access.rules[at] = {
       ...rule,
-      who: rule.who || was.who,
-      may: rule.may.length === 0 ? was.may : rule.may,
-      rows: rule.rows || was.rows,
-      is: was.is === "added" ? "added" : "changed",
+      was: had.was,
+      narrows: rule.narrows || had.narrows,
+      who: rule.who || had.who,
+      may: rule.may.length === 0 ? had.may : rule.may,
+      rows: rule.rows || had.rows,
+      is: had.is === "added" ? "added" : "changed",
     };
+};
+
+const unruled = (into: Reading, table: string, name: string): void => {
+  const access = accessIn(into, table);
+  const { at, had } = ruleAt(access, name);
+  if (had === undefined) access.rules.push({ ...UNSAID, name, is: "removed" });
+  else if (had.is === "added") access.rules.splice(at, 1);
+  else access.rules[at] = { ...had, is: "removed" };
+};
+
+const ruleRenamed = (
+  into: Reading,
+  table: string,
+  was: string,
+  name: string,
+): void => {
+  const access = accessIn(into, table);
+  const { at, had } = ruleAt(access, was);
+  if (had === undefined)
+    access.rules.push({ ...UNSAID, name, was, is: "changed" });
+  else
+    access.rules[at] =
+      had.is === "added"
+        ? { ...had, name }
+        : { ...had, name, was: had.was ?? was, is: "changed" };
 };
 
 const policyOf = (
@@ -641,16 +707,17 @@ const policyOf = (
   rest: string,
   is: "added" | "changed",
 ): Rule => {
-  const narrows = /\bas restrictive\b/i.test(rest);
   const head = rest.split(/\b(?:using|with check) ?\(/i)[0]!;
   const what = /\bfor (all|select|insert|update|delete)\b/i.exec(head)?.[1];
   const who = /\bto (.+)$/i.exec(head.trim())?.[1];
-  const isNew = is === "added";
+  const made = is === "added";
   return {
-    name: `${nameOf(written)}${narrows ? " (narrows the others)" : ""}`,
-    who: who === undefined ? (isNew ? EVERYONE : "") : rolesIn(who),
-    may: what === undefined && !isNew ? [] : operationsIn(what ?? "all"),
-    rows: rowsWords(rest) || (isNew ? EVERY_ROW : ""),
+    name: nameOf(written),
+    was: null,
+    narrows: /\bas restrictive\b/i.test(rest),
+    who: who === undefined ? (made ? EVERYONE : "") : rolesIn(who),
+    may: what === undefined && !made ? [] : operationsIn(what ?? "all"),
+    rows: rowsWords(rest) || (made ? EVERY_ROW : ""),
     is,
   };
 };
@@ -664,25 +731,13 @@ const grantOf = (how: string, rights: string, who: string): Rule | null => {
   );
   const said = rights.toLowerCase().replace(/ privileges$/, "");
   return {
+    ...UNSAID,
     name: `${how.toLowerCase()} ${said}`,
     who: roles,
     may,
     rows: columns === undefined ? "" : `only ${columns.trim()}`,
     is: /^grant$/i.test(how) ? "added" : "removed",
   };
-};
-
-const granted = (
-  into: Reading,
-  how: string,
-  rights: string,
-  written: string,
-  who: string,
-): boolean => {
-  const rule = grantOf(how, rights, who);
-  if (rule === null) return false;
-  accessIn(into, written).rules.push(rule);
-  return true;
 };
 
 const EVENTS = 3;
@@ -716,12 +771,7 @@ const READERS: readonly Reader[] = [
   [
     whole(`alter type (${NAME}) rename value '(.*)' to '(.*)'`),
     (into, [, name, was, now]) =>
-      put(boxIn(into, "enum", name!, "changed"), {
-        name: `${was} → ${now}`,
-        type: "renamed",
-        key: "",
-        is: "changed",
-      }),
+      renamed(into, boxIn(into, "enum", name!, "changed"), was!, now!),
   ],
   [
     whole(
@@ -786,13 +836,7 @@ const READERS: readonly Reader[] = [
   [
     whole(`alter policy (${WORD}) on (${NAME}) rename to (${WORD})`),
     (into, [, was, table, now]) =>
-      ruled(into, table!, {
-        name: `${nameOf(was!)} → ${nameOf(now!)}`,
-        who: "",
-        may: [],
-        rows: "",
-        is: "changed",
-      }),
+      ruleRenamed(into, table!, nameOf(was!), nameOf(now!)),
   ],
   [
     whole(`alter policy (${WORD}) on (${NAME})( .*)?`),
@@ -801,14 +845,7 @@ const READERS: readonly Reader[] = [
   ],
   [
     whole(`drop policy ${IF_THERE}(${WORD}) on (${NAME})(?: .*)?`),
-    (into, [, name, table]) =>
-      ruled(into, table!, {
-        name: nameOf(name!),
-        who: "",
-        may: [],
-        rows: "",
-        is: "removed",
-      }),
+    (into, [, name, table]) => unruled(into, table!, nameOf(name!)),
   ],
   [
     whole(
@@ -824,8 +861,12 @@ const READERS: readonly Reader[] = [
   ],
   [
     whole(`(grant|revoke) (.+?) on (?:table )?(${NAME}) (?:to|from) (.+)`),
-    (into, [, how, rights, name, who]) =>
-      granted(into, how!, rights!, name!, who!),
+    (into, [, how, rights, name, who]) => {
+      const rule = grantOf(how!, rights!, who!);
+      if (rule === null) return false;
+      accessIn(into, name!).rules.push(rule);
+      return true;
+    },
   ],
   [
     whole(`drop (${Object.keys(DROPS).join("|")}) ${IF_THERE}(.+)`),
@@ -835,14 +876,18 @@ const READERS: readonly Reader[] = [
       const bare = names!.replace(/ (?:cascade|restrict)$/i, "");
       for (const one of splitTop(bare)) {
         const box = boxIn(into, what, one.replace(/ ?\(.*$/, ""), "removed");
+        if (what === TABLE) into.access.delete(box.name);
+        if (box.is === "added" && !box.notes.some((note) => note.loud)) {
+          into.boxes.delete(box.name);
+          continue;
+        }
         box.is = "removed";
-        if (what === TABLE) into.access.delete(box.key);
         box.rows = box.rows.map((row) => ({ ...row, is: "removed" }));
         if (cascades)
           noted(box, "Takes everything that depends on it with it", true);
+        if (what === TABLE || (cascades && LOSES_IF_CASCADED.has(what)))
+          into.losesData = true;
       }
-      if (what === TABLE || (cascades && LOSES_IF_CASCADED.has(what)))
-        into.losesData = true;
     },
   ],
   [
@@ -877,7 +922,11 @@ const usesOfEnums = (into: Reading, boxes: readonly OpenBox[]): void => {
   for (const from of boxes.filter((one) => one.what === TABLE))
     for (const row of from.rows)
       for (const to of enums)
-        if (row.type.replace("→ ", "").toLowerCase() === to.name)
+        if (
+          [row.type, ...row.now.split(", ")].some(
+            (type) => type.toLowerCase() === to.name,
+          )
+        )
           into.links.push({
             from,
             to,
@@ -887,10 +936,10 @@ const usesOfEnums = (into: Reading, boxes: readonly OpenBox[]): void => {
           });
 };
 
-const isBackAsItWas = ({ what, is, name, key, rows }: OpenBox): boolean =>
+const isBackAsItWas = ({ what, is, was, rows }: OpenBox): boolean =>
   what === TABLE &&
   is === "changed" &&
-  name === key &&
+  was === null &&
   rows.every((row) => row.is === "same");
 
 export const schemaDiff = (statements: readonly string[]): SchemaDiff => {
@@ -905,10 +954,13 @@ export const schemaDiff = (statements: readonly string[]): SchemaDiff => {
   const boxes = [...new Set(into.boxes.values())];
   for (const box of boxes) if (isBackAsItWas(box)) box.is = "same";
   usesOfEnums(into, boxes);
+  for (const [table, one] of into.access)
+    if (one.security === "" && one.rules.length === 0)
+      into.access.delete(table);
   if (into.access.size > 0)
     for (const box of boxes)
       if (box.what === TABLE && box.is === "added") {
-        const access = accessTo(into, box.key);
+        const access = accessTo(into, box.name);
         access.security ||= "off";
       }
   return {

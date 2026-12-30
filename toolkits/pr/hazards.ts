@@ -24,7 +24,6 @@ import {
 import { onlyAdds } from "./only-adds";
 import { faultRefusal, listFiles, type File, type PrRef } from "./reads";
 import type { Rulings } from "./rulings";
-import { isSql } from "./schema-picture";
 import { clipped } from "./send";
 import { statementsIn } from "./statements";
 
@@ -113,6 +112,8 @@ const wholeOf = (one: File): string | null => {
     : null;
 };
 
+const isSql = (path: string): boolean => path.toLowerCase().endsWith(".sql");
+
 const STATEMENTS_AT_MOST = 200_000;
 
 const drawable = (sql: string | null): readonly string[] | null => {
@@ -160,12 +161,14 @@ const lookAt = ({ path, beyond }: SpottedFile): string => {
 };
 
 const hazardAsk = (one: SpottedFile): Asking => ({
-  detail: {
-    kind: "file",
-    path: one.path,
-    statements: one.statements,
-    onlyAdds: one.beyond === null,
-  },
+  detail: isSql(one.path)
+    ? {
+        kind: "schema",
+        path: one.path,
+        statements: one.statements,
+        onlyAdds: one.beyond === null,
+      }
+    : { kind: "file", path: one.path },
   covers: `file:${seenAs(one)}`,
   what:
     one.was === null

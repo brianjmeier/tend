@@ -25,7 +25,7 @@ export const Migration = part({
     })
     .superRefine((props, context) => {
       if (props.children.length === 0 && props.undrawn.length > 0) return;
-      const checked = diagramOf(props.children, "erd", "a schema");
+      const checked = diagramOf(props.children);
       if (checked.kind === "wrong")
         checked.reasons.forEach((message) =>
           context.addIssue({ code: "custom", message }),

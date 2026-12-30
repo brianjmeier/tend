@@ -10,7 +10,7 @@ import { useOnPhone } from "../../../screen/on-screen";
 import { useScroll, useSizeOf } from "../../../transcript/scroll";
 import { Trouble } from "../../could-not-draw";
 import { CHIP, TONE_LOOK } from "../badge/chip";
-import { DiagramCanvas } from "../diagram/diagram";
+import { DiagramCanvas, DrawingHead } from "../diagram/diagram";
 import { drawn, useSizedBy } from "../drawing";
 import { SchemaColumn } from "./schema-column";
 
@@ -53,10 +53,7 @@ export const DrawnMigration = drawn(Migration, ({ props }) => {
   const { measure, stacked } = useStacked();
   const key = JSON.stringify(props.children);
   const parsed = useMemo(
-    () =>
-      props.children.length === 0
-        ? null
-        : diagramOf(props.children, "erd", "a schema"),
+    () => (props.children.length === 0 ? null : diagramOf(props.children)),
     [key],
   );
   if (parsed?.kind === "wrong")
@@ -73,12 +70,7 @@ export const DrawnMigration = drawn(Migration, ({ props }) => {
       className="flex w-full min-w-0 flex-col gap-2.5"
     >
       {parsed === null ? (
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="m-0 text-pane-title font-semibold text-ink [overflow-wrap:anywhere]">
-            {props.name}
-          </h3>
-          {chip}
-        </div>
+        <DrawingHead name={props.name} beside={chip} />
       ) : stacked ? (
         <SchemaColumn name={props.name} model={parsed.value} beside={chip} />
       ) : (

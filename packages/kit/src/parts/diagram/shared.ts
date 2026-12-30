@@ -2,6 +2,7 @@ import { z } from "zod/v4";
 
 import {
   all,
+  isOneOf,
   thisOneIs,
   isTone,
   isToned,
@@ -127,9 +128,6 @@ export type EntityField = {
   readonly change: ChangeKind;
 };
 
-const isChangeKind = (value: unknown): value is ChangeKind =>
-  (CHANGES as readonly unknown[]).includes(value);
-
 const FIELD_SHOWN =
   '["name", "type", "key"], with "" for no key, and a fourth word "added", "removed" or "changed" to mark that field alone';
 
@@ -152,7 +150,7 @@ export const entityFieldsOf = (
         !isWords(row[0]) ||
         !isWords(row[1]) ||
         !isWords(row[2]) ||
-        (row.length === 4 && !isChangeKind(row[3]))
+        (row.length === 4 && !isOneOf(CHANGES, row[3]))
       )
         return wrong(
           thisOneIs(`field ${index + 1} is written ${FIELD_SHOWN}`, row),

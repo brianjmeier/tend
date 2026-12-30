@@ -119,7 +119,7 @@ const blocksOf = (
     case "Diagram": {
       const kind = props.kind;
       if (kind !== "flow" && kind !== "erd" && kind !== "map") return [];
-      const model = diagramOf(list(props.children), kind);
+      const model = diagramOf(list(props.children));
       if (model.kind === "wrong") return unread(name, model.reasons);
       return [{ kind: "chart", title: name, model: model.value, nameOf }];
     }
@@ -129,7 +129,7 @@ const blocksOf = (
       );
       if (list(props.children).length === 0)
         return [group([], name, left, false)];
-      const model = diagramOf(list(props.children), "erd", "a schema");
+      const model = diagramOf(list(props.children));
       if (model.kind === "wrong") return unread(name, model.reasons);
       return [
         { kind: "chart", title: name, model: model.value, nameOf },

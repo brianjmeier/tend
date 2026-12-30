@@ -1,4 +1,11 @@
 import type { Call } from "../../../packages/protocol/src/index";
+import {
+  risksSection,
+  schemaSections,
+  section,
+  text,
+} from "../../../toolkits/pr/decision";
+import { LABELS } from "../../../toolkits/pr/explained";
 import { schemaPicture } from "../../../toolkits/pr/schema-picture";
 import { statementsIn } from "../../../toolkits/pr/statements";
 import { exampleAsk } from "../visual-asks/examples";
@@ -10,43 +17,30 @@ export type Arm = (typeof ARMS)[number];
 
 export const WIDTHS = [390, 980] as const;
 
-const said = (words: string): string => `Text(${JSON.stringify(words)})`;
-
-const section = (name: string, parts: readonly string[]): string =>
-  `Section(${JSON.stringify(name)}, "stack", [${parts.join(", ")}])`;
-
 const WORDS =
   "Deploy risk: 1 SQL file needs your approval, as Tend could not rule out an unsafe change. Check the files in Full details.";
 
-const risksOf = ({ risk, prevention }: Case): string =>
-  `Risks(${JSON.stringify([
-    [risk, prevention ?? "", prevention === null ? "open" : "prevented"],
-  ])})`;
+const drawnParts = ({ id, sql, onlyAdds, risk, prevention }: Case) => [
+  ...schemaSections(
+    schemaPicture([
+      {
+        path: `db/migrations/0007_${id}.sql`,
+        statements: statementsIn(sql),
+        onlyAdds,
+      },
+    ]),
+  ),
+  ...risksSection([{ risk, prevention }], []),
+];
 
-export const statementsOf = (one: Case, arm: Arm): string => {
-  const { visual, policies } = schemaPicture([
-    {
-      path: `db/migrations/0007_${one.id}.sql`,
-      statements: statementsIn(one.sql),
-      onlyAdds: one.onlyAdds,
-    },
-  ]);
-  return `root = Stack("stack", [${[
-    said(one.title),
-    section("What changes for people", [said(one.changes)]),
+export const statementsOf = (one: Case, arm: Arm): string =>
+  `root = Stack("stack", [${[
+    text(one.title),
+    ...section(LABELS.changes, [text(one.changes)]),
     ...(arm === "drawn"
-      ? [
-          ...(visual === null
-            ? []
-            : [section("What changes in the database", [visual])]),
-          ...(policies === null ? [] : [section("Policies", [policies])]),
-        ]
-      : []),
-    ...(arm === "drawn"
-      ? [section("Risks and Preventions", [risksOf(one)])]
-      : [section("What could go wrong", [said(one.risk), said(WORDS)])]),
+      ? drawnParts(one)
+      : section("What could go wrong", [text(one.risk), text(WORDS)])),
   ].join(", ")}])`;
-};
 
 export const cardOf = (one: Case, arm: Arm): Promise<Call> =>
   exampleAsk({
@@ -61,15 +55,7 @@ export const cardOf = (one: Case, arm: Arm): Promise<Call> =>
     ],
   });
 
-export const promptOf = ({ checks }: Case): string =>
-  checks
-    .map(
-      ({ question, choices: [a, b, c] }, at) =>
-        `${at + 1}. ${question}\nA. ${a}\nB. ${b}\nC. ${c}`,
-    )
-    .join("\n");
-
 export const correctIn = (
   { checks }: Case,
   choices: readonly string[],
-): number => checks.filter(({ answer }, at) => choices[at] === answer).length;
+): number => checks.filter(([, , answer], at) => choices[at] === answer).length;

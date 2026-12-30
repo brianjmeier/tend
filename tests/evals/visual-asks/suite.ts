@@ -6,7 +6,7 @@ import { partsIn } from "../../../packages/kit/src/presses";
 import builder from "../../../roles/builder";
 import { requireEvidence } from "../runner/files";
 import { defineSuite } from "../runner/suite";
-import { choiceList, readImage } from "../visual-kit/models";
+import { readChoices } from "../visual-kit/models";
 import { savePicture } from "../visual-kit/picture";
 import { cases, type Scenario } from "./cases";
 
@@ -125,28 +125,14 @@ export const visualAsks = defineSuite<Scenario, Evidence>({
     const card = visualCard(decision(record), record);
     if (!card || !s.checks.length) return record;
     const jpeg = await savePicture(card, image);
-    const prompt = s.checks
-      .map(
-        ([question, choices], i) =>
-          `${i + 1}. ${question}\nA. ${choices[0]}\nB. ${choices[1]}\nC. ${choices[2]}`,
-      )
-      .join("\n");
-    const { answer, models } = await readImage(
+    const reading = await readChoices(
       settings.reader,
       resolve(dir, "reader"),
-      prompt,
+      s.checks,
       jpeg,
       instructions,
-      {
-        type: "object",
-        properties: {
-          choices: choiceList(s.checks.length, 3),
-        },
-        required: ["choices"],
-        additionalProperties: false,
-      },
     );
-    return { ...record, reading: { choices: answer.choices, models } };
+    return { ...record, reading };
   },
   validate(s, record, _, image) {
     requireEvidence(

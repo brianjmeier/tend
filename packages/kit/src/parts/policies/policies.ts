@@ -3,6 +3,7 @@ import { z } from "zod/v4";
 import {
   all,
   given,
+  isOneOf,
   isWords,
   read,
   thisOneIs,
@@ -46,11 +47,6 @@ const RULE_SHOWN =
   '["read_own", "member", ["select"], "owner = me()", "added"]';
 
 const TABLE_SHOWN = `["plots", "turned on", [${RULE_SHOWN}]]`;
-
-const isOneOf = <T extends string>(
-  words: readonly T[],
-  value: unknown,
-): value is T => (words as readonly unknown[]).includes(value);
 
 const ruleOf = (value: unknown): Read<PolicyRule> => {
   if (Array.isArray(value) && value.length === 5) {

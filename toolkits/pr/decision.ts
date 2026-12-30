@@ -11,7 +11,7 @@ import {
 import type { Names } from "./blocks";
 import { checkState, LABELS, openingOf, type Risk } from "./explained";
 import { diagram, pictureLines } from "./picture";
-import { isSql, schemaPicture, type SchemaFile } from "./schema-picture";
+import { schemaPicture, type SchemaPicture } from "./schema-picture";
 import { inTheirLines, short } from "./send";
 
 const WHY: Record<NeedWhy, string> = {
@@ -34,32 +34,42 @@ const CHECKS = {
   open: { badge: "Not passed", tone: "warn", words: "has not passed" },
 } as const;
 
-const text = (words: string) => `Text(${JSON.stringify(words)})`;
+export const text = (words: string) => `Text(${JSON.stringify(words)})`;
 const row = (label: string, words: string, tone: "plain" | "good" | "warn") =>
   `Stack("row", [Badge(${JSON.stringify(label)}, "${tone}"), ${text(words)}])`;
 
 const changeOf = (before: string, after: string) =>
   `Stack("row", [${text(`Before: ${before}`)}, ${text(`After: ${after}`)}])`;
 
-const section = (name: string, parts: readonly string[]): readonly string[] =>
+export const section = (
+  name: string,
+  parts: readonly string[],
+): readonly string[] =>
   parts.length === 0
     ? []
     : [`Section(${JSON.stringify(name)}, "stack", [${parts.join(", ")}])`];
 
-const filesOf = (asks: readonly Asking[]): readonly SchemaFile[] =>
-  asks.flatMap(({ detail }) => (detail?.kind === "file" ? [detail] : []));
-
-export const schemaOf = (asks: readonly Asking[]) => {
-  const files = filesOf(asks).filter((one) => isSql(one.path));
+export const schemaOf = (asks: readonly Asking[]): SchemaPicture | null => {
+  const files = asks.flatMap(({ detail }) =>
+    detail?.kind === "schema" ? [detail] : [],
+  );
   return files.length === 0 ? null : schemaPicture(files);
 };
 
+export const schemaSections = (
+  schema: SchemaPicture | null,
+): readonly string[] => [
+  ...section(DATABASE, schema?.visual == null ? [] : [schema.visual]),
+  ...section(POLICIES, schema?.policies == null ? [] : [schema.policies]),
+];
+
 const scopeOf = (asks: readonly Asking[]): readonly string[] => {
-  const files = filesOf(asks).filter((one) => !isSql(one.path));
-  if (files.length === 0) return [];
-  return [
-    `${WHY.hazard}: ${files.length} file${files.length === 1 ? " needs" : "s need"} your approval, as Tend could not rule out an unsafe change. Check the files in Full details.`,
-  ];
+  const files = asks.filter(({ detail }) => detail?.kind === "file").length;
+  return files === 0
+    ? []
+    : [
+        `${WHY.hazard}: ${files} file${files === 1 ? " needs" : "s need"} your approval, as Tend could not rule out an unsafe change. Check the files in Full details.`,
+      ];
 };
 
 type Weighed = readonly [
@@ -92,8 +102,16 @@ const choiceOf = (ask: Asking): readonly string[] => {
 const weighed = ({ risk, prevention }: Risk): Weighed =>
   prevention === null ? [risk, "", "open"] : [risk, prevention, "prevented"];
 
-const risksPart = (rows: readonly Weighed[]): readonly string[] =>
-  rows.length === 0 ? [] : [`Risks(${JSON.stringify(rows)})`];
+export const risksSection = (
+  risks: readonly Risk[],
+  more: readonly Weighed[],
+): readonly string[] => {
+  const rows = [...risks.map(weighed), ...more];
+  return section(
+    LABELS.risks,
+    rows.length === 0 ? [] : [`Risks(${JSON.stringify(rows)})`],
+  );
+};
 
 type Told = {
   readonly line: string;
@@ -130,6 +148,7 @@ const proofOf = ({ agreement, facts }: Evidence, proof: Proof): Told => {
 export const decisionOf = <T extends Evidence>(
   judging: T,
   asks: readonly Asking[],
+  schema: SchemaPicture | null,
   title: string,
   nameOf: Names,
 ): { readonly visual: string; readonly evidence: readonly string[] } => {
@@ -163,7 +182,6 @@ export const decisionOf = <T extends Evidence>(
       ? [detail.need.change]
       : [],
   );
-  const schema = schemaOf(asks);
   const parts = [
     text(title),
     ...(opening.kind === "unsaid"
@@ -177,16 +195,11 @@ export const decisionOf = <T extends Evidence>(
             compared.map(({ before, after }) => changeOf(before, after)),
           ),
         ])),
-    ...section(DATABASE, schema?.visual == null ? [] : [schema.visual]),
-    ...section(POLICIES, schema?.policies == null ? [] : [schema.policies]),
-    ...section(
-      LABELS.risks,
-      risksPart([
-        ...(said === null ? [] : said.risks.map(weighed)),
-        ...asks.flatMap(concernOf),
-        ...scopeOf(asks).map(yours),
-      ]),
-    ),
+    ...schemaSections(schema),
+    ...risksSection(said?.risks ?? [], [
+      ...asks.flatMap(concernOf),
+      ...scopeOf(asks).map(yours),
+    ]),
     ...section(WHY.choice, asks.flatMap(choiceOf).map(text)),
     ...section(LABELS.checked, [
       ...(said === null

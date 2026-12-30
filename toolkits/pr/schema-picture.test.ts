@@ -232,7 +232,7 @@ describe("the schema diff of a migration", () => {
     expect(visual).toStartWith(
       'Migration("2 migrations", "changes", ["db/0.sql, not a new file Tend can read whole"], [Entity(',
     );
-    expect(lines.at(-1)).toBe(
+    expect(lines[1]).toBe(
       "Not drawn: db/0.sql, not a new file Tend can read whole",
     );
   });
@@ -358,12 +358,60 @@ describe("the schema diff of a migration", () => {
     expect(visual).toStartWith('Migration("7.sql", "removes"');
   });
 
+  test.each([
+    [
+      "a renamed column is the same column to what comes after it",
+      "alter table plots rename column a to b; alter table plots alter column b type bigint; alter table plots alter column b set not null;",
+      ["~ table plots:", "    ~ a → b → bigint, required"],
+    ],
+    [
+      "a column added, renamed and dropped leaves no trace",
+      "alter table plots add column x int not null; alter table plots rename column x to y; alter table plots drop column y;",
+      ["table plots"],
+    ],
+    [
+      "a new column whose type is changed is only new",
+      "alter table plots add column x int; alter table plots alter column x type bigint; alter table plots alter column x set not null;",
+      ["~ table plots:", "    + x bigint"],
+    ],
+    [
+      "a table made and dropped leaves no trace",
+      "create table scratch (id int); drop table scratch; create table kept (id int);",
+      ["+ table kept:", "    id int"],
+    ],
+    [
+      "a policy that narrows, made and dropped, leaves no trace",
+      "create policy p on plots as restrictive using (a); drop policy p on plots; create table kept (id int);",
+      ["+ table kept:", "    id int"],
+    ],
+    [
+      "a renamed policy is the same policy to what comes after it",
+      "alter policy p on plots rename to q; alter policy q on plots to keeper;",
+      ["access to plots:", "    ~ p → q to keeper"],
+    ],
+  ])("%s", (_name, sql, lines) => {
+    expect(linesOf(sql)).toEqual(lines);
+  });
+
   test("a column added and dropped again leaves no trace", () => {
     const { visual, lines } = drawn(
       "alter table plots add column c uuid not null references keepers (id); alter table plots drop column c;",
     );
     expect(lines.slice(1)).toEqual(["table plots", "table keepers:", "    id"]);
     expect(visual).toStartWith('Migration("7.sql", "changes"');
+  });
+
+  test("a migration with thousands of statements says how much it leaves out, in the drawing and in words", () => {
+    const grants = Array.from(
+      { length: 3_000 },
+      (_, at) =>
+        `grant select on t${at % 30} to r${at}; select setval('s', ${at});`,
+    );
+    const { visual, policies, lines } = drawn(grants.join("\n"));
+    expect(policies).toContain('["+80 more","",[],"","same"]');
+    expect(visual).toContain("more statements");
+    expect(lines.length).toBeLessThan(400);
+    expect(lines.at(-1)).toMatch(/^… and \d+ more lines$/);
   });
 
   test("a migration too large to draw whole still draws, and names what is left out", () => {

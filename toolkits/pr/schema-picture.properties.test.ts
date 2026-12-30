@@ -1,16 +1,18 @@
 import { expect, test } from "bun:test";
 
 import { staticNote } from "../../packages/kit/src/describer";
+import { seededRandom } from "../../packages/world/src/fake";
 import { schemaPicture } from "./schema-picture";
 import { statementsIn } from "./statements";
 
 const MIGRATIONS = 600;
 
 const seeded = (seed: number) => {
-  let at = seed;
+  const random = seededRandom(BigInt(seed));
   return (below: number): number => {
-    at = (Math.imul(at, 1_103_515_245) + 12_345) & 0x7fffffff;
-    return Math.floor((at / 0x80000000) * below);
+    const bytes = new Uint8Array(4);
+    random.fill(bytes);
+    return new DataView(bytes.buffer).getUint32(0, true) % below;
   };
 };
 

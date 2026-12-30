@@ -310,7 +310,8 @@ export type Hold = {
 export type Asking = {
   readonly detail?:
     | { readonly kind: "need"; readonly need: Need }
-    | ({ readonly kind: "file" } & SchemaFile)
+    | { readonly kind: "file"; readonly path: string }
+    | ({ readonly kind: "schema" } & SchemaFile)
     | { readonly kind: "unlisted" };
   readonly covers: string;
   readonly what: string;

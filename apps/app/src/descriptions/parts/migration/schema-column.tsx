@@ -6,15 +6,15 @@ import type {
   DiagramNode,
 } from "../../../../../../packages/kit/src/parts/diagram/diagram";
 import { cx } from "../../../kit/icons";
-import { Linked } from "../../../transcript/markdown";
 import { CHIP } from "../badge/chip";
 import {
   CHANGE_BADGE,
   CHANGE_SURFACE,
   DiagramCard,
+  DrawingHead,
   EDGE_TONE,
   EntityFieldRow,
-  PIN_LOOK,
+  PinNote,
 } from "../diagram/diagram";
 
 const LANE = 9;
@@ -35,7 +35,7 @@ type Rail = {
   readonly pointsUp: boolean;
 };
 
-type Lane = { readonly to: string; top: number; bottom: number; at: number };
+type Lane = { top: number; bottom: number; at: number };
 
 export const railsOf = ({ nodes, edges }: DiagramModel) => {
   const rowOf = new Map(nodes.map((node, at) => [node.id, at]));
@@ -45,7 +45,6 @@ export const railsOf = ({ nodes, edges }: DiagramModel) => {
     const from = rowOf.get(edge.from)!;
     const to = rowOf.get(edge.to)!;
     const bus = buses.get(edge.to) ?? {
-      to: edge.to,
       top: to,
       bottom: to,
       at: 0,
@@ -205,17 +204,7 @@ function StackedBox({
           data-diagram-pin={pin.mark}
           className="m-0 flex min-w-0 items-baseline gap-2 border-t border-line px-2.5 py-1.5 text-meta text-ink"
         >
-          <span
-            className={cx(
-              "flex-none rounded-chip px-1.5 py-px font-mono text-fact font-semibold",
-              PIN_LOOK[pin.tone],
-            )}
-          >
-            {pin.mark}
-          </span>
-          <span className="min-w-0 [overflow-wrap:anywhere]">
-            <Linked text={pin.note} />
-          </span>
+          <PinNote pin={pin} />
         </p>
       ))}
     </DiagramCard>
@@ -238,12 +227,7 @@ export function SchemaColumn({
       data-diagram="erd"
       className="flex w-full min-w-0 flex-col gap-2.5"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="m-0 text-pane-title font-semibold text-ink [overflow-wrap:anywhere]">
-          {name}
-        </h3>
-        {beside}
-      </div>
+      <DrawingHead name={name} beside={beside} />
       <div
         data-schema-column=""
         className="grid min-w-0"

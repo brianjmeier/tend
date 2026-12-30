@@ -52,10 +52,7 @@ type Route = { from: string; to: string; label: string; change: string };
 function routesOf({ part, props }: Placed): Route[] {
   const names = new Map<string, string>();
   if (part === "Diagram" && Array.isArray(props.children)) {
-    const m = diagramOf(
-      props.children,
-      props.kind === "map" ? "map" : props.kind === "erd" ? "erd" : "flow",
-    );
+    const m = diagramOf(props.children);
     if (m.kind !== "read") return [];
     for (const item of [...m.value.groups, ...m.value.nodes])
       if ("title" in item) names.set(item.id, item.title);

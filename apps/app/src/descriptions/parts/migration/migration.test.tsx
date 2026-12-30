@@ -88,11 +88,7 @@ test("relations to one table share a lane, and relations that would cross take t
       edge("d", "d"),
     ].join(", ")}])])`,
   ).filter((one) => one.part === "Migration");
-  const model = diagramOf(
-    part!.props.children as readonly unknown[],
-    "erd",
-    "a schema",
-  );
+  const model = diagramOf(part!.props.children as readonly unknown[]);
   if (model.kind === "wrong") throw new Error(model.reasons.join());
   const { rails, lanes } = railsOf(model.value);
   expect(lanes).toBe(2);
