@@ -1,12 +1,16 @@
 import { expect, test } from "bun:test";
 
-import { TendyId, type WorkState } from "../../protocol/src/index";
+import { TendyId, ToolkitId, type WorkState } from "../../protocol/src/index";
 import { backyardsFixture, fixture, FIXTURE_NOW } from "./fake";
 import { tendyRowOf } from "./fill";
 import type { Data, Rest } from "./index";
 
 const OTTER = TendyId.spelled("t-dusk-otter");
 const HERON = TendyId.spelled("t-quiet-heron");
+
+const REED = TendyId.spelled("t-reed");
+const PALE_RUSH = TendyId.spelled("t-pale-rush");
+const SAFETY_RULES = ToolkitId.spelled("safety-rules");
 
 const HOUR_MS = 3_600_000;
 
@@ -17,6 +21,7 @@ const standing = (
   quietFor: number,
 ): Data => ({
   ...data,
+  waiting: [],
   asks: data.asks.filter((ask) => ask.from !== tendy),
   tendies: data.tendies.map((one) =>
     one.id === tendy
@@ -90,4 +95,56 @@ test("Home, a Backyard and a garden with a Tendy inside are never said to wait f
   expect(quiet.filter((one) => one?.kind === "nothing")).toEqual([]);
   const heron = standing(fixture(), HERON, { kind: "idle" }, HOUR_MS);
   expect(restOf(heron, HERON)).toBeNull();
+});
+
+test("a garden Tend keeps, and a helper, are never said to wait for nothing: neither is the person's to archive", () => {
+  const data = standing(fixture(), OTTER, { kind: "idle" }, HOUR_MS);
+  const as = (change: Partial<Data["tendies"][number]>): Data => ({
+    ...data,
+    tendies: data.tendies.map((one) =>
+      one.id === OTTER ? { ...one, ...change } : one,
+    ),
+  });
+  expect([
+    restOf(as({ kept: { kind: "settings" } }), OTTER),
+    restOf(as({ helping: SAFETY_RULES }), OTTER),
+  ]).toEqual([null, null]);
+});
+
+test("a Tendy whose helper is at work is not said to wait for nothing until the helper rests", () => {
+  const helped = (state: WorkState): Data => {
+    const data = standing(fixture(), REED, { kind: "idle" }, HOUR_MS);
+    return standing(data, PALE_RUSH, state, 0);
+  };
+  expect([
+    restOf(helped({ kind: "working", verb: "judging", silentFor: null }), REED),
+    restOf(helped({ kind: "idle" }), REED)?.words,
+  ]).toEqual([null, "idle 1h"]);
+});
+
+test("a Tendy asked to move to another garden waits on that answer, which its row already says", () => {
+  const data = standing(fixture(), OTTER, { kind: "idle" }, HOUR_MS);
+  const moss = TendyId.spelled("t-moss");
+  const moving: Data = {
+    ...data,
+    moves: [
+      {
+        id: "move-1",
+        by: { kind: "person" },
+        asker: "you",
+        tendy: OTTER,
+        name: "Willow",
+        from: moss,
+        to: HERON,
+        about: "",
+        why: "It fits there.",
+        at: new Date(FIXTURE_NOW).toISOString(),
+        changes: [],
+        above: { from: [], to: [] },
+        due: new Date(FIXTURE_NOW + HOUR_MS).toISOString(),
+        waiting: [moss],
+      },
+    ],
+  };
+  expect(restOf(moving, OTTER)).toBeNull();
 });

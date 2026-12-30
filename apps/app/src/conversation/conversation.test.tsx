@@ -6259,6 +6259,17 @@ describe("what waits beside a Tendy at rest", () => {
     expect(restLine()!.textContent).toBe("Waits for Fern");
   });
 
+  test("a message kept while it waits for something else draws no loader: the line says what holds it", async () => {
+    await chatOf(
+      restingFor({ kind: "waits", forStep: "your answer about shelf" }, 1),
+      [waitingAs({ kind: "queued" })],
+    );
+    expect([
+      document.querySelector("[data-tail-loader]"),
+      restLine()?.textContent,
+    ]).toEqual([null, "Waits for your answer about shelf"]);
+  });
+
   test("a message about to begin its next turn takes the place of the rest line", async () => {
     await chatOf(restingFor({ kind: "idle" }, 13 * 60), [
       waitingAs({ kind: "queued" }),

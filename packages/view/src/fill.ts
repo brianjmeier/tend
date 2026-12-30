@@ -804,8 +804,11 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     if (face !== IDLE) return { kind: "reason", words: face.word };
     return tendy.state.kind !== "idle" ||
       tendy.parent === null ||
+      !isListed(tendy) ||
       yards.has(tendy.id) ||
-      startedOf(tendy.id).length > 0
+      movesByTendy.has(tendy.id) ||
+      startedOf(tendy.id).length > 0 ||
+      helpersOf(tendy.id).some((helper) => helper.state.kind !== "idle")
       ? null
       : {
           kind: "nothing",

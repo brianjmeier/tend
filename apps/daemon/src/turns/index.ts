@@ -412,6 +412,7 @@ export type Conversations = {
   live(tendy: TendyId): LiveNext;
   said(tendy: TendyId): string;
   note(tendy: TendyId, words: string): Promise<void>;
+  holdsWords(tendy: TendyId, waitsFor: string): Promise<void>;
   picked(tendy: TendyId, picks: readonly AnswerPick[], at: At): Promise<void>;
   startedOver(tendy: TendyId): Promise<void>;
   goBack(
@@ -3406,6 +3407,17 @@ export const conversations = (
     return { ...read, held: taken };
   };
 
+  const tellsKept = (tendy: TendyId, held: Held, waits: SayWaits): void =>
+    hub.told(tendy, [
+      {
+        kind: "queued",
+        queued: [
+          ...queuedOf(held.words, null, waits),
+          ...held.fyis.flatMap((one) => sayOf(one, FYI_WAITS)),
+        ],
+      },
+    ]);
+
   const heldWhileResting = <T>(
     tendy: TendyId,
     change: (was: Held) => {
@@ -3430,15 +3442,7 @@ export const conversations = (
         const rows = await owner.transcript.append([edgeOf("stopped")]);
         appended(tendy, rows, [null]);
       }
-      hub.told(tendy, [
-        {
-          kind: "queued",
-          queued: [
-            ...queuedOf(changed.held.words, null, { kind: "queued" }),
-            ...changed.held.fyis.flatMap((one) => sayOf(one, FYI_WAITS)),
-          ],
-        },
-      ]);
+      tellsKept(tendy, changed.held, { kind: "queued" });
       return changed.answer;
     });
   };
@@ -3772,6 +3776,13 @@ export const conversations = (
       written(tendy, async (kept) =>
         kept.append([{ kind: "note", words, detail: null }]),
       ),
+    holdsWords: (tendy, waitsFor) =>
+      ownerOf(tendy).run(async () => {
+        if (openOwned(tendy) !== null) return;
+        const read = await pendingOf(tendy);
+        if (read.kind === "read")
+          tellsKept(tendy, read.held, { kind: "held", waitsFor });
+      }),
     marked: async (tendy, edge) => {
       await written(tendy, async (kept) => kept.append([edgeOf(edge)]));
       if (recovered.get(tendy) === null) {

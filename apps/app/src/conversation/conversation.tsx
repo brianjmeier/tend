@@ -27,6 +27,7 @@ import {
   type ProviderChoice,
   COMPACTING,
   factsOf,
+  atRest,
   isCompacting,
   isImage,
   ranModelOf,
@@ -534,8 +535,7 @@ const aboutToBegin = (
   state: WorkState,
   queued: readonly QueuedSay[],
 ): boolean =>
-  state.kind !== "working" &&
-  state.kind !== "waitingOnYou" &&
+  atRest(state) &&
   queued.some(
     ({ waits }) => waits.kind === "queued" || waits.kind === "steering",
   );
@@ -1585,9 +1585,7 @@ export function Talk({
     asks.length === 0 &&
     boxAnswer === null &&
     nothingOnTheWay;
-  const rest =
-    nothingOnTheWay &&
-    !cutOff &&
+  const resting =
     shared === null &&
     asks.length === 0 &&
     boxAnswer === null &&
@@ -1595,6 +1593,10 @@ export function Talk({
     !SAYS_ITS_OWN.has(tendy.state.kind)
       ? (tendyRowOf(data, now, tendy.id)?.rest ?? null)
       : null;
+  const rest =
+    resting?.kind === "nothing" && (cutOff || !nothingOnTheWay)
+      ? null
+      : resting;
   const carriedOn = carryOnOf({
     going: goingOn,
     offered,
