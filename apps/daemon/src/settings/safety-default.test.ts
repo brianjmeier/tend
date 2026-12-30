@@ -59,6 +59,7 @@ describe("Safety and Listeners where Home's value cannot be heard", () => {
       satAt: () => false,
       sitsHere: true,
       far: () => null,
+      farSafety: () => null,
       touched: () => {},
       report: () => {},
       chosenElsewhere: new Map(),

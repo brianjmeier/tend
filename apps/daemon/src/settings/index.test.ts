@@ -282,6 +282,7 @@ type Across = Pick<
   | "satAt"
   | "sitsHere"
   | "far"
+  | "farSafety"
   | "touched"
   | "chosenElsewhere"
   | "report"
@@ -298,6 +299,7 @@ const ALL_HERE: Across = {
   satAt: () => false,
   sitsHere: true,
   far: () => null,
+  farSafety: () => null,
   touched: () => {},
   chosenElsewhere: NOTHING_ELSEWHERE,
   report: () => {},
@@ -1606,6 +1608,7 @@ describe("a garden hosted on another machine", () => {
       satAt: () => false,
       sitsHere: true,
       far: (at) => listed.get(at) ?? null,
+      farSafety: () => null,
       chosenElsewhere: NOTHING_ELSEWHERE,
       touched: () => {
         touches += 1;
@@ -1773,6 +1776,7 @@ describe("on a daemon that hosts no root", () => {
       satAt: () => false,
       sitsHere: true,
       far: (at) => listed.get(at) ?? null,
+      farSafety: () => null,
       touched: () => {},
       chosenElsewhere: NOTHING_ELSEWHERE,
       report: () => {},
@@ -2494,6 +2498,7 @@ describe("a list grows down the gardens", () => {
       satAt: () => false,
       sitsHere: true,
       far: (one) => listed.get(one) ?? null,
+      farSafety: () => null,
       chosenElsewhere: NOTHING_ELSEWHERE,
       touched: () => {},
       report: () => {},
@@ -3747,6 +3752,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
       satAt: () => false,
       sitsHere: false,
       far: (one) => listed.get(one) ?? null,
+      farSafety: () => null,
       touched: () => {},
       chosenElsewhere: NOTHING_ELSEWHERE,
       report: () => {},
@@ -3801,6 +3807,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
         satAt: () => false,
         sitsHere: true,
         far: () => null,
+        farSafety: () => null,
         touched: () => {},
         chosenElsewhere: NOTHING_ELSEWHERE,
         report: () => {},
@@ -3857,6 +3864,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
       satAt: () => false,
       sitsHere: true,
       far: () => null,
+      farSafety: () => null,
       touched: () => {},
       chosenElsewhere: NOTHING_ELSEWHERE,
       report: () => {},
@@ -3905,6 +3913,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
       satAt: () => false,
       sitsHere: true,
       far: () => null,
+      farSafety: () => null,
       touched: () => {},
       chosenElsewhere: NOTHING_ELSEWHERE,
       report: () => {},
@@ -3969,6 +3978,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
               },
             ]
           : null,
+      farSafety: () => null,
       touched: () => {},
       chosenElsewhere: NOTHING_ELSEWHERE,
       report: () => {},

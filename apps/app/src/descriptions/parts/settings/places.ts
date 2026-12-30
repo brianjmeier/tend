@@ -210,6 +210,7 @@ export const gardenPlaces = (
       here: { kind: "chosen", at: garden },
       name: nameOf(garden),
       marks: home ? "home" : "garden",
+      machine,
       drawn: { kind: "live" },
       nameOf,
       facts: {

@@ -703,7 +703,7 @@ export const models = (options: ModelsOptions): Models => {
     });
     return { ...plan, personal, matches };
   };
-  const unavailable = (plan: ProviderPlan) => {
+  const unavailable = (plan: ProviderPlan, role: RoleId | null) => {
     const pick =
       [plan.pick.model, plan.pick.effort].filter(Boolean).join(" · ") ||
       "the default model";
@@ -715,11 +715,17 @@ export const models = (options: ModelsOptions): Models => {
       plan.providers.every((c) => c.why)
     )
       return reasons[0]!;
-    return plan.pick.lock
-      ? `The locked provider cannot run ${pick} on this machine. No other provider will be used.`
-      : `No connected provider can run ${pick} here. Check Providers in Settings.`;
+    if (plan.pick.lock)
+      return role === SAFETY_REVIEWER
+        ? `The locked provider cannot run ${pick} on this machine. No other provider will be used. Choose a provider and model for the reviewer under Safety and permissions in Settings, or connect or turn on a provider for this machine under Programs and models in Settings.`
+        : `The locked provider cannot run ${pick} on this machine. No other provider will be used.`;
+    return `No connected provider can run ${pick} here. Check Providers under Programs and models in Settings.`;
   };
-  const startProvider = (plan: ProviderPlan, tendy?: TendyId): Spawn => {
+  const startProvider = (
+    plan: ProviderPlan,
+    role: RoleId | null,
+    tendy?: TendyId,
+  ): Spawn => {
     if (!plan.providers.length && !plan.pick.lock && !plan.pick.model)
       return {
         kind: "refused",
@@ -729,7 +735,10 @@ export const models = (options: ModelsOptions): Models => {
     const first = plan.routes.find((r) => isFree(now, accountOf(r)));
     return first
       ? { kind: "route", route: first }
-      : { kind: "refused", refusal: refusal("denied", unavailable(plan)) };
+      : {
+          kind: "refused",
+          refusal: refusal("denied", unavailable(plan, role)),
+        };
   };
   const allowedChoice = (tendy: TendyId) => {
     const state = kept(tendy);
@@ -741,7 +750,7 @@ export const models = (options: ModelsOptions): Models => {
   const planOf = (tendy: TendyId, role: RoleId) =>
     planFor(gardenOf(tendy), role, activePin(tendy)?.on ?? null);
   const providerStart: Models["providerStart"] = (tendy, role) =>
-    startProvider(planOf(tendy, role), tendy);
+    startProvider(planOf(tendy, role), role, tendy);
   const choicesFor: Models["options"] = (garden, tendy, role) => {
     const pin = tendy === null ? null : activePin(tendy);
     const plan = planFor(garden, role, pin?.on ?? null);
@@ -826,7 +835,7 @@ export const models = (options: ModelsOptions): Models => {
           "Choose a provider for the Safety reviewer.",
         ),
       };
-    return startProvider(planFor(garden, role, on));
+    return startProvider(planFor(garden, role, on), role);
   };
   const heldWhy: Models["held"] = (garden, role) => {
     const spawn = resolveSpawn(garden, role, null);
@@ -950,7 +959,7 @@ export const models = (options: ModelsOptions): Models => {
         "denied",
         "Only the person can replace their provider lock.",
       );
-    if (!plan.routes.length) return refused("denied", unavailable(plan));
+    if (!plan.routes.length) return refused("denied", unavailable(plan, role));
     const at = now();
     await keep(tendy, (was) =>
       temporary

@@ -164,8 +164,17 @@ const drawnAs = (
   return [];
 };
 
+const holdsFreeText = (value: Json): boolean => {
+  if (typeof value === "string") return /\s/.test(value);
+  if (Array.isArray(value)) return value.some(holdsFreeText);
+  return isRecord(value) && Object.values(value).some(holdsFreeText);
+};
+
 const freeText = ([, value]: readonly [string, Json]): boolean =>
-  typeof value === "string" && /\s/.test(value);
+  holdsFreeText(value);
+
+const carriesFreeText = (gated: Gated): boolean =>
+  gated.kind === "tool" && holdsFreeText(gated.input);
 
 const inToolOrder = (
   fields: readonly (readonly [string, Json])[],
@@ -498,7 +507,8 @@ export const refusalAsks = ({
       return;
     raising.add(pending);
     try {
-      const remember = refused.remember !== false;
+      const remember =
+        refused.remember !== false && !carriesFreeText(refused.call.gated);
       const decision = remember ? await decided(refused.call) : null;
       const answer = await raise(
         refused.tendy,

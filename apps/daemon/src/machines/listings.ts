@@ -62,6 +62,7 @@ import {
   type Call,
   type Decoded,
   type Decoder,
+  type From,
   type Hand,
   type Json,
   type ProposedSettings,
@@ -101,7 +102,7 @@ import { RevisedMap } from "../tendies/revised";
 import { keptListings } from "./kept-listings";
 import { askedSince, listingRead, type ListingHeld } from "./listing-changes";
 import { rowsReadOf } from "./settings-rows";
-import type { GardenValue, GardenValues } from "../settings/index";
+import type { GardenValue, GardenValues, Taken } from "../settings/index";
 import type { Writer } from "../state/index";
 
 export const FAR_LISTED = "tendies.listed";
@@ -135,10 +136,17 @@ export type FarOffered = {
   readonly boards: readonly FarOffer[];
 };
 
+export type LocalSafety = {
+  readonly garden: TendyId;
+  readonly value: Json;
+  readonly from: From;
+};
+
 export type FarListing = {
   readonly live: readonly FarTendy[];
   readonly archived: readonly FarArchived[];
   readonly settings: readonly GardenValues[];
+  readonly localSafety: readonly LocalSafety[];
   readonly asks: readonly Call[];
   readonly answered: readonly AnsweredCall[];
   readonly drawn: readonly Drawn[];
@@ -164,6 +172,7 @@ export type Listed = {
   ended(tendy: TendyId): FarEnded | null;
   endedNamed(ref: string): boolean;
   settings(garden: TendyId): readonly GardenValue[] | null;
+  safety(garden: TendyId): Taken | null;
   asks(): readonly Call[];
   answered(): readonly AnsweredCall[];
   drawn(): readonly Drawn[];
@@ -259,6 +268,7 @@ const LISTED_SINCE = {
 const NOTHING_OFFERED: FarOffered = { roles: [], toolkits: [], boards: [] };
 
 const LISTING_SINCE = {
+  localSafety: [],
   descriptions: [],
   views: [],
   roles: [],
@@ -295,6 +305,12 @@ const gardenValue = list(
     items: nullable(list(listItem)),
   }),
 );
+
+const localSafety = struct<LocalSafety>({
+  garden: TendyId,
+  value: json,
+  from,
+});
 
 const gardenValues = struct<GardenValues>({
   garden: TendyId,
@@ -346,6 +362,7 @@ export const farListing = filledSince(
     live: rows(farTendy),
     archived: rows(archivedLine),
     settings: rows(gardenValues),
+    localSafety: rows(localSafety),
     asks: rows(ask),
     answered: rows(answeredAsk),
     drawn: rows(drawn),
@@ -383,6 +400,7 @@ export const READS = {
   reach: true,
   maps: true,
   machineSafety: true,
+  localSafety: true,
   providers: true,
 } as const;
 
@@ -436,6 +454,7 @@ const withoutGardens = (
     ...listingOf({ ...listing, live }, () => false),
     relayed: relayed && visible(relayed.line) ? relayed : null,
     settings: listing.settings.filter((one) => ids.has(one.garden)),
+    localSafety: listing.localSafety.filter((one) => ids.has(one.garden)),
     archived: listing.archived.filter(visible),
     roles: listing.roles.filter((role) => !hiddenRole(role.id)),
     offered: {
@@ -557,6 +576,7 @@ const beforeMachineSafety = (listing: FarListing): FarListing => {
       ...row,
       values: forGarden(row.values),
     })),
+    localSafety: [],
     relayed:
       relayed === null
         ? null
@@ -581,17 +601,22 @@ export const listingFor = (asked: Json, current: FarListing) => {
             ? beforeQuiet
             : (state) => beforeStalls(beforeQuiet(state)),
         );
-  switch (rowsReadOf(asked)) {
-    case "none":
-      return beforeKept(shaped);
-    case "words":
-      return beforeJobRecords(shaped);
-    case "records":
-    case "runs":
-    case "origins":
-    case "providers":
-      return shaped;
-  }
+  const framed = (() => {
+    switch (rowsReadOf(asked)) {
+      case "none":
+        return beforeKept(shaped);
+      case "words":
+        return beforeJobRecords(shaped);
+      case "records":
+      case "runs":
+      case "origins":
+      case "providers":
+        return shaped;
+    }
+  })();
+  if (reads["localSafety"] === true) return framed;
+  const { localSafety: _localSafety, ...withoutLocalSafety } = framed;
+  return withoutLocalSafety;
 };
 
 export const listingOf = (
@@ -713,6 +738,7 @@ const UNREAD: FarListing = {
   live: [],
   archived: [],
   settings: [],
+  localSafety: [],
   asks: [],
   answered: [],
   drawn: [],
@@ -1209,6 +1235,19 @@ export const listings = (options: ListingsOptions): Listings => {
         listing.answered.some((one) => one.ask.id === id)
       : listing.threads.some((one) => one.id === id);
 
+  const speakingOf = (garden: TendyId): FarListing | null => {
+    const hosting = all().filter((one) =>
+      linesOf(one).some((tendy) => tendy.id === garden),
+    );
+    const speaking =
+      hosting.length > 0
+        ? hosting
+        : all().filter((one) =>
+            one.settings.some((listed) => listed.garden === garden),
+          );
+    return speaking.length === 1 ? speaking[0]! : null;
+  };
+
   return {
     version: () => listingsVersion,
     tendies: () => live().tendies,
@@ -1241,23 +1280,25 @@ export const listings = (options: ListingsOptions): Listings => {
     endedNamed: (ref) => tendiesNamed(ref, archived()).length > 0,
     savedHome,
     settings: (garden) => {
-      const hosting = all().filter((one) =>
-        linesOf(one).some((tendy) => tendy.id === garden),
-      );
-      const speaking =
-        hosting.length > 0
-          ? hosting
-          : all().filter((one) =>
-              one.settings.some((listed) => listed.garden === garden),
-            );
-      if (speaking.length !== 1) return null;
-      const listing = speaking[0]!;
+      const listing = speakingOf(garden);
+      if (listing === null) return null;
       for (const [machine, receipt] of saved)
         if (receipt.settings.garden === garden && held.get(machine) === listing)
           return receipt.settings.values;
       return (
         valuesOf(listing).find((one) => one.garden === garden)?.values ?? null
       );
+    },
+    safety: (garden) => {
+      const listing = speakingOf(garden);
+      if (listing === null) return null;
+      for (const [machine, receipt] of saved)
+        if (receipt.settings.garden === garden && held.get(machine) === listing)
+          return null;
+      const found = listing.localSafety.find((one) => one.garden === garden);
+      return found === undefined
+        ? null
+        : { value: found.value, from: found.from };
     },
     relayable: () =>
       all()

@@ -3,6 +3,7 @@ import { useContext, useRef, useState, type ReactNode } from "react";
 import {
   replacedWords,
   sameJson,
+  SAT_AT_WORDS,
   type DrawnControl,
   type From,
   type ItemField,
@@ -264,7 +265,16 @@ export const asWords = (name: string): string => `as ${name}`;
 const sourceOf = (from: From, at: RowAt): Mark | null => {
   if (at.marks === "machine" || from.kind === "unheard") return null;
   if (from.kind === "machine")
-    return { words: `on ${at.facts.satAt}`, tone: "plain" };
+    return {
+      words: `on ${
+        at.marks === "garden" &&
+        at.machine !== at.facts.satAt &&
+        at.machine !== SAT_AT_WORDS
+          ? at.machine
+          : at.facts.satAt
+      }`,
+      tone: "plain",
+    };
   if (isHere(from, at.here)) return { words: SET_HERE, tone: "accent" };
   return {
     words: asWords(from.kind === "chosen" ? at.nameOf(from.at) : HOME_NAME),

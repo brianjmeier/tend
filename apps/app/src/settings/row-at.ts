@@ -67,6 +67,7 @@ export type Drawn =
 
 export type GardenRowAt = RowShared & {
   readonly marks: "home" | "garden";
+  readonly machine: string;
   readonly drawn: Drawn;
   readonly here: { readonly kind: "chosen"; readonly at: TendyId };
   readonly garden: GardenCalls;

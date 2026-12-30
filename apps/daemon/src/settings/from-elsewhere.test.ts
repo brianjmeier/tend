@@ -23,6 +23,7 @@ import {
   settingsOn,
   type GardenValue,
   type Settings,
+  type Taken,
 } from "./index";
 
 const HOME = TendyId.spelled("t-home");
@@ -110,6 +111,7 @@ const unheardAt = (at: TendyId): readonly GardenValue[] =>
 const openedWith = async (made: {
   readonly above: readonly TendyId[];
   readonly far: ReadonlyMap<TendyId, readonly GardenValue[] | null>;
+  readonly farSafety?: (garden: TendyId) => Taken | null;
   readonly satAt: (garden: TendyId) => boolean;
   readonly sitsHere: boolean;
 }): Promise<{
@@ -136,6 +138,7 @@ const openedWith = async (made: {
       satAt: made.satAt,
       sitsHere: made.sitsHere,
       far: (at) => made.far.get(at) ?? null,
+      farSafety: made.farSafety ?? (() => null),
       touched: () => {},
       report: () => {},
       chosenElsewhere: new Map(),
@@ -920,7 +923,9 @@ describe("the computer the person sits at, with Home on another machine", () => 
       ];
     };
     const before = read();
-    await settings.write(MACHINE, GATE_SAFETY, [], "yolo");
+    expect(
+      await settings.write({ kind: "machine" }, GATE_SAFETY, [], "yolo"),
+    ).toMatchObject({ kind: "done" });
     const opened = read();
     await settings.write(MACHINE, GATE_SAFETY, [], "reviewing");
     expect([before, opened, read()]).toEqual([
@@ -938,7 +943,9 @@ describe("the computer the person sits at, with Home on another machine", () => 
       satAt: () => false,
       sitsHere: true,
     });
-    await settings.write(MACHINE, GATE_SAFETY, [], "yolo");
+    expect(
+      await settings.write({ kind: "machine" }, GATE_SAFETY, [], "yolo"),
+    ).toMatchObject({ kind: "done" });
     const gate = () => settings.one(SHELF, GATE_SAFETY);
     expect(gate()).toMatchObject({
       setting: { value: "yolo" },
@@ -1029,4 +1036,29 @@ describe("the computer the person sits at, with Home on another machine", () => 
       settings.items(SHELF, DECISIONS).map((one) => one.value),
     ]).toEqual(["home", "refused", [GATE_SAFETY], [tea, jam]]);
   });
+});
+
+test("shownAt and one report the linked machine's actual Safety for a garden hosted there, while taken ignores it for gardens here", async () => {
+  const settings = await settingsWith({
+    above: [KITCHEN, HOME],
+    far: new Map([[KITCHEN, listedAt(KITCHEN, () => "yolo")]]),
+    farSafety: (garden) =>
+      garden === KITCHEN
+        ? { value: "reviewing", from: { kind: "machine" } }
+        : null,
+    satAt: () => true,
+    sitsHere: true,
+  });
+  expect(
+    await settings.write({ kind: "machine" }, GATE_SAFETY, [], "yolo"),
+  ).toMatchObject({ kind: "done" });
+  const farShown = settings.shownAt(KITCHEN, GATE_SAFETY);
+  const farOne = settings.one(KITCHEN, GATE_SAFETY);
+  const localTaken = settings.taken(SHELF, GATE_SAFETY);
+  expect([farShown, farOne?.setting.value, farOne?.from, localTaken]).toEqual([
+    { value: "reviewing", from: { kind: "machine" }, items: null },
+    "reviewing",
+    { kind: "machine" },
+    { value: "yolo", from: { kind: "chosen", at: KITCHEN }, items: null },
+  ]);
 });

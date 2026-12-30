@@ -1015,3 +1015,92 @@ describe("only words the person typed count as writing again", () => {
     ]);
   });
 });
+
+describe("Always allow on calls whose input holds free text", () => {
+  const MAIL_REFUSED = {
+    ...RULES,
+    tend: {
+      ...RULES.tend,
+      tend: {
+        ...TIERS,
+        allow: ["safety-rules.decisions *"],
+        check: ["messages.mail *"],
+      },
+    },
+  };
+
+  test("a refused mail with body text offers only Allow once and Refuse, refuses Always allow, and leaves an existing exact-form rule matching only that exact call", async () => {
+    const mailer = defineRole({
+      id: "mailer",
+      tools: ["messages.mail", "safety-rules.decisions"],
+      listens: [],
+      skills: [],
+      settings: [],
+      secrets: [],
+      board: "board.garden",
+      helpers: [],
+      carries: [],
+      worksIn: { kind: "folder" },
+      programTools: "all",
+      palette: "role-1",
+      offeredFirst: false,
+    });
+    const b = await safetyDaemon(
+      [safetyRules, SHELF, messages],
+      [mailer, safetyReviewer],
+    );
+    const saved = {
+      says: "Always allow messages.mail",
+      grants: {
+        kind: "allow",
+        on: "tool",
+        pattern: 'messages.mail {"to":"elm","body":"exact body"}',
+      },
+      role: null,
+      until: { kind: "never" },
+    };
+    b.choose("safety-rules.rules", MAIL_REFUSED);
+    b.choose("safety-rules.decisions", [saved]);
+    b.env.set("HOME", "/Users/person");
+    const owl = await b.wear("mailer");
+    const seen: { answer: Answer | null } = { answer: null };
+    void owl
+      .call("messages.mail", {
+        to: "elm",
+        body: "Hello there, please check this",
+      })
+      .then((answer) => {
+        seen.answer = answer;
+      });
+    for (
+      let waited = 0;
+      waited <= WAIT_MS + POLL_MS && seen.answer === null;
+      waited += POLL_MS
+    )
+      await b.advance(POLL_MS);
+    const refused = seen.answer!;
+    const [ask] = await asksOn(b);
+    const labels = questionsOf(ask!)[0]?.options.map((one) => one.label);
+    const denied = await b.answer(ask!.id, "Always allow");
+    const decisions = decisionsOf(
+      await owl.call("safety-rules.decisions", {}),
+    ) as readonly { readonly grants: Json }[];
+    const same = await owl.call("messages.mail", {
+      to: "elm",
+      body: "exact body",
+    });
+    expect([
+      kindOf(refused),
+      labels,
+      kindOf(denied),
+      decisions.map((one) => one.grants),
+      whyOf(same).includes("messages.mail *"),
+    ]).toEqual([
+      "denied",
+      ["Allow once", "Refuse"],
+      "invalid",
+      [saved.grants],
+      false,
+    ]);
+  });
+});
