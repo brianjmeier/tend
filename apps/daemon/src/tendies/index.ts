@@ -1735,11 +1735,13 @@ const roster = (
   };
   const ending = new RevisedSet<TendyId>(revised);
   const unrevived = new RevisedMap<TendyId, string>([], revised);
-  const startingOver = singleFlight<TendyId, Answer>();
-  const goingBack = serially<TendyId>();
+  const { run: startOverOnce } = singleFlight<TendyId, Answer>();
+  const resetting = serially<TendyId>();
   const setAside = new Map<TendyId, Held>();
   const startedOverFrom = new Map<TendyId, RunRecord["id"]>();
   const { pending: changing, track: trackChange } = inFlight<TendyId, void>();
+  const unsettled = (tendy: TendyId): Promise<void> | undefined =>
+    changing.get(tendy) ?? resetting.pending(tendy);
   const owed = new Set<TendyId>();
   const snoozed = new RevisedMap(snoozesIn(writer.doc()), revised);
   let woke = wokenIn(writer.doc());
@@ -4068,9 +4070,7 @@ const roster = (
         state(id).kind === "held" ||
         launching.has(id) ||
         relaunching.has(id) ||
-        changing.has(id) ||
-        startingOver.pending.has(id) ||
-        goingBack.pending(id) !== undefined,
+        unsettled(id) !== undefined,
     );
 
   const droppedHome = async (
@@ -4606,6 +4606,7 @@ const roster = (
         kind: "asleep",
         why: `${entry.name} could not be launched again: ${launched.why}`,
       };
+    setAside.delete(entry.id);
     if (writer.doc().part(movedKey(entry.id)) !== null)
       await writer.commit(
         () => new Map<PartKey, Json | null>([[movedKey(entry.id), null]]),
@@ -4648,11 +4649,7 @@ const roster = (
   };
 
   const relaunch = async (entry: Live, history: History): Promise<Woken> => {
-    const taken = await launchOnce(entry.id, () => {
-      const launch = launchAgain(entry, history);
-      setAside.delete(entry.id);
-      return launch;
-    });
+    const taken = await launchOnce(entry.id, () => launchAgain(entry, history));
     return taken.kind === "unbegun"
       ? { kind: "asleep", why: taken.why }
       : taken;
@@ -4669,12 +4666,7 @@ const roster = (
   };
 
   const wake = async (tendy: TendyId): Promise<Woken> => {
-    const over = startingOver.pending.get(tendy);
-    if (over !== undefined) await over.catch(() => undefined);
-    const back = goingBack.pending(tendy);
-    if (back !== undefined) await back;
-    const change = changing.get(tendy);
-    if (change !== undefined) await change;
+    while (unsettled(tendy) !== undefined) await unsettled(tendy);
     const entry = live(tendy);
     if (!isLive(entry)) return { kind: "asleep", why: entry.refusal.why };
     const mark = withHome(entry.id) ? heldMark() : RESTING;
@@ -5394,10 +5386,8 @@ const roster = (
   const archiveBusy = (id: TendyId): boolean =>
     launching.has(id) ||
     relaunching.has(id) ||
-    changing.has(id) ||
     ending.has(id) ||
-    startingOver.pending.has(id) ||
-    goingBack.pending(id) !== undefined;
+    unsettled(id) !== undefined;
 
   type Leaving = { readonly entry: Live; readonly why: string };
 
@@ -5416,12 +5406,9 @@ const roster = (
       .filter(({ id }) => launching.has(id))
       .forEach(({ id }) => archiveAfterLaunch.add(id));
     const busy = group.flatMap(({ id }) =>
-      [
-        relaunching.get(id),
-        changing.get(id),
-        startingOver.pending.get(id),
-        goingBack.pending(id),
-      ].filter((one) => one !== undefined),
+      [relaunching.get(id), changing.get(id), resetting.pending(id)].filter(
+        (one) => one !== undefined,
+      ),
     );
     if (busy.length === 0 || settling.has(garden)) return;
     settling.add(garden);
@@ -6394,11 +6381,13 @@ const roster = (
         "invalid",
         `${entry.name} is still starting: start it over once it has started`,
       );
-    return startingOver.run(tendy, () =>
-      overNow(entry, by).catch((error: unknown) =>
-        refused(
-          "unreachable",
-          `Start Over for ${entry.name} could not finish (${thrownWords(error)})`,
+    return startOverOnce(tendy, () =>
+      resetting.on(tendy, () =>
+        overNow(entry, by).catch((error: unknown) =>
+          refused(
+            "unreachable",
+            `Start Over for ${entry.name} could not finish (${thrownWords(error)})`,
+          ),
         ),
       ),
     );
@@ -6437,13 +6426,13 @@ const roster = (
     `${name} has no earlier conversation to bring back: Tend keeps the one it started over from until something is said in the new one, and not across a restart of Tend`;
 
   const broughtBackNow = async (tendy: TendyId): Promise<Answer> => {
-    await startingOver.pending.get(tendy)?.catch(() => undefined);
+    await relaunched(tendy);
     const entry = live(tendy);
     if (!isLive(entry)) return entry;
     const held = setAside.get(tendy);
     if (held === undefined) return refused("invalid", noneKept(entry.name));
     const back = await conversations.broughtBack(tendy, async () => {
-      if (setAside.get(tendy) !== held)
+      if (runs.live(tendy) !== null || setAside.get(tendy) !== held)
         return refusal("invalid", noneKept(entry.name));
       try {
         await keep(tendy, (was) => ({ ...was, conversation: held }));
@@ -6474,7 +6463,7 @@ const roster = (
           "Only the person brings back a conversation a Tendy started over from.",
         ),
       );
-    return goingBack.on(tendy, () => broughtBackNow(tendy));
+    return resetting.on(tendy, () => broughtBackNow(tendy));
   };
 
   const goBack = async (
@@ -6490,7 +6479,7 @@ const roster = (
         "invalid",
         `${entry.name} is still starting: go back once it has started`,
       );
-    return goingBack.on(tendy, () => backNow(entry, row, by));
+    return resetting.on(tendy, () => backNow(entry, row, by));
   };
 
   const takeable = (): readonly RoleId[] =>
