@@ -1,12 +1,6 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
-import {
-  copyFile,
-  mkdir,
-  readFile,
-  rename,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { copyFile, mkdir, readFile, rename, rm } from "node:fs/promises";
+import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
 export type RepoLayout = {
@@ -18,10 +12,18 @@ export type RepoLayout = {
   readonly sharedCache: string;
 };
 
-type CargoStamp = {
-  readonly lockHash: string;
-  readonly profiles: readonly string[];
+export type SharedCargo = {
+  readonly dir: string;
+  readonly lockPath: string;
+  readonly worktree: string;
 };
+
+export type CargoCacheOptions = {
+  readonly lock?: boolean;
+};
+
+const isSet = (value: string | undefined): value is string =>
+  value !== undefined && value !== "";
 
 const isCacheDisabled = (
   env: Readonly<Record<string, string | undefined>> = process.env,
@@ -128,171 +130,173 @@ export const publishTimingsCache = async (
   }
 };
 
-const cargoProfilesIn = (cargoDir: string): readonly string[] =>
-  (["debug", "release"] as const).filter((profile) =>
-    existsSync(join(cargoDir, profile)),
-  );
-
-const cargoLockHash = async (repoRoot: string): Promise<string | null> => {
+const readRustcInfo = (
+  env: Readonly<Record<string, string | undefined>>,
+): string | null => {
   try {
-    const bytes = await readFile(
-      join(repoRoot, "native", "shell", "Cargo.lock"),
-    );
-    return new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
+    const out = Bun.spawnSync(["rustc", "--version", "--verbose"], {
+      env: { ...env },
+      stdout: "pipe",
+      stderr: "ignore",
+    });
+    if (out.exitCode !== 0) return null;
+    const text = out.stdout.toString().trim();
+    return text === "" ? null : text;
   } catch {
     return null;
   }
 };
 
-const readCargoStamp = async (
-  stampPath: string,
-): Promise<CargoStamp | null> => {
-  try {
-    const parsed = JSON.parse(await readFile(stampPath, "utf8")) as {
-      readonly lockHash?: unknown;
-      readonly profiles?: unknown;
-    };
-    if (
-      typeof parsed.lockHash !== "string" ||
-      !Array.isArray(parsed.profiles) ||
-      !parsed.profiles.every((item) => typeof item === "string")
-    )
-      return null;
-    return { lockHash: parsed.lockHash, profiles: parsed.profiles };
-  } catch {
-    return null;
+const rustcRelease = (info: string): string => {
+  const match = /^release:\s*(.+)$/m.exec(info);
+  const raw = match?.[1]?.trim() ?? "unknown";
+  return raw.replace(/[^A-Za-z0-9._-]/g, "_") || "unknown";
+};
+
+export const lockCommand = (
+  lockPath: string,
+  platform: NodeJS.Platform = process.platform,
+  which: (name: string) => string | null = Bun.which,
+): readonly string[] | null => {
+  const hold = 'printf "locked\\n"; exec cat';
+  if (platform === "darwin") {
+    const lockf =
+      which("lockf") ??
+      (existsSync("/usr/bin/lockf") ? "/usr/bin/lockf" : null);
+    return lockf === null ? null : [lockf, "-k", lockPath, "sh", "-c", hold];
+  }
+  const flock = which("flock");
+  return flock === null ? null : [flock, lockPath, "sh", "-c", hold];
+};
+
+const canonicalPath = (target: string): string => {
+  const full = resolve(target);
+  const tail: string[] = [];
+  let current = full;
+  for (;;) {
+    try {
+      return tail.length === 0
+        ? realpathSync(current)
+        : join(realpathSync(current), ...tail.reverse());
+    } catch {
+      const parent = dirname(current);
+      if (parent === current) return full;
+      tail.push(basename(current));
+      current = parent;
+    }
   }
 };
 
-const apfsCloneDir = async (
-  source: string,
-  target: string,
-): Promise<boolean> => {
-  const child = Bun.spawn(["/bin/cp", "-c", "-R", source, target], {
-    stdout: "ignore",
-    stderr: "ignore",
-  });
-  return (await child.exited) === 0;
-};
-
-export const seedCargoCache = async (
+export const resolveSharedCargo = async (
   repoRoot: string,
   env: Readonly<Record<string, string | undefined>> = process.env,
-): Promise<{ readonly seeded: boolean; readonly ms: number }> => {
-  if (process.platform !== "darwin" || isCacheDisabled(env))
-    return { seeded: false, ms: 0 };
-  const layout = detectRepoLayout(repoRoot);
-  if (layout === null || !layout.isWorktree) return { seeded: false, ms: 0 };
-
-  const localCargo = join(layout.repoRoot, ".cache", "cargo");
-  if (cargoProfilesIn(localCargo).length > 0) return { seeded: false, ms: 0 };
-
-  const candidates = [
-    join(layout.sharedCache, "cargo"),
-    ...(layout.mainCheckout !== null && layout.mainCheckout !== layout.repoRoot
-      ? [join(layout.mainCheckout, ".cache", "cargo")]
-      : []),
-  ];
-  const source = candidates.find(
-    (candidate) => cargoProfilesIn(candidate).length > 0,
-  );
-  if (source === undefined) return { seeded: false, ms: 0 };
-
-  const started = performance.now();
-  const parent = dirname(localCargo);
-  const staging = join(parent, `.cargo-seed-${process.pid}-${Date.now()}`);
-  try {
-    await mkdir(parent, { recursive: true });
-    if (!(await apfsCloneDir(source, staging))) {
-      await rm(staging, { recursive: true, force: true }).catch(
-        () => undefined,
-      );
-      return { seeded: false, ms: 0 };
-    }
-    if (existsSync(localCargo)) {
-      if (cargoProfilesIn(localCargo).length > 0) {
-        await rm(staging, { recursive: true, force: true }).catch(
-          () => undefined,
-        );
-        return { seeded: false, ms: 0 };
-      }
-      await rm(localCargo, { recursive: true, force: true });
-    }
-    await rename(staging, localCargo);
-    return { seeded: true, ms: Math.round(performance.now() - started) };
-  } catch {
-    await rm(staging, { recursive: true, force: true }).catch(() => undefined);
-    return { seeded: false, ms: 0 };
-  }
-};
-
-export const publishCargoCache = async (
-  repoRoot: string,
-  env: Readonly<Record<string, string | undefined>> = process.env,
-): Promise<boolean> => {
-  if (process.platform !== "darwin" || isCacheDisabled(env)) return false;
-  const layout = detectRepoLayout(repoRoot);
-  if (layout === null) return false;
-
-  const localCargo = join(layout.repoRoot, ".cache", "cargo");
-  const localProfiles = cargoProfilesIn(localCargo);
-  if (localProfiles.length === 0) return false;
-
-  const lockHash = await cargoLockHash(layout.repoRoot);
-  if (lockHash === null) return false;
-
-  const sharedCargo = join(layout.sharedCache, "cargo");
-  const stampPath = join(layout.sharedCache, "cargo.stamp.json");
-  const existing = await readCargoStamp(stampPath);
+  readRustc: (
+    env: Readonly<Record<string, string | undefined>>,
+  ) => string | null = readRustcInfo,
+): Promise<SharedCargo | null> => {
   if (
-    existing !== null &&
-    existing.lockHash === lockHash &&
-    existsSync(sharedCargo) &&
-    localProfiles.every((profile) => existing.profiles.includes(profile))
-  ) {
-    return false;
+    isCacheDisabled(env) ||
+    isSet(env.CARGO_BUILD_BUILD_DIR) ||
+    isSet(env.CARGO_TARGET_DIR)
+  )
+    return null;
+
+  let lockBytes: Buffer;
+  try {
+    lockBytes = await readFile(join(repoRoot, "native", "shell", "Cargo.lock"));
+  } catch {
+    return null;
   }
 
-  const next = join(
-    layout.sharedCache,
-    `.cargo-next-${process.pid}-${Date.now()}`,
+  const rustcInfo = readRustc(env);
+  if (rustcInfo === null) return null;
+
+  const hash = new Bun.CryptoHasher("sha256")
+    .update(rustcInfo)
+    .update("\n")
+    .update(lockBytes)
+    .digest("hex")
+    .slice(0, 16);
+  const key = `${rustcRelease(rustcInfo)}-${hash}`;
+  const cacheBase = canonicalPath(
+    isSet(env.XDG_CACHE_HOME)
+      ? env.XDG_CACHE_HOME
+      : join(isSet(env.HOME) ? env.HOME : homedir(), ".cache"),
   );
-  const old = join(
-    layout.sharedCache,
-    `.cargo-old-${process.pid}-${Date.now()}`,
-  );
+  const dir = join(cacheBase, "tend", "cargo", key);
+  return {
+    dir,
+    lockPath: `${dir}.lock`,
+    worktree: canonicalPath(repoRoot),
+  };
+};
+
+export const withCacheLock = async <T>(
+  lockPath: string,
+  run: () => Promise<T>,
+  command: readonly string[] | null = lockCommand(lockPath),
+): Promise<T> => {
+  if (command === null)
+    throw new Error(`No lock utility available for ${lockPath}`);
+  await mkdir(dirname(lockPath), { recursive: true });
+  const child = Bun.spawn([...command], {
+    stdin: "pipe",
+    stdout: "pipe",
+    stderr: "inherit",
+  });
+  const timer = setTimeout(() => {
+    console.log(`Waiting for shared Cargo cache lock (${lockPath})...`);
+  }, 500);
+  const reader = child.stdout.getReader();
+  const decoder = new TextDecoder();
   try {
-    await mkdir(layout.sharedCache, { recursive: true });
-    if (!(await apfsCloneDir(localCargo, next))) {
-      await rm(next, { recursive: true, force: true }).catch(() => undefined);
-      return false;
+    let seen = "";
+    while (!seen.includes("locked\n")) {
+      const { value, done } = await reader.read();
+      if (done) {
+        const code = await child.exited;
+        throw new Error(
+          `Failed to acquire shared Cargo cache lock at ${lockPath} (exit ${code})`,
+        );
+      }
+      seen += decoder.decode(value, { stream: true });
     }
-    if (existsSync(sharedCargo)) {
-      await rename(sharedCargo, old).catch(() => undefined);
-    }
-    await rename(next, sharedCargo);
-    const stamp: CargoStamp = { lockHash, profiles: localProfiles };
-    const stampTmp = `${stampPath}.tmp.${process.pid}`;
-    await writeFile(stampTmp, `${JSON.stringify(stamp, null, 2)}\n`);
-    await rename(stampTmp, stampPath);
-    await rm(old, { recursive: true, force: true }).catch(() => undefined);
-    return true;
-  } catch {
-    await rm(next, { recursive: true, force: true }).catch(() => undefined);
-    return false;
+    clearTimeout(timer);
+    return await run();
+  } finally {
+    clearTimeout(timer);
+    reader.releaseLock();
+    child.stdin.end();
+    await child.exited.catch(() => undefined);
   }
 };
 
 export const withCargoCache = async (
   run: () => Promise<number>,
+  options: CargoCacheOptions = {},
 ): Promise<number> => {
   const repoRoot = resolve(import.meta.dir, "..");
-  const { seeded, ms } = await seedCargoCache(repoRoot);
-  if (seeded)
-    console.log(
-      `Seeded .cache/cargo from worktree cache via APFS clone (${(ms / 1000).toFixed(1)}s)`,
-    );
-  const code = await run();
-  if (code === 0) await publishCargoCache(repoRoot);
-  return code;
+  const shared = await resolveSharedCargo(repoRoot, process.env);
+  if (shared === null) return run();
+  const command = (options.lock ?? true) ? lockCommand(shared.lockPath) : null;
+  if ((options.lock ?? true) && command === null) return run();
+  const runWithEnv = async (): Promise<number> => {
+    const previousBuildDir = process.env.CARGO_BUILD_BUILD_DIR;
+    const previousWorktree = process.env.TEND_CARGO_WORKTREE;
+    process.env.CARGO_BUILD_BUILD_DIR = shared.dir;
+    process.env.TEND_CARGO_WORKTREE = shared.worktree;
+    try {
+      return await run();
+    } finally {
+      if (previousBuildDir === undefined)
+        delete process.env.CARGO_BUILD_BUILD_DIR;
+      else process.env.CARGO_BUILD_BUILD_DIR = previousBuildDir;
+      if (previousWorktree === undefined)
+        delete process.env.TEND_CARGO_WORKTREE;
+      else process.env.TEND_CARGO_WORKTREE = previousWorktree;
+    }
+  };
+  return (options.lock ?? true)
+    ? withCacheLock(shared.lockPath, runWithEnv, command)
+    : runWithEnv();
 };
