@@ -535,7 +535,7 @@ const faultWords = (fault: DeliveryFault): string => {
 type Handoff = Taken | { readonly kind: "uncertain" };
 
 const refusedBy = (fault: Exclude<Handoff, { kind: "taken" }>): Delivered =>
-  fault.kind === "uncertain" || (fault.kind === "gone" && !fault.beforeSend)
+  fault.kind === "uncertain"
     ? refused({ kind: "unreachable" }, LOST_RECEIPT)
     : fault.kind === "gone"
       ? refused({ kind: "gone" }, "the conversation's program has ended")
@@ -1790,14 +1790,24 @@ const owned = ({
     try {
       const result = await whileRunning(() => running.deliver(delivery), {
         kind: "gone",
+        ...(life.aborted ? { beforeSend: true } : {}),
       });
       if (
-        !identified(giving) ||
-        (!life.aborted && (result.kind !== "gone" || result.beforeSend))
+        (result.kind !== "gone" || result.beforeSend) &&
+        (!identified(giving) || !life.aborted)
       )
         return result;
     } catch (error) {
       if (!identified(giving)) throw error;
+    }
+    if (!identified(giving)) {
+      if (giving.kind === "mail" && queue.includes(giving)) {
+        queue = queue.filter((one) => one !== giving);
+        await write([
+          { kind: "note", words: LOST_RECEIPT, detail: shownOf(giving).words },
+        ]);
+      }
+      return { kind: "uncertain" };
     }
     if (!life.aborted) {
       await uncertainHandoff([giving]);

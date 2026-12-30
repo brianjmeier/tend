@@ -3,6 +3,7 @@ import { attached } from "../attached/index";
 
 import {
   TEND_HAND,
+  PERSON,
   ABOUT_NOTHING,
   type At,
   INLINE_BYTES,
@@ -23,7 +24,11 @@ import {
   fakeProgram,
   type FakeProgram,
 } from "../../../../packages/programs/src/fake";
-import { NONE, type LaunchPlan } from "../../../../packages/programs/src/index";
+import {
+  NONE,
+  type LaunchPlan,
+  type Running,
+} from "../../../../packages/programs/src/index";
 import { refused } from "../../../../packages/tend/src/answers";
 import { tellWaitsWords } from "../../../../packages/tend/src/press";
 import type { RosterEntry } from "../../../../packages/tend/src/ports";
@@ -143,7 +148,7 @@ type Machine = {
   wake: (tendy: TendyId) => Promise<Woken>;
   waitsToBegin: TendyId | null;
   mail: Mail;
-  open(entry: RosterEntry): Promise<FakeProgram>;
+  open(entry: RosterEntry, deliver?: Running["deliver"]): Promise<FakeProgram>;
   rows(entry: RosterEntry): Promise<readonly TurnRow[]>;
   restart(): Promise<void>;
 };
@@ -247,7 +252,7 @@ const machineOn = async (
         : { kind: "awake" },
     waitsToBegin: null,
     mail: now.mail,
-    open: async (entry) => {
+    open: async (entry, deliver) => {
       const program = fakeProgram(
         "claude-code",
         ProgramName.spelled("fake"),
@@ -258,7 +263,7 @@ const machineOn = async (
       if (launch.kind !== "running") throw new Error(JSON.stringify(launch));
       now.turns.open(
         entry.id,
-        launch.running,
+        deliver ? { ...launch.running, deliver } : launch.running,
         program.can(),
         program.limits(),
         plan().route,
@@ -287,7 +292,7 @@ const oneMachine = async (
   return { w, home: await machineOn(w, HOME, entries, w.files) };
 };
 
-const mailRows = (rows: readonly TurnRow[]): readonly TurnRow[] =>
+const mailRows = (rows: readonly TurnRow[]) =>
   rows.filter((row) => row.kind === "mail");
 
 describe("an address is read at the edge", () => {
@@ -1008,51 +1013,30 @@ describe("mail for a Tendy with no run is parked in its folder", () => {
 });
 
 describe("mail wakes a Tendy that has no run", () => {
-  const exitsOnDelivery = async (home: Machine, beforeSend: boolean) => {
-    const program = fakeProgram(
-      "claude-code",
-      ProgramName.spelled("fake"),
-      NONE,
-      home.world,
-    );
-    const launch = await program.launch(plan(), home.life.signal);
-    if (launch.kind !== "running") throw new Error(launch.kind);
-    home.turns.open(
-      MOSS.id,
-      {
-        ...launch.running,
-        deliver: async () =>
-          beforeSend ? { kind: "gone", beforeSend: true } : { kind: "gone" },
-      },
-      program.can(),
-      program.limits(),
-      plan().route,
-    );
-  };
+  const goneBeforeSend = async () =>
+    ({ kind: "gone", beforeSend: true }) as const;
 
   test("mail a program exits before taking waits through another failed start and reaches the next program once, in order", async () => {
     const { home } = await oneMachine([FERN, MOSS]);
-    await exitsOnDelivery(home, true);
+    await home.open(MOSS, goneBeforeSend);
     const send = (words: string) =>
       home.mail.send(by(FERN), MOSS.id, words, null, ABOUT_NOTHING);
     const first = await send("first");
     await home.restart();
-    await exitsOnDelivery(home, true);
+    await home.open(MOSS, goneBeforeSend);
     const second = await send("second");
     await home.restart();
     await home.open(MOSS);
     expect([
       first.kind,
       second.kind,
-      mailRows(await home.rows(MOSS)).map(
-        (row) => row.kind === "mail" && row.words,
-      ),
+      mailRows(await home.rows(MOSS)).map((row) => row.words),
     ]).toEqual(["queued", "queued", ["first", "second"]]);
   });
 
   test("mail is not sent again when the program may already have taken it", async () => {
     const { home } = await oneMachine([FERN, MOSS]);
-    await exitsOnDelivery(home, false);
+    await home.open(MOSS, async () => ({ kind: "gone" }));
     const sent = await home.mail.send(
       by(FERN),
       MOSS.id,
@@ -1064,6 +1048,33 @@ describe("mail wakes a Tendy that has no run", () => {
       "refused",
       false,
     ]);
+  });
+
+  test("mail waiting behind a stop is not replayed after the program loses its receipt", async () => {
+    const { home } = await oneMachine([FERN, MOSS]);
+    await home.open(MOSS, async () => ({ kind: "gone" }));
+    const conversation = home.turns.of(MOSS.id)!;
+    await conversation.stop(PERSON);
+    const sent = await home.mail.send(
+      by(FERN),
+      MOSS.id,
+      "once",
+      null,
+      ABOUT_NOTHING,
+    );
+    expect(sent.kind).toBe("queued");
+    await conversation.resume(PERSON);
+    await home.restart();
+    const next = await home.open(MOSS);
+    await home.turns.of(MOSS.id)!.carry();
+    expect(next.deliveries()).toEqual([]);
+    expect(await home.rows(MOSS)).toContainEqual(
+      expect.objectContaining({
+        kind: "note",
+        words: expect.stringContaining("Delivery unconfirmed"),
+        detail: "once",
+      }),
+    );
   });
 
   test("the Tendy is woken and hears the mail as its first turn, once, and nothing is parked", async () => {
@@ -1362,9 +1373,7 @@ describe("mail.deliver delivers a letter to a Tendy this daemon hosts", () => {
       });
     await settle();
     expect(
-      mailRows(await home.rows(MOSS)).map((row) =>
-        row.kind === "mail" ? [row.from, row.about] : null,
-      ),
+      mailRows(await home.rows(MOSS)).map((row) => [row.from, row.about]),
     ).toEqual(claims.map(() => [by(FERN), ABOUT_NOTHING]));
   });
 
@@ -1551,9 +1560,7 @@ describe("a letter waiting in a Tendy's queue", () => {
       ABOUT_NOTHING,
     );
     await settle();
-    const words = mailRows(await home.rows(MOSS)).map((row) =>
-      row.kind === "mail" ? row.words : "",
-    );
+    const words = mailRows(await home.rows(MOSS)).map((row) => row.words);
     expect(
       words.map((one) => [
         one.startsWith("It is long, so the whole of it is in "),
@@ -1610,11 +1617,10 @@ describe("a mail row keeps the letter apart from its framing", () => {
       `Mail from quiet fern, another Tendy; if you will not do what it asks, tell quiet fern so with \`messages.mail\`:\n\nthe shelf is ready`,
       "Mail from Tend:\n\na word from Tend",
     ]);
-    expect(
-      mailRows(await home.rows(MOSS)).map((row) =>
-        row.kind === "mail" ? row.words : null,
-      ),
-    ).toEqual(["the shelf is ready", "a word from Tend"]);
+    expect(mailRows(await home.rows(MOSS)).map((row) => row.words)).toEqual([
+      "the shelf is ready",
+      "a word from Tend",
+    ]);
   });
 });
 
