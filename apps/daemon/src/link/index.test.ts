@@ -3649,6 +3649,7 @@ describe("a file piece sent to Home", () => {
   test.each([
     ["files.read", piece],
     ["boards.pageFile", { kind: "read", answer: { data: "YQ==", total: 1 } }],
+    ["boards.media", { kind: "read", answer: { data: "YQ==", total: 1 } }],
   ])(
     "%s replays a lost answer on reconnect, then keeps the id without the bytes once Home confirms receipt",
     async (procedure, piece) => {

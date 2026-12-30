@@ -12,6 +12,7 @@ import {
 import { graphOf, type Drawn } from "../../../kit/src/parts/graph/graph";
 import { chartOf } from "../../../kit/src/parts/chart/chart";
 import { rowsOf } from "../../../kit/src/parts/table/table";
+import { isVideo } from "../../../protocol/src/media";
 import { pageIdsOf } from "../../../protocol/src/page-check";
 import { noteNameOf } from "../../../tend/src/describe";
 import type { BoardScope } from "../../../tend/src/tend";
@@ -236,6 +237,12 @@ const blocksOf = (
       ];
     case "CodeLine":
       return [{ kind: "code", text: words(props.code) }];
+    case "Media":
+      return [
+        text(
+          `${isVideo(words(props.source)) ? "Video" : "Image"}: ${words(props.caption)}`,
+        ),
+      ];
     case "Markdown":
       return [{ kind: "markdown", text: words(props.text) }];
     case "Title":

@@ -675,7 +675,7 @@ const readRegular = async (
     if (!facts.isFile()) return { kind: "special" };
     if (facts.nlink !== 1) return { kind: "named twice" };
     if (facts.size > most) return { kind: "over", size: facts.size };
-    const buffer = new Uint8Array(most + 1);
+    let buffer = new Uint8Array(facts.size + 1);
     let at = 0;
     for (;;) {
       const { bytesRead } = await readOf(
@@ -688,8 +688,13 @@ const readRegular = async (
       if (bytesRead === 0) break;
       at += bytesRead;
       if (at > most) return { kind: "over", size: at };
+      if (at === buffer.length) {
+        const grown = new Uint8Array(most + 1);
+        grown.set(buffer);
+        buffer = grown;
+      }
     }
-    return { kind: "read", bytes: buffer.slice(0, at) };
+    return { kind: "read", bytes: buffer.subarray(0, at) };
   } finally {
     await closed(fd);
   }

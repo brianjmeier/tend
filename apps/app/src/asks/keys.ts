@@ -196,7 +196,8 @@ export const useAskKeys = (ask: AskView, answering: Answering) => {
     const writing = target.matches(FIELD);
     if (sending && !writing) return;
     if (writing && (shiftKey || (key !== "Enter" && key !== "Escape"))) return;
-    const onCard = target === currentTarget || target.matches(QUESTION);
+    const onCard =
+      target === currentTarget || target.matches(`${QUESTION}, video`);
     if (!writing && !onCard && !target.matches(CHOICES)) return;
     if (!hasTheKeys(currentTarget)) return;
     const rows = [...currentTarget.querySelectorAll<HTMLElement>(QUESTION)];

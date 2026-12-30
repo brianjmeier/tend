@@ -108,6 +108,7 @@ import { MachinesSection } from "./parts/machinessection/machinessection";
 import { JobSection } from "./parts/jobsection/jobsection";
 import { ToolkitJobs } from "./parts/toolkitjobs/toolkitjobs";
 import { Ask } from "./parts/ask/ask";
+import { Media } from "./parts/media/media";
 
 const GARDEN_PARTS = [
   Stack,
@@ -166,6 +167,7 @@ const GARDEN_PARTS = [
   SourceMark,
   CodeLine,
   Markdown,
+  Media,
   Table,
   Chart,
   Graph,
@@ -286,6 +288,7 @@ export const STATIC_NOTE_PARTS: readonly Part[] = [
   Label,
   Text,
   Markdown,
+  Media,
   CodeLine,
 ];
 

@@ -17,6 +17,7 @@ import {
   SEGMENT_BYTES,
   list,
   text,
+  mediaIdsIn,
   struct,
   nullable,
   at,
@@ -4600,7 +4601,7 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
       `${code}/roles/builder.ts`,
       builder.replace(
         `"reach.name"`,
-        `"reach.name", "board.page", "board.threads", "board.reply", "board.resolve"`,
+        `"reach.name", "board.page", "board.note", "board.threads", "board.reply", "board.resolve"`,
       ),
     );
     return code;
@@ -4683,6 +4684,46 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
       ],
     ]);
     expect(read).toEqual(PAGE_READ);
+  });
+
+  test("a video on its board stays on devbox and plays through Home, which keeps no copy", async () => {
+    const pair = await linkedPairOn(
+      await boardCode(),
+      BUILT,
+      FAKE_REPO,
+      "yolo",
+      "dialing",
+    );
+    const { far, token } = await farBuilder(pair, "yolo");
+    const clip = `${await scratch()}/demo.webm`;
+    await writeFile(clip, new Uint8Array([26, 69, 223, 163]));
+    const drawn = await tool(pair.far(), token, "board.note", {
+      name: "demo",
+      title: "Motion",
+      statements: `Media("${clip}", "Switching tabs")`,
+    });
+    const boardOf = (data: Data): string =>
+      data.descriptions.find((one) => one.tendy === far)?.text ?? "";
+    const seen = await dataUntil(
+      pair.home,
+      (data) => mediaIdsIn(boardOf(data)).length > 0,
+    );
+    const [media] = mediaIdsIn(boardOf(seen));
+    const read = (tendy: TendyId) =>
+      rpc(pair.home, "boards.media", pair.home.app, {
+        tendy,
+        media: media!,
+        at: 0,
+      });
+    const played = await read(far);
+    const own = await read(await homeOf(pair.home));
+    await pair.stop();
+    expect(drawn.kind).toBe("done");
+    expect(played).toEqual({
+      status: 200,
+      body: { data: "GkXfow==", total: 4 },
+    });
+    expect(own.status).not.toBe(200);
   });
 
   test("a tool it calls draws a region, named as that tool's toolkit, and it proposes one; the person locks at Home, and Home's data shows the board devbox keeps for it, which Home's state document does not hold", async () => {

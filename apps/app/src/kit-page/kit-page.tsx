@@ -236,6 +236,14 @@ const kitPageShown = (tendy: TendyId, page: PageId): PageShown =>
   KIT_PAGE_BODIES.get(pageKey(tendy, page)) ?? NOT_IN_THE_KIT;
 
 const KIT_PAGES: PageBook = {
+  media: (_tendy, _media, show) => {
+    show({
+      kind: "ready",
+      url: new URL("../face/assets/tendy-sage-dense.webp", import.meta.url)
+        .href,
+    });
+    return () => {};
+  },
   shown: kitPageShown,
   want: () => {},
   retry: () => {},

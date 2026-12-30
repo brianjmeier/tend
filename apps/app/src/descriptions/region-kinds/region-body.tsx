@@ -233,7 +233,7 @@ function ReferencedRegion({
       <LiveData live={{ ...live, here: garden, inView: GARDEN_IN_VIEW }}>
         {note !== undefined ? (
           note.kind === "drawn" && drawNote !== null ? (
-            drawNote(note.text)
+            drawNote(note.text, garden)
           ) : (
             <p className="m-0 text-meta text-muted">
               {note.kind === "open"

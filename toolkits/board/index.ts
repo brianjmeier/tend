@@ -583,7 +583,7 @@ export default defineToolkit({
       call: async (tend, input) => tend.describe(input.statements),
     },
     note: {
-      says: `Draws a visual card on your own board for the work at hand. Draw first when explaining a system, walking through code, comparing options or reporting progress, without waiting to be asked. For a choice you ask with messages.ask, put the comparison in its visual argument instead of making a separate note. Use chat alone for quick clarifications and one-line answers. Write one OpenUI Lang part or several statements starting with \`root =\`. Read your visual-kit skill to choose a layout. Call board.kit for exact signatures and examples. Use a Diagram for flows and architecture. Trace the path through the parts a change affects. Avoid paired Before and After text boxes. Never draw ASCII diagrams in chat or Markdown. ${dataSentences(calledIn)} ${NOTE_NAME_WORDS} A change that should last beyond this piece of work, such as a new way to show every review from now on, is a proposal, made with board.add or board.show. Take a note off with board.erase when the work it was for is done.`,
+      says: `Draws a visual card on your own board for the work at hand. Draw first when explaining a system, walking through code, comparing options or reporting progress, without waiting to be asked. For a choice you ask with messages.ask, put the comparison in its visual argument instead of making a separate note. Use chat alone for quick clarifications and one-line answers. Write one OpenUI Lang part or several statements starting with \`root =\`. Read your visual-kit skill to choose a layout. Call board.kit for exact signatures and examples. Use a Diagram for flows and architecture. Show a video or an image from your machine with Media("/absolute/path.mp4", caption); the person plays it on the board. Trace the path through the parts a change affects. Avoid paired Before and After text boxes. Never draw ASCII diagrams in chat or Markdown. ${dataSentences(calledIn)} ${NOTE_NAME_WORDS} A change that should last beyond this piece of work, such as a new way to show every review from now on, is a proposal, made with board.add or board.show. Take a note off with board.erase when the work it was for is done.`,
       input: { name: "string", title: "string", statements: "string" },
       onlyReads: false,
       reachesTendies: false,
@@ -623,7 +623,7 @@ export default defineToolkit({
       },
     },
     kit: {
-      says: `Answers concise OpenUI Lang signatures and copy-pasteable recipes for composing visual notes with board.note, by topic (${KIT_TOPICS.join(", ")}). Call it whenever you need exact argument order for Diagram, Code, Compare, Branches, Split, or live work-status parts.`,
+      says: `Answers concise OpenUI Lang signatures and copy-pasteable recipes for composing visual notes with board.note, by topic (${KIT_TOPICS.join(", ")}). Call it whenever you need exact argument order for Diagram, Code, Compare, Branches, Split, Media (a video or an image), or live work-status parts.`,
       input: { topic: { type: "string", enum: KIT_TOPICS } },
       onlyReads: true,
       calledBy: "anyone",

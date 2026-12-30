@@ -10,6 +10,7 @@ export const KIT_TOPICS = [
   "diff",
   "compare",
   "branches",
+  "media",
   "work",
 ] as const;
 
@@ -108,6 +109,14 @@ export const VISUAL_KIT_RECIPES = {
       'pick = Ask("location", "Where should the sensor go?", [["Orchard", "Prioritize frost detection.", ""], ["Hilltop", "Prioritize wind data.", ""]], "sensor installation", "", 60, [optA, optB])',
     ].join("\n"),
   },
+  media: {
+    title: "A clip and the frame to look at",
+    statements: [
+      'root = Stack("cards", [clip, frame])',
+      'clip = Media("/tmp/gate-opens.mp4", "The gate opens as the van arrives")',
+      'frame = Media("/tmp/gate-stuck.png", "Where it used to stop")',
+    ].join("\n"),
+  },
   work: {
     title: "Field survey progress, dependencies and grouped tasks",
     statements: [
@@ -182,6 +191,14 @@ const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
     "Standalone board.note example. For messages.ask, use the branches alone without pick; the question already holds the choices.",
     VISUAL_KIT_RECIPES.branches.statements,
   ].join("\n"),
+  media: [
+    'Media("/absolute/path.mp4", caption)  // an image, or a video that loads and plays in place when the person presses play, on the board and on their phone',
+    "Tend copies the file when you draw it, so draw again after you change it. It takes PNG, JPEG, GIF, WebP, AVIF, MP4, M4V, MOV and WebM up to 64 MiB; an H.264 MP4 plays everywhere. Save a file from the web first. An image written into an HTML page works too, but a video there never plays.",
+    "To ask about what it shows, put Media in the visual of messages.ask, or beside an Ask in a note.",
+    "",
+    "Example:",
+    VISUAL_KIT_RECIPES.media.statements,
+  ].join("\n"),
   work: [
     'Risks([["the risk", "what prevents it", "prevented" | "open" | "yours"]])  // worst first; "" for the prevention of an open risk, "yours" where the person judges it',
     'Compose Reading(name, value, note, trend), Meter(words, done, of), Diagram (with TendyNode), Board(name, [Column(name, [Card(...)])]), Table(name, columns, rowsOrGroups, opensFirst), Chart(name, "line" | "bars", up, columns, rows), Graph(name, nodes, edges), Explain(8 fields).',
@@ -252,6 +269,7 @@ For a one-time explanation, draw a note instead. For a child’s pending questio
 - **Comparing two concrete views of a system** → \`Compare("...", [Side("Before", "plain", [...]), Side("After", "good", [...])])\` or \`change\` marks (\`"added"\`, \`"removed"\`, \`"changed"\`) directly on \`Diagram\` / \`Code\`
 - **"Should we do X or Y?" / "help me think through the trade-offs" / "compare approaches" / iterating design versions (v1 → v2)** → \`Branches("...", "options" | "versions", [Branch(...), Branch(...)])\` for exploring alternatives in depth. Use a \`Table\` when the same facts matter for every option. Only in a standalone board note can you add an \`Ask(..., [optA, optB])\` beside the branches.
 - **"What's going on?" / "where is the release train stuck?" / live work status** → \`Stack\` combining \`Reading\` / \`Meter\`, \`Diagram\` with \`TendyNode\` or \`Graph\`, \`Board\`/\`Column\`, or folded \`Table\`. Put a value that changes without you (a check, a state, where one of your asks stands) in a \`Fact\`, never in your own words. Use \`Explain\` only for a single change/finding brief, never for comparing competing options.
+- **"Show me the recording / screenshot / demo"** → \`Media("/absolute/path.mp4", "what to look for")\` plays a video or shows an image in the note itself
 - **"Chart / graph / plot X over time" / numbers across days, weeks or things** → \`Chart("...", "line" | "bars", "what the numbers count", ["Day", "Line one", ...], [["18 Nov", 40, ...], ...])\`: numbers on both axes, each value on hover, a key for two lines or more. Never draw a chart as an image, a page or ASCII.
 
 ## Explain a change visually

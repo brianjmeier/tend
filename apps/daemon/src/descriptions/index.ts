@@ -1,5 +1,6 @@
 import {
   decodeWith,
+  mediaIdsIn,
   list,
   struct,
   text,
@@ -48,6 +49,7 @@ import {
   type WrittenBy,
 } from "../../../../packages/tend/src/drawn-asks";
 import {
+  directKeysUnder,
   directKeysUnderIfIndexed,
   type Change,
   type Doc,
@@ -127,6 +129,12 @@ export type Taken =
 export type UnreadTold = { readonly tendy: TendyId; readonly answer: Answer };
 
 const DESCRIPTIONS_PREFIX = "descriptions/";
+
+export const describedMediaIn = (doc: Doc): readonly string[] =>
+  directKeysUnder(doc, DESCRIPTIONS_PREFIX).flatMap((key) =>
+    mediaIdsIn(JSON.stringify(doc.part(key))),
+  );
+
 const descriptionKeys = new Map<TendyId, PartKey>();
 
 const descriptionKey = (tendy: TendyId): PartKey => {

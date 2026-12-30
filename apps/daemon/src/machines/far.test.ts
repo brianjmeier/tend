@@ -1159,6 +1159,10 @@ describe("a call from a peer is judged after this daemon has read what the peer 
           kind: "read",
           answer: { data: "YQ==", total: 1 },
         })),
+        reading("boards.media", "app", async () => ({
+          kind: "read",
+          answer: { data: "YQ==", total: 1 },
+        })),
       ],
       {
         machine: devbox,
@@ -1179,7 +1183,7 @@ describe("a call from a peer is judged after this daemon has read what the peer 
     );
   };
 
-  test("a page and each piece of its file are answered at once, never waiting for a listing", async () => {
+  test("a page, each piece of its file and of a video are answered at once, never waiting for a listing", async () => {
     const g = gate();
     const peer = machineReads(g.listed);
     const page = PageId.spelled("sowing");
@@ -1198,11 +1202,22 @@ describe("a call from a peer is judged after this daemon has read what the peer 
       await pending(
         read("boards.pageFile", { tendy: ASH, page, hash: "a", at: 0 }),
       ),
+      await pending(
+        read("boards.media", {
+          tendy: ASH,
+          media: `media-${"a".repeat(64)}.mp4`,
+          at: 0,
+        }),
+      ),
     ];
     await g.keepShut();
     expect([answers, g.asked]).toEqual([
       [
         { kind: "answered", value: { kind: "read", answer: SOWN } },
+        {
+          kind: "answered",
+          value: { kind: "read", answer: { data: "YQ==", total: 1 } },
+        },
         {
           kind: "answered",
           value: { kind: "read", answer: { data: "YQ==", total: 1 } },

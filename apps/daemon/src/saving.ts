@@ -15,6 +15,7 @@ import {
   type TendyId,
 } from "../../../packages/protocol/src/index";
 import { staticNote } from "../../../packages/kit/src/index";
+import { mediaIn } from "../../../packages/kit/src/media";
 import { done, refused } from "../../../packages/tend/src/answers";
 import type { Store } from "../../../packages/tend/src/tend";
 import {
@@ -53,6 +54,14 @@ const pending = (asks: readonly Call[], input: SaveAsked) =>
 const GONE =
   "This draft is no longer on the board. Ask the Builder for a fresh proposal.";
 
+const explained = (statements: string): ReturnType<typeof staticNote> =>
+  mediaIn(statements)?.length === 0
+    ? staticNote(statements)
+    : {
+        kind: "refused",
+        why: "A proposal to save shows no images or videos. Put them in a note with board.note.",
+      };
+
 export const checkExplanation = async (
   store: Store,
   id: TendyId,
@@ -61,7 +70,7 @@ export const checkExplanation = async (
   const read = readProposal(await store.get(saveKey(id)));
   if (read.kind === "refused" || read.value.revision !== revision)
     return refused("gone", GONE);
-  const visual = staticNote(read.value.explanation.statements);
+  const visual = explained(read.value.explanation.statements);
   return visual.kind === "refused" ? refused("invalid", visual.why) : null;
 };
 
@@ -184,7 +193,7 @@ export const savingOn = (ports: Ports) => {
       !pending(ports.asks(), input)
     )
       throw new Error(GONE);
-    const visual = staticNote(draft.explanation.statements);
+    const visual = explained(draft.explanation.statements);
     if (visual.kind === "refused") throw new Error(visual.why);
     const explanation = { ...draft.explanation, statements: visual.text };
     const shown =
