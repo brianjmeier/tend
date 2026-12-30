@@ -51,6 +51,7 @@ import {
   type TendyId,
   type Until,
   type WaitingCall,
+  type WorkState,
 } from "../../../../packages/protocol/src/index";
 import {
   boxAnswerOf,
@@ -524,6 +525,19 @@ const inLine = (queued: readonly QueuedSay[]): readonly QueuedSay[] => [
   ...queued.filter((one) => one.waits.kind === "steering"),
   ...queued.filter((one) => one.waits.kind !== "steering"),
 ];
+
+const onTheWay = (queued: readonly QueuedSay[]): readonly QueuedSay[] =>
+  queued.filter((one) => one.waits.kind !== "fyi");
+
+const aboutToBegin = (
+  state: WorkState,
+  queued: readonly QueuedSay[],
+): boolean =>
+  state.kind !== "working" &&
+  state.kind !== "waitingOnYou" &&
+  queued.some(
+    ({ waits }) => waits.kind === "queued" || waits.kind === "steering",
+  );
 
 const messagesWords = (
   count: number,
@@ -1019,7 +1033,8 @@ export function Talk({
 
   const [backRefusal, setBackRefusal] = useState<string | null>(null);
   const [forking, setForking] = useState(false);
-  const settled = !unsettled(tendy.state, queued.length);
+  const coming = onTheWay(queued);
+  const settled = !unsettled(tendy.state, coming.length);
   const going = held.goingBack;
   const pointed =
     transcript.kind === "read" && epoch !== null && settled && going === null
@@ -1518,7 +1533,7 @@ export function Talk({
     (withdrawn) => onHeld((was) => intoBox(was, together(withdrawn))),
     refused,
   );
-  const stoppable = turnLive || queued.length > 0;
+  const stoppable = turnLive || coming.length > 0;
   const escapeStops = escStops(
     offers.stopTurns,
     data,
@@ -1539,7 +1554,7 @@ export function Talk({
   };
   const nothingOnTheWay =
     sends.length === 0 &&
-    queued.length === 0 &&
+    coming.length === 0 &&
     unheld.length === 0 &&
     !pending(going);
   const cutOff = lastRead(hosting)?.continues ?? false;
@@ -1849,7 +1864,7 @@ export function Talk({
                 starting={starting}
               />
             ) : null}
-            {compacting || (!working && queued.length > 0) ? (
+            {compacting || aboutToBegin(tendy.state, queued) ? (
               <div className="pt-2 @container">
                 <TailLoader
                   word={
