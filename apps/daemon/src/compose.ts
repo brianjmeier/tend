@@ -2551,6 +2551,10 @@ const composeIn = async (
     life: life.signal,
     report,
   });
+  runtime.scope("writes").own(async () => {
+    await letters.drain();
+    await talks.drain();
+  });
   const agreed = movesOn({
     world,
     roster: showing.roster,

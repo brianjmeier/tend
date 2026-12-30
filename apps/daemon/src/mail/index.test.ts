@@ -957,6 +957,36 @@ describe("mail for a Tendy with no run is parked in its folder", () => {
     ]);
   });
 
+  test("mail whose wake is still under way as the daemon stops is parked without waiting for that wake, and the next daemon delivers it", async () => {
+    const { home } = await oneMachine([FERN, MOSS]);
+    const waking = Promise.withResolvers<void>();
+    home.wake = () => {
+      waking.resolve();
+      return new Promise<never>(() => {});
+    };
+    const sent = home.mail.send(
+      by(FERN),
+      MOSS.id,
+      "as you stop",
+      null,
+      ABOUT_NOTHING,
+    );
+    await waking.promise;
+    home.life.abort();
+    await home.mail.drain();
+    expect(await sent).toMatchObject({
+      kind: "queued",
+      condition: {
+        waitsFor: `${MOSS.id} to have a run on ${HOME}: the daemon is stopping`,
+      },
+    });
+    await home.restart();
+    const program = await home.open(MOSS);
+    expect(
+      program.deliveries().map((delivery) => delivery.text.split("\n\n")[1]),
+    ).toEqual(["as you stop"]);
+  });
+
   test("a daemon that stops before then loses none: the next one finds it again", async () => {
     const { home } = await oneMachine([FERN, MOSS]);
     await home.mail.send(by(FERN), MOSS.id, "first", null, ABOUT_NOTHING);

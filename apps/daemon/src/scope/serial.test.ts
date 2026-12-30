@@ -48,6 +48,29 @@ test("keys progress independently, but a turn across all keys waits for earlier 
   await Promise.all([all, last]);
 });
 
+test("a queue is quiet only once the work its own work queued has ended too, across all keys and in one", async () => {
+  const run = serially<string>();
+  const held = Promise.withResolvers<void>();
+  const order: string[] = [];
+  const first = run.on("elm", async () => {
+    await held.promise;
+    order.push("first");
+    void run.on("ash", async () => {
+      order.push("queued by the first");
+      void run(async () => order.push("queued by that"));
+    });
+  });
+  const quiet = run.quiet().then(() => order.push("quiet"));
+  held.resolve();
+  await Promise.all([first, quiet]);
+  expect(order).toEqual([
+    "first",
+    "queued by the first",
+    "queued by that",
+    "quiet",
+  ]);
+});
+
 test("when a new job takes over a key, the old job finishing cannot clear it", async () => {
   const jobs = inFlight<string, void>();
   const first = Promise.withResolvers<void>();

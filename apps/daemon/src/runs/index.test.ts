@@ -225,6 +225,34 @@ describe("runs", () => {
     await runtime.dispose();
   });
 
+  test("a launch being planned as the daemon stops is refused in words, not thrown, and starts no program", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const program = fakeProgram(
+      "claude-code",
+      ProgramName.spelled("stand-in"),
+      NONE,
+      fake.world,
+    );
+    const { runtime, kept } = composed(fake.world, program, true);
+    const launching = kept.launch({
+      tendy: BUILDER,
+      tools: ["files.give"],
+      worktree: null,
+      skills: [],
+      brief: "build it",
+      route: STAND_IN,
+      home: STAND_IN,
+      resume: null,
+      history: "new",
+    });
+    const stopping = runtime.dispose();
+    expect([await launching, program.launches()]).toEqual([
+      { kind: "refused", why: "the daemon is stopping" },
+      [],
+    ]);
+    await stopping;
+  });
+
   test("a launch draws the run's credential and folders and starts the helper with the credential in its environment", async () => {
     const fake = fakeWorld(FAKE_START);
     const program = fakeProgram(
