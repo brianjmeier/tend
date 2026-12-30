@@ -2,26 +2,30 @@ import { expect, test } from "bun:test";
 
 import type { PickedCredential } from "./picks";
 import {
-  credentialOf,
   heldBy,
+  keyName,
   programHolds,
   providerOf,
   runsOnKey,
-  type HeldBy,
+  signInName,
 } from "./sign-ins";
 
-const EVERY: readonly HeldBy[] = [
-  { kind: "program" },
-  { kind: "signIn", provider: "openai-codex" },
-  { kind: "folder", name: "work" },
-  { kind: "key", id: "0123456789abcdef" },
-  { kind: "name", name: "team-base" },
+const EVERY: readonly PickedCredential[] = [
+  { kind: "own" },
+  { kind: "tag", name: signInName("openai-codex") },
+  { kind: "home", name: "work" },
+  { kind: "tag", name: keyName("0123456789abcdef") },
+  { kind: "tag", name: "team-base" },
 ];
 
-test("every kind of sign-in is written as one credential and read back as itself", () => {
-  expect(EVERY.map((one) => heldBy(credentialOf(one)))).toEqual([...EVERY]);
-  const written = EVERY.map((one) => JSON.stringify(credentialOf(one)));
-  expect(new Set(written).size).toBe(EVERY.length);
+test("every kind of sign-in is read back from its saved name", () => {
+  expect(EVERY.map(heldBy)).toEqual([
+    { kind: "program" },
+    { kind: "signIn", provider: "openai-codex" },
+    { kind: "folder", name: "work" },
+    { kind: "key", id: "0123456789abcdef" },
+    { kind: "name", name: "team-base" },
+  ]);
 });
 
 test("credentials an earlier Tend saved keep their meaning", () => {
@@ -43,10 +47,11 @@ test("credentials an earlier Tend saved keep their meaning", () => {
 
 test("a credential is either held by the program, a folder of its own, or a key", () => {
   expect(
-    EVERY.map((one) => {
-      const credential = credentialOf(one);
-      return [one.kind, programHolds(credential), runsOnKey(credential)];
-    }),
+    EVERY.map((credential) => [
+      heldBy(credential).kind,
+      programHolds(credential),
+      runsOnKey(credential),
+    ]),
   ).toEqual([
     ["program", true, false],
     ["signIn", true, false],

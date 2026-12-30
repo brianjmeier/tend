@@ -198,7 +198,7 @@ export const accounts = (options: AccountsOptions): Accounts => {
     const entry = entryOf(program);
     const keys = entry === null ? null : adapters[entry.kind].auth.keys;
     return {
-      keys: keys === null ? null : { address: keys.address },
+      keys: keys?.taken ?? null,
       named: models.accounts().flatMap(({ account, api }) => {
         const tag = keyNameOf(account.credential);
         return account.program === program && tag !== null
@@ -224,6 +224,10 @@ export const accounts = (options: AccountsOptions): Accounts => {
     const takes = entry === null ? null : takesOf(entry);
     return takes?.kind === "home" && takes.home.signIn !== null;
   };
+  const signsBackIn = ({ program, credential }: Account): boolean => {
+    const { kind } = heldBy(credential);
+    return (kind === "program" || kind === "folder") && startsSignIn(program);
+  };
   const retryable = (): readonly RetryOffer[] =>
     programs()
       .flatMap(accountsOf)
@@ -231,7 +235,7 @@ export const accounts = (options: AccountsOptions): Accounts => {
         const spent = models.spent({ program, credential });
         return (credential.kind === "own" || credential.kind === "home") &&
           spent !== null &&
-          (retryableQuota(spent) || !startsSignIn(program))
+          (retryableQuota(spent) || !signsBackIn({ program, credential }))
           ? [{ program, account: credential, spent }]
           : [];
       });
@@ -240,8 +244,7 @@ export const accounts = (options: AccountsOptions): Accounts => {
     const rows = await Promise.all(
       accountsOf(entry).map((account) => rowOf(account, takes)),
     );
-    const signsIn: SignsIn =
-      takes.kind === "home" && takes.home.signIn !== null ? "here" : "none";
+    const signsIn: SignsIn = startsSignIn(entry.name) ? "here" : "none";
     const keys = publicKeys(models.accounts()).filter(
       (k) => k.program === entry.name,
     );
@@ -298,11 +301,11 @@ export const accounts = (options: AccountsOptions): Accounts => {
     const wrong = nameRefusal(name);
     if (wrong !== null) return refused("invalid", wrong);
     const credential: Added = {
-      kind: takes.kind,
+      kind: "home",
       name: CredentialName.spelled(name),
     };
     const answer = await models.addAccount(program, credential);
-    if (answer.kind !== "done" || takes.kind !== "home") return answer;
+    if (answer.kind !== "done") return answer;
     const prepared = await prepareHome(
       takes.home,
       program,
@@ -348,7 +351,7 @@ export const accounts = (options: AccountsOptions): Accounts => {
       ? ({ kind: "found", account: itsOwn } as const)
       : named(program, target.kind === "own" ? "" : target.name);
     if (found.kind === "refused") return refused("invalid", found.why);
-    if (spent.window === SIGNED_OUT && !startsSignIn(program)) {
+    if (spent.window === SIGNED_OUT && !signsBackIn(found.account)) {
       await models.signedIn(found.account);
       return done("retrying", spent.window);
     }

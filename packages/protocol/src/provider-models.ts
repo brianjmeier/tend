@@ -59,8 +59,11 @@ export const modelMatch = message({
 export type ModelMatch = MessageOf<typeof modelMatch>;
 export const readModelMatches = (value: Json) =>
   decodeWith(list(modelMatch), value);
-export const matchEvidence = (m: ModelOffer) =>
-  markOf([
+const evidences = new WeakMap<ModelOffer, string>();
+export const matchEvidence = (m: ModelOffer): string => {
+  const known = evidences.get(m);
+  if (known !== undefined) return known;
+  const evidence = markOf([
     m.name,
     m.route,
     m.context,
@@ -69,6 +72,9 @@ export const matchEvidence = (m: ModelOffer) =>
     m.images,
     [...m.efforts].sort(),
   ]);
+  evidences.set(m, evidence);
+  return evidence;
+};
 
 const claudeId = (family: string, major: string, minor?: string): ModelId =>
   ModelId.spelled(
@@ -137,8 +143,16 @@ const namesItsProvider = (m: ModelOffer): boolean =>
 const listingOf = (provider: string, m: ModelOffer): string =>
   namesItsProvider(m) ? ownListing(provider) : provider;
 
-export const separateFrom = (listing: string, m: ModelOffer): ModelId =>
-  ModelId.spelled("separate." + markOf([listing, m.id, matchEvidence(m)]));
+const separates = new WeakMap<ModelOffer, Map<string, ModelId>>();
+export const separateFrom = (listing: string, m: ModelOffer): ModelId => {
+  const known = separates.get(m) ?? new Map<string, ModelId>();
+  separates.set(m, known);
+  const id =
+    known.get(listing) ??
+    ModelId.spelled("separate." + markOf([listing, m.id, matchEvidence(m)]));
+  known.set(listing, id);
+  return id;
+};
 
 const reviewOf = (
   program: ProgramName,
@@ -175,11 +189,12 @@ export function modelIdentity(
     return pending();
   if (
     identity === m.id &&
+    !namesItsProvider(m) &&
     !/(?:\d+[.-]\d+|\d{8}|^gpt-\d+(?:-mini|-nano)?$|^claude-[a-z]+-\d+$)/i.test(
       identity,
     )
   )
-    return namesItsProvider(m) ? m.id : separateFrom(listing, m);
+    return separateFrom(provider, m);
   return identity;
 }
 

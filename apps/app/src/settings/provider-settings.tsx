@@ -19,10 +19,7 @@ import {
 import { FIELD } from "../kit/field";
 import {
   catalogRows,
-  isDefaultModel,
-  nameFor,
-  rowFor,
-  servedFor,
+  modelShown,
   ProviderPicker,
   providerWords,
   selectionUnder,
@@ -67,9 +64,9 @@ export function ModelDefaults({
     id === null ? name : (roles.find((r) => r.value === id)?.label ?? id);
   const modelWords = (id: ModelId) => {
     for (const one of [options, ...elsewhere]) {
-      if (isDefaultModel(one, id)) return null;
-      const row = rowFor(one, id);
-      if (row) return subLine([nameFor(row), servedFor(row)]);
+      const shown = modelShown(one, id);
+      if (shown === "default") return null;
+      if (shown) return subLine([shown.name, shown.served]);
     }
     return id.startsWith("separate.") ? "A model no provider lists now" : id;
   };

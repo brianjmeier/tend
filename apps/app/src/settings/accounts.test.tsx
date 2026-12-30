@@ -1518,7 +1518,11 @@ test("a local API key is submitted once and only the label and endpoint return i
   const calls: AccountCalls = {
     ...backing.calls,
     providers: async () => ({
-      keys: { address: "asked" },
+      keys: {
+        kind: "asked",
+        name: "Anthropic API",
+        address: "https://api.anthropic.com",
+      },
       providers: [],
       named: [],
     }),
@@ -1627,7 +1631,7 @@ test("a key for Pi names its provider and asks for no address, and is listed wit
       },
     ],
     providers: async () => ({
-      keys: { address: "known" },
+      keys: { kind: "known" },
       named:
         inputs.length === 0
           ? []

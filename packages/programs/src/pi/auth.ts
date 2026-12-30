@@ -1,39 +1,24 @@
-import { isRecord, type SignedInHow } from "../../../protocol/src/index";
+import {
+  isRecord,
+  keepsSecretsPrivate,
+  type SignedInHow,
+} from "../../../protocol/src/index";
 import type { World } from "../../../world/src/index";
-import { managed, readJson, signInsIn, type ProgramAuth } from "../auth";
+import { managed, signInsIn, type ProgramAuth } from "../auth";
+import { fieldsOf, type Fields } from "../fields";
+import { personalHome } from "../home";
+import { configAt } from "../mcp";
 import { HOME } from "./launch";
 
-const read = async (
-  world: Pick<World, "files" | "env">,
-  file: string,
-): Promise<unknown> => {
-  const home = world.env.var("HOME");
-  const folder =
-    world.env.var(HOME.variable) ??
-    (home === null ? null : `${home}/${HOME.under}`);
-  return folder === null ? null : readJson(world, `${folder}/${file}`);
+type Reads = Pick<World, "files" | "env">;
+
+const read = async (world: Reads, file: string): Promise<Fields> => {
+  const home = personalHome(HOME, world.env);
+  return home === null ? {} : configAt(world, `${home.primary}/${file}`);
 };
 
-const configured = async (
-  world: Pick<World, "files" | "env">,
-): Promise<Record<string, unknown>> => {
-  const models = await read(world, "models.json");
-  const providers = isRecord(models) ? models.providers : null;
-  return isRecord(providers) ? providers : {};
-};
-
-const LOOPBACK = ["localhost", "127.0.0.1", "[::1]"];
-
-const keepsKeysPrivate = (address: string): boolean => {
-  if (!URL.canParse(address)) return false;
-  const { protocol, username, password, hostname } = new URL(address);
-  return (
-    !username &&
-    !password &&
-    (protocol === "https:" ||
-      (protocol === "http:" && LOOPBACK.includes(hostname)))
-  );
-};
+const configured = async (world: Reads): Promise<Fields> =>
+  fieldsOf((await read(world, "models.json")).providers);
 
 const addressesIn = (value: unknown): readonly string[] =>
   Array.isArray(value)
@@ -65,13 +50,15 @@ export const AUTH: ProgramAuth = {
     },
   },
   keys: {
-    address: "known",
-    endpoint: async (world, provider) => {
+    taken: { kind: "known" },
+    endpoint: async (world, { provider }) => {
+      if (provider === null)
+        return { kind: "none", why: "Choose the provider this key is for." };
       const own = (await configured(world))[provider];
       const addresses = [...new Set(addressesIn(own))];
       const [address = ""] = addresses;
       if (addresses.length === 0) return { kind: "endpoint", endpoint: "" };
-      if (!addresses.every(keepsKeysPrivate))
+      if (!addresses.every(keepsSecretsPrivate))
         return {
           kind: "none",
           why: "Pi reaches this provider at an address that is not https.",

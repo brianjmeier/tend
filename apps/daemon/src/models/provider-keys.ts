@@ -1,7 +1,7 @@
 import {
   SettingId,
-  credentialOf,
   heldBy,
+  keyName,
   type AddKeyOn,
   type Answer,
   type ProgramName,
@@ -20,12 +20,8 @@ import type { SecretStore } from "../settings/index";
 import { serially } from "../scope/serial";
 import type { Models } from "./index";
 
-const keyNamed = (id: string): CredentialName => {
-  const credential = credentialOf({ kind: "key", id });
-  return CredentialName.spelled(
-    credential.kind === "own" ? "" : credential.name,
-  );
-};
+const keyNamed = (id: string): CredentialName =>
+  CredentialName.spelled(keyName(id));
 
 const isNamed = (credential: Credential, label: string): boolean => {
   const held = heldBy(credential);
@@ -63,12 +59,7 @@ export function providerKeys(
           "Choose a program on this machine that is on and takes API keys.",
         );
       const { provider } = input;
-      if ((keys.address === "known") !== (provider !== null))
-        return refused("invalid", "Choose the provider this key is for.");
-      const given =
-        keys.address === "asked"
-          ? keys.endpoint(input.endpoint)
-          : await keys.endpoint(world, provider ?? "");
+      const given = await keys.endpoint(world, input);
       if (given.kind === "none") return refused("invalid", given.why);
       const { endpoint } = given;
       const label = input.name.trim();
@@ -134,10 +125,7 @@ export function providerKeys(
     const { keys } = adapters[entry.kind].auth;
     if (!keys || !entry.on || api.executable !== entry.executable)
       return "unusable";
-    const now =
-      keys.address === "asked"
-        ? keys.endpoint(api.endpoint)
-        : await keys.endpoint(world, api.provider ?? "");
+    const now = await keys.endpoint(world, api);
     if (now.kind === "none" || now.endpoint !== api.endpoint) return "unusable";
     const key = await store.read(secretId(name)).catch(() => null);
     return key

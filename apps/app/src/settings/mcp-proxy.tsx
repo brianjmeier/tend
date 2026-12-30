@@ -20,7 +20,7 @@ import {
   MCP_SIGN_IN_QUESTION,
   mcpProxyServersIn,
   mcpProxyServersRead,
-  opensAsSignIn,
+  keepsSecretsPrivate,
   sameMcpProxySignIn,
   SettingId,
   valueAt,
@@ -396,7 +396,7 @@ function useMcpSignIn(
         return fail("The server changed. Check its address and sign in again.");
       }
       const started = outcome.answer;
-      if (!opensAsSignIn(started.url)) {
+      if (!keepsSecretsPrivate(started.url)) {
         cancel();
         return fail("This server returned an unsafe sign-in address.");
       }

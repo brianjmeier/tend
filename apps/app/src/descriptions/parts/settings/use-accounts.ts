@@ -1,25 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
-  retryableQuota,
   type AccountSpent,
-  type KeysTaken,
   type ProgramName,
-  type ProgramAccounts,
-  type ProgramProvider,
   type ProgramProviders,
-  type RetryOffer,
 } from "../../../../../../packages/protocol/src/index";
 import { useTimers } from "../../../kit/timers";
 import { outcomeOf } from "../../../outcome";
-import type { AccountCalls } from "./accounts";
-
-type Listed = ProgramAccounts & {
-  readonly retries: readonly RetryOffer[];
-  readonly providers: readonly ProgramProvider[];
-  readonly takesKeys: KeysTaken | null;
-  readonly named: ProgramProviders["named"];
-};
+import type { AccountCalls, ListedAccounts } from "./accounts";
 
 const NO_PROVIDERS: ProgramProviders = {
   keys: null,
@@ -29,7 +17,7 @@ const NO_PROVIDERS: ProgramProviders = {
 
 export type Listing =
   | { readonly kind: "reading" }
-  | { readonly kind: "read"; readonly programs: readonly Listed[] }
+  | { readonly kind: "read"; readonly programs: readonly ListedAccounts[] }
   | { readonly kind: "refused"; readonly why: string };
 
 const RECHECK_MS = 60_000;
@@ -41,7 +29,10 @@ const still =
       ? { ...row, spent: null }
       : row;
 
-const current = (programs: readonly Listed[], now: number): Listing => ({
+const current = (
+  programs: readonly ListedAccounts[],
+  now: number,
+): Listing => ({
   kind: "read",
   programs: programs.map((program) => ({
     ...program,
@@ -71,12 +62,7 @@ export const useAccounts = (
     }
     const programs = outcome.answer;
     const canRetry = programs.some((p) =>
-      p.accounts.some(
-        (row) =>
-          row.kind !== "tag" &&
-          row.spent !== null &&
-          (retryableQuota(row.spent) || p.signsIn === "none"),
-      ),
+      p.accounts.some((row) => row.kind !== "tag" && row.spent !== null),
     );
     const offers = canRetry ? outcomeOf(await calls.retryable()) : null;
     if (request !== latest.current) return;

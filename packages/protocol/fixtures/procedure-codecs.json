@@ -1629,10 +1629,12 @@
         "struct": {
           "keys": {
             "nullable": {
-              "struct": {
-                "address": {
-                  "words": ["asked", "known"]
-                }
+              "union": {
+                "asked": {
+                  "name": "text",
+                  "address": "text"
+                },
+                "known": {}
               }
             }
           },

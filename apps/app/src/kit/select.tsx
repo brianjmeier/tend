@@ -3,7 +3,7 @@ import { useState, type KeyboardEvent, type SyntheticEvent } from "react";
 
 import { useFieldDescription } from "./field-description";
 import { cx, Icon } from "./icons";
-import { ITEM, POPUP } from "./menu";
+import { MENU_HEADING, ITEM, POPUP } from "./menu";
 
 const inside = (event: SyntheticEvent): void => event.stopPropagation();
 
@@ -133,7 +133,7 @@ export function Select({
               <Options options={options} />
               {groups.map((group) => (
                 <BaseSelect.Group key={group.name}>
-                  <BaseSelect.GroupLabel className="break-words px-[10px] pb-1 pt-1.5 text-group text-muted">
+                  <BaseSelect.GroupLabel className={MENU_HEADING}>
                     {group.name}
                   </BaseSelect.GroupLabel>
                   <Options options={group.options} />

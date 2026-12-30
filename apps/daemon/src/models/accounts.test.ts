@@ -992,3 +992,23 @@ test("a limited key, and a signed-out provider Tend cannot sign in to, can each 
   expect(held()).toEqual([null, null]);
   await b.writer.close();
 });
+
+test("a refused Claude Code key can be tried again, though the program itself signs in from here", async () => {
+  const b = await bench(ENTRIES, ADAPTERS);
+  const name = CredentialName.spelled("api.k1");
+  const key = { program: CLAUDE, credential: { kind: "tag" as const, name } };
+  await b.models.addAccount(CLAUDE, key.credential, {
+    label: "Team",
+    provider: null,
+    endpoint: "https://api.anthropic.com",
+    executable: "claude",
+  });
+  await b.models.mark(key, { kind: "signed-out" });
+  const held = () => b.accounts.providers(CLAUDE).named[0]?.spent ?? null;
+  expect(held()?.window).toBe("signed_out");
+  expect((await b.accounts.retry(CLAUDE, key.credential, held()!)).kind).toBe(
+    "done",
+  );
+  expect(held()).toBeNull();
+  await b.writer.close();
+});

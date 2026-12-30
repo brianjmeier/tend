@@ -20,7 +20,8 @@ import {
   type ProgramProvider,
   type ProgramProviders,
   type KeysTaken,
-  credentialOf,
+  signInName,
+  SIGNED_OUT_WINDOW,
   type PickedCredential,
   providerName,
   type SignInAccount,
@@ -34,16 +35,18 @@ import { TimeOfDay } from "../../../kit/time-field";
 import { SecretEntry } from "../../../kit/secret-entry";
 import { FIELD } from "../../../kit/field";
 import { cx } from "../../../kit/icons";
-import { FOCUS_RING, Press, ROW_PRESS, TYPED } from "../../../kit/primitives";
+import { FOCUS_RING, Press, TYPED } from "../../../kit/primitives";
 import { ComboboxFace, type HeldPress } from "./combobox-face";
 import { IN_THE_WINDOW, OverlaysIn } from "../../place";
 import { savedNoticeOf } from "../../../outcome";
 import { instantWords, type ViewerClock } from "../../../transcript/turn-time";
 import { LeadLine, Note } from "../../../settings/note";
-import { ROW_LINE, SUB } from "../../../settings/row";
+import { ROW_LINE } from "../../../settings/row";
 import { StatusRow, type RowStatus } from "../../../settings/status-row";
 import { RowLabel, subLine } from "../../../settings/row-label";
 import { ProgramMark } from "../../../kit/program-mark";
+import { countWords, ProgramTitle } from "../../../settings/program-title";
+import { hostOf } from "../../../../../../packages/view/src/phone-line";
 import type { StatusTone } from "../../../kit/status";
 import { MenuButton, menuGroups, type MenuItem } from "../../../kit/menu";
 import { useAccounts } from "./use-accounts";
@@ -131,8 +134,6 @@ export const accountCalls = (call: Call, machine: string): AccountCalls => ({
   cancelSignIn: (key) => call("accounts.signIn.cancel", { machine, key }),
 });
 
-const SIGNED_OUT = "signed_out";
-
 const STATE_WORDS = {
   signedIn: "signed in",
   signedOut: "signed out",
@@ -151,7 +152,7 @@ export const spentWords = (
   spent: AccountSpent,
   clock: Clock,
 ): string | null => {
-  if (spent.window === SIGNED_OUT) return null;
+  if (spent.window === SIGNED_OUT_WINDOW) return null;
   const frees =
     spent.until === null
       ? "no reset time given"
@@ -160,7 +161,7 @@ export const spentWords = (
 };
 
 const spentStatus = (spent: AccountSpent): RowStatus =>
-  spent.window === SIGNED_OUT
+  spent.window === SIGNED_OUT_WINDOW
     ? { tone: STATE_TONES.signedOut, words: STATE_WORDS.signedOut }
     : { tone: "warn", words: spent.reason ?? "limit reached" };
 
@@ -215,23 +216,7 @@ const programStanding = (accounts: ListedAccounts): RowStatus | null => {
   return { tone: STATE_TONES[state], words: STATE_WORDS[state] };
 };
 
-const providerOfKey = (
-  { named }: ListedAccounts,
-  tag: string,
-): string | null => {
-  const provider = named.find((one) => one.tag === tag)?.provider ?? null;
-  return provider === null ? null : providerName(provider);
-};
-
-const spentOn = (
-  { named }: ListedAccounts,
-  tag: string,
-): QuotaSnapshot | null => named.find((one) => one.tag === tag)?.spent ?? null;
-
 const UNDER_NAME = "row-inset-5.5";
-
-const hostOf = (endpoint: string): string =>
-  URL.canParse(endpoint) ? new URL(endpoint).host : endpoint;
 
 const OWN_ONLY = "Runs on the machine's own sign-in";
 
@@ -440,7 +425,7 @@ function AddForm({
 type Signable = Exclude<AccountRow, { readonly kind: "tag" }>;
 
 const signedOutBy = (spent: AccountSpent | null): boolean =>
-  spent !== null && spent.window === SIGNED_OUT;
+  spent !== null && spent.window === SIGNED_OUT_WINDOW;
 
 const offersSignIn = (row: Signable): boolean =>
   row.kind === "own"
@@ -531,9 +516,6 @@ function Account({
     />
   );
 }
-
-const countOf = (models: number): string =>
-  models === 1 ? "1 model" : `${models} models`;
 
 function TryAgain({ onPress }: { readonly onPress: () => void }) {
   return (
@@ -744,7 +726,7 @@ function ProviderSignIn({
           label={providerName(id)}
           sub={subLine([
             HOW_WORDS[how],
-            countOf(models),
+            countWords(models),
             spent === null ? null : spentWords(spent, clock),
           ])}
         />
@@ -768,56 +750,36 @@ const shownRow =
 
 function ProgramHead({
   accounts,
-  status,
   on,
-  open,
-  list,
-  onOpen,
-  items,
+  parts: { names, standing, open, list, onOpen, items },
 }: {
   readonly accounts: ListedAccounts;
-  readonly status: RowStatus | null;
   readonly on: string | null;
-  readonly open: boolean | null;
-  readonly list: string;
-  readonly onOpen: () => void;
-  readonly items: readonly MenuItem[];
+  readonly parts: ProgramParts;
 }) {
-  const head = (
-    <>
-      <span className="flex min-w-0 items-center gap-2">
-        <ProgramMark kind={accounts.adapter} size={14} />
-        <span data-row-label="" className="min-w-0 break-words font-semibold">
-          {accounts.shown}
-        </span>
-      </span>
-      <span
-        data-row-sub=""
-        className={cx(SUB, "pl-[22px] [overflow-wrap:anywhere]")}
-      >
-        {subLine([namesOf(accounts), on === null ? null : `on ${on}`])}
-      </span>
-    </>
-  );
   return (
     <StatusRow
       marks={{ "data-program-row": accounts.program }}
       title={
-        open === null ? (
-          <span className="flex min-w-0 flex-1 flex-col">{head}</span>
-        ) : (
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls={list}
-            className={cx(ROW_PRESS, "-my-1 flex min-w-0 flex-1 flex-col")}
-            onClick={onOpen}
-          >
-            {head}
-          </button>
-        )
+        <ProgramTitle
+          open={open}
+          list={list}
+          onOpen={onOpen}
+          label={
+            <span className="flex min-w-0 items-center gap-2">
+              <ProgramMark kind={accounts.adapter} size={14} />
+              <span
+                data-row-label=""
+                className="min-w-0 break-words font-semibold"
+              >
+                {accounts.shown}
+              </span>
+            </span>
+          }
+          sub={subLine([names, on === null ? null : `on ${on}`])}
+        />
       }
-      status={status}
+      status={standing}
       under={null}
       press={null}
       more={
@@ -840,16 +802,17 @@ function AddKeyForm({
   readonly reread: () => Promise<void>;
   readonly onClose: () => void;
 }) {
-  const asksAddress = accounts.takesKeys?.address === "asked";
+  const asked =
+    accounts.takesKeys?.kind === "asked" ? accounts.takesKeys : null;
   const choices = accounts.providers.map(({ id }) => ({
     value: id,
     label: providerName(id),
   }));
   const [provider, setProvider] = useState(
-    asksAddress ? null : (choices[0]?.value ?? null),
+    asked ? null : (choices[0]?.value ?? null),
   );
   const usual =
-    provider === null ? "Anthropic API" : `${providerName(provider)} 2`;
+    provider === null ? (asked?.name ?? "") : `${providerName(provider)} 2`;
   const [name, setName] = useState("");
   const [endpoint, setEndpoint] = useState("");
   const [why, setWhy] = useState<string | null>(null);
@@ -873,14 +836,14 @@ function AddKeyForm({
             onChange={(e) => setName(e.target.value)}
           />
         </label>
-        {asksAddress ? (
+        {asked ? (
           <label className={field}>
             Address
             <input
               {...TYPED}
               className={FIELD}
               type="url"
-              placeholder="https://api.anthropic.com"
+              placeholder={asked.address}
               value={endpoint}
               onChange={(e) => setEndpoint(e.target.value)}
             />
@@ -969,7 +932,7 @@ export function AccountsOf({
   const { program, shown, takes } = accounts;
   const rows = accounts.accounts.filter(shownRow(accounts));
   const takesAKey =
-    accounts.takesKeys?.address === "asked" ||
+    accounts.takesKeys?.kind === "asked" ||
     (accounts.takesKeys !== null && accounts.providers.length > 0);
   const addsKeys = where.kind === "here" && takesAKey;
   const adds = (what: "account" | "key") => () => {
@@ -1026,7 +989,7 @@ export function AccountsOf({
                     void act(() =>
                       calls.retry(
                         program,
-                        credentialOf({ kind: "signIn", provider: one.id }),
+                        { kind: "tag", name: signInName(one.id) },
                         spent,
                       ),
                     )
@@ -1039,6 +1002,10 @@ export function AccountsOf({
                 row.kind === "tag"
                   ? accounts.keys?.find((k) => k.tag === row.name)
                   : null;
+              const held =
+                row.kind === "tag"
+                  ? accounts.named.find((one) => one.tag === row.name)
+                  : null;
               return (
                 <li
                   key={row.kind === "own" ? "own" : row.name}
@@ -1048,9 +1015,9 @@ export function AccountsOf({
                     <KeyAccount
                       row={row}
                       label={api?.label ?? row.name}
-                      again={spentOn(accounts, row.name)}
+                      again={held?.spent ?? null}
                       facts={[
-                        providerOfKey(accounts, row.name),
+                        held?.provider ? providerName(held.provider) : null,
                         api ? hostOf(api.endpoint) || null : null,
                       ]}
                       program={program}
@@ -1129,21 +1096,13 @@ export function Program({
   const { program, shown } = of.accounts;
   return (
     <AccountsOf {...of}>
-      {({ open, list, onOpen, items, body, standing }) => (
+      {(parts) => (
         <section
           aria-label={`${shown} accounts`}
           data-account-program={program}
         >
-          <ProgramHead
-            accounts={of.accounts}
-            status={standing}
-            on={on}
-            open={open}
-            list={list}
-            onOpen={onOpen}
-            items={items}
-          />
-          {body}
+          <ProgramHead accounts={of.accounts} on={on} parts={parts} />
+          {parts.body}
         </section>
       )}
     </AccountsOf>

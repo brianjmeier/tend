@@ -78,7 +78,6 @@ test("opening pre-provider state requires a new choice, never broadens a restric
         billing: "subscription",
         lockable: true,
         serves: () => true,
-        servesUnnamedDefault: true,
         instance: null,
         catalog: [],
       },

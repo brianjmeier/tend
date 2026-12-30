@@ -804,7 +804,7 @@ describe("what Settings keeps while it is open and when it opens again", () => {
       ...SETTINGS,
       "accounts.providers": () =>
         answered({
-          keys: { address: "known" },
+          keys: { kind: "known" },
           providers: [{ id: "litellm", how: "key", models: 40, spent: null }],
           named: [],
         }),

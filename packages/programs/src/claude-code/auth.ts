@@ -22,9 +22,9 @@ export const AUTH: ProgramAuth = {
   billing: (daemon) => (externallyManaged(daemon) ? "managed" : "subscription"),
   providers: { kind: "one" },
   keys: {
-    address: "asked",
-    endpoint: (given) => {
-      const endpoint = originOf(given);
+    taken: { kind: "asked", name: "Anthropic API", address: ANTHROPIC },
+    endpoint: async (_, { provider, endpoint: given }) => {
+      const endpoint = provider === null ? originOf(given) : null;
       return endpoint === null
         ? {
             kind: "none",

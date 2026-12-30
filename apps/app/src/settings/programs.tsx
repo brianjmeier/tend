@@ -43,11 +43,7 @@ import { LABEL, MARK } from "./row";
 import { useKept } from "./kept-entry";
 import { AccountsHere, MachineFrame, type ProgramParts } from "./accounts-here";
 import { Status } from "../kit/status";
-import { cx } from "../kit/icons";
-import { ROW_PRESS } from "../kit/primitives";
-
-export const countWords = (count: number): string =>
-  count === 1 ? "1 model" : `${count} models`;
+import { countWords, ProgramTitle } from "./program-title";
 
 const stateWords = (
   picks: Picks | undefined,
@@ -165,7 +161,17 @@ function ProgramRow({
             </span>
           </span>
         ) : (
-          <WithAccounts parts={parts} label={label} models={models} />
+          <ProgramTitle
+            open={parts.open}
+            list={parts.list}
+            onOpen={parts.onOpen}
+            label={label}
+            sub={
+              <>
+                {parts.names} · {models}
+              </>
+            }
+          />
         )
       }
       from={at === null ? words : null}
@@ -220,54 +226,6 @@ function ProgramRow({
     />
   );
   return withParts === null ? drawn(null) : withParts(drawn);
-}
-
-function WithAccounts({
-  parts: { open, list, onOpen, names },
-  label,
-  models,
-}: {
-  readonly parts: ProgramParts;
-  readonly label: ReactNode;
-  readonly models: ReactNode;
-}) {
-  const sub = (
-    <span
-      data-row-sub=""
-      className="flex min-w-0 flex-wrap items-baseline gap-x-3 pl-[22px] text-meta font-normal text-muted wrap-anywhere"
-    >
-      <span>
-        {names} · {models}
-      </span>
-    </span>
-  );
-  return open === null ? (
-    <span className="flex min-w-0 flex-1 flex-col">
-      {label}
-      {sub}
-    </span>
-  ) : (
-    <button
-      type="button"
-      aria-expanded={open}
-      aria-controls={list}
-      className={cx(ROW_PRESS, "-my-1 flex min-w-0 flex-1 flex-col")}
-      onClick={onOpen}
-    >
-      <span className="flex min-w-0 items-center gap-1.5">
-        {label}
-        <span
-          className={cx(
-            "flex flex-none text-muted toggle-motion motion-reduce:transition-none",
-            open && "rotate-90",
-          )}
-        >
-          <Icon name="chevron_r" size={14} />
-        </span>
-      </span>
-      {sub}
-    </button>
-  );
 }
 
 const offerWords = (offer: ProgramOffer): string =>

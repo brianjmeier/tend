@@ -1,6 +1,11 @@
-import { isRecord, type SignedInHow } from "../../protocol/src/index";
-import { FileError, type World } from "../../world/src/index";
+import {
+  isRecord,
+  type KeysTaken,
+  type SignedInHow,
+} from "../../protocol/src/index";
+import type { World } from "../../world/src/index";
 import type { Daemon } from "./environment";
+import type { Fields } from "./fields";
 import type { Takes } from "./index";
 
 export type SignIns = ReadonlyMap<string, SignedInHow>;
@@ -11,15 +16,13 @@ export type Endpoint =
   | { readonly kind: "endpoint"; readonly endpoint: string }
   | { readonly kind: "none"; readonly why: string };
 
-export type NamedKeys =
-  | {
-      readonly address: "asked";
-      readonly endpoint: (given: string) => Endpoint;
-    }
-  | {
-      readonly address: "known";
-      readonly endpoint: (world: Reads, provider: string) => Promise<Endpoint>;
-    };
+export type NamedKeys = {
+  readonly taken: KeysTaken;
+  readonly endpoint: (
+    world: Reads,
+    of: Pick<ApiConnection, "provider" | "endpoint">,
+  ) => Promise<Endpoint>;
+};
 
 export type ApiKey = { readonly endpoint: string; readonly key: string };
 
@@ -41,24 +44,12 @@ export type ProgramAuth = {
 
 export const managed = (): "managed" => "managed";
 
-export const readJson = async (
-  world: Pick<World, "files">,
-  path: string,
-): Promise<unknown> => {
-  try {
-    return JSON.parse(new TextDecoder().decode(await world.files.read(path)));
-  } catch (error) {
-    if (error instanceof FileError || error instanceof SyntaxError) return null;
-    throw error;
-  }
-};
-
 export const signInsIn = (
-  stored: unknown,
+  stored: Fields,
   kinds: Readonly<Record<string, SignedInHow>>,
 ): SignIns =>
   new Map(
-    Object.entries(isRecord(stored) ? stored : {}).map(([provider, one]) => [
+    Object.entries(stored).map(([provider, one]) => [
       provider,
       (isRecord(one) && typeof one.type === "string"
         ? kinds[one.type]

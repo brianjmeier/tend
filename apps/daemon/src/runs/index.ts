@@ -1,4 +1,3 @@
-import { runsOnKey } from "../../../../packages/protocol/src/index";
 import { accountHome } from "../../../../packages/programs/src/home";
 import type { McpPlace } from "../../../../packages/programs/src/mcp";
 import type {
@@ -8,7 +7,6 @@ import type {
   Skill,
   TendyId,
 } from "../../../../packages/protocol/src/index";
-import { sameCredential } from "../../../../packages/protocol/src/index";
 import {
   programOf,
   type Adapters,
@@ -559,11 +557,7 @@ export const runs = (options: RunsOptions): Runs => {
             },
           }
         : continuing(
-            was.token === null ||
-              handover.kind === "provider" ||
-              ((runsOnKey(was.plan.route.credential) ||
-                runsOnKey(to.credential)) &&
-                !sameCredential(was.plan.route.credential, to.credential))
+            was.token === null || handover.kind === "provider"
               ? null
               : {
                   token: was.token,

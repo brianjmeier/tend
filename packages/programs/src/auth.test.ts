@@ -56,21 +56,21 @@ test("a machine where neither program ever signed in lists nothing", async () =>
   ]).toEqual([0, 0]);
 });
 
-test("Claude Code has one provider, a folder for each sign-in and keys for the address asked, and is billed by whoever manages it", () => {
+test("Claude Code has one provider, a folder for each sign-in and keys for the address asked, and is billed by whoever manages it", async () => {
   const { auth } = ADAPTERS["claude-code"];
-  if (auth.keys?.address !== "asked") throw new Error("asks for no address");
-  const { endpoint } = auth.keys;
+  const { keys } = auth;
+  if (keys?.taken.kind !== "asked") throw new Error("asks for no address");
+  const world = await worldWith({});
   expect([auth.providers.kind, auth.takes.kind]).toEqual(["one", "home"]);
   expect([
     auth.billing({}),
     auth.billing({ ANTHROPIC_BASE_URL: "https://eu.example.com" }),
   ]).toEqual(["subscription", "managed"]);
-  const endpoints = [
-    "",
-    "https://eu.example.com",
-    "https://eu.example.com/v1",
-    "nope",
-  ].map((given) => endpoint(given));
+  const endpoints = await Promise.all(
+    ["", "https://eu.example.com", "https://eu.example.com/v1", "nope"].map(
+      (endpoint) => keys.endpoint(world, { provider: null, endpoint }),
+    ),
+  );
   expect(
     endpoints.map((one) => (one.kind === "endpoint" ? one.endpoint : null)),
   ).toEqual([

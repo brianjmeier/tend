@@ -13,6 +13,7 @@ import {
   matchEvidence,
   ProgramName,
   providerId,
+  providerOf,
   separateFrom,
   type ModelOffer,
   type ProviderChoice,
@@ -105,7 +106,10 @@ describe("every program Tend runs", () => {
         () => LISTED,
       );
       expect(
-        LISTED.map((offer) => entries.filter((e) => e.serves(offer)).length),
+        LISTED.map(
+          (offer) =>
+            entries.filter((e) => e.serves(providerOf(offer.id))).length,
+        ),
       ).toEqual([1, 1, 1]);
       expect(
         entries.map(({ account }) => heldBy(account.credential).kind),
@@ -226,7 +230,9 @@ test("a key held for one provider offers only that provider's models from its ow
   expect([
     entry.billing,
     entry.lockable,
-    entry.catalog?.filter(entry.serves).map(({ id }) => String(id)),
+    entry.catalog?.flatMap(({ id }) =>
+      entry.serves(providerOf(id)) ? [String(id)] : [],
+    ),
   ]).toEqual(["key", true, [kimi.id, extra.id]]);
 });
 

@@ -1,9 +1,8 @@
 import type { World } from "../../../world/src/index";
-import { FileError } from "../../../world/src/index";
 import type { ApiConnection } from "../auth";
 import type { Vars } from "../environment";
 import type { LaunchRefusal } from "../index";
-import { missing } from "../launch-refusals";
+import { written } from "./written";
 
 const KEY_VARIABLE = "TEND_PROVIDER_KEY";
 
@@ -39,13 +38,8 @@ export const onKey = async (
   { provider, endpoint, key }: ApiConnection,
 ): Promise<OnKey | LaunchRefusal> => {
   const path = `${folder}/${KEY_ADD_ON}`;
-  try {
-    await world.files.writeAtomic(path, new TextEncoder().encode(SOURCE));
-  } catch (error) {
-    if (error instanceof FileError)
-      return missing(`Pi's launch could not write ${path}: ${error.message}`);
-    throw error;
-  }
+  const failed = await written(world, path, SOURCE);
+  if (failed !== null) return failed;
   return {
     args: ["--extension", path],
     env: [[KEY_VARIABLE, JSON.stringify({ provider, endpoint, key })]],

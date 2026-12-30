@@ -1,6 +1,7 @@
 import {
   accountQuota,
   retryableQuota,
+  SIGNED_OUT_WINDOW,
   spendingLimit,
   type AccountSpent,
   type At,
@@ -220,7 +221,7 @@ const declaredEnd = (
   return resetOn(dayOf(last) + DAY_MS);
 };
 
-export const SIGNED_OUT = WindowName.spelled("signed_out");
+export const SIGNED_OUT = WindowName.spelled(SIGNED_OUT_WINDOW);
 const RATE_LIMITED = WindowName.spelled("rate_limited");
 const SPEND_LIMIT = WindowName.spelled("spend_limit");
 

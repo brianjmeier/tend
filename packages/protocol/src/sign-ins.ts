@@ -20,20 +20,9 @@ export const heldBy = (credential: PickedCredential): HeldBy => {
   return { kind: "name", name };
 };
 
-export const credentialOf = (held: HeldBy): PickedCredential => {
-  switch (held.kind) {
-    case "program":
-      return { kind: "own" };
-    case "folder":
-      return { kind: "home", name: held.name };
-    case "signIn":
-      return { kind: "tag", name: SIGN_IN + held.provider };
-    case "key":
-      return { kind: "tag", name: KEY + held.id };
-    case "name":
-      return { kind: "tag", name: held.name };
-  }
-};
+export const signInName = (provider: string): string => SIGN_IN + provider;
+
+export const keyName = (id: string): string => KEY + id;
 
 export const programHolds = (credential: PickedCredential): boolean => {
   const { kind } = heldBy(credential);

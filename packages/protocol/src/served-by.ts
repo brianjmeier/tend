@@ -20,16 +20,16 @@ const regionName = (region: string): string =>
       ? region.toUpperCase()
       : region;
 
-const between = (_: string, index: number, path: readonly string[]) =>
-  index > 0 && index < path.length - 1;
-
 export const namesARegion = (model: string): boolean =>
-  model.split("/").filter(between).some(isRegionPath);
+  model.split("/").slice(1, -1).some(isRegionPath);
 
 export const regionless = (model: string): string =>
   model
     .split("/")
-    .filter((part, ...at) => !between(part, ...at) || !isRegionPath(part))
+    .filter(
+      (part, at, path) =>
+        at === 0 || at === path.length - 1 || !isRegionPath(part),
+    )
     .join("/");
 
 export const servedBy = (model: string): string | null => {

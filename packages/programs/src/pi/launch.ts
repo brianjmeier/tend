@@ -1,4 +1,5 @@
 import { FileError, type World } from "../../../world/src/index";
+import { written } from "./written";
 import {
   gated,
   renderGuidance,
@@ -181,21 +182,6 @@ export const addOn = (
     `const GUIDANCE = ${JSON.stringify(guidance)}`,
     ADD_ON_BODY,
   ].join("\n");
-};
-
-const written = async (
-  world: World,
-  path: string,
-  text: string,
-): Promise<LaunchRefusal | null> => {
-  try {
-    await world.files.writeAtomic(path, new TextEncoder().encode(text));
-    return null;
-  } catch (error) {
-    if (error instanceof FileError)
-      return missing(`Pi's launch could not write ${path}: ${error.message}`);
-    throw error;
-  }
 };
 
 const cleared = async (

@@ -19,7 +19,7 @@ import {
   type Json,
 } from "./decode";
 import { ProgramName, SettingId } from "./ids";
-import { message, type MessageOf } from "./message";
+import { message, variants, type MessageOf } from "./message";
 import { pickedCredential, type PickedCredential } from "./picks";
 
 export const keyInfo = message({
@@ -302,8 +302,9 @@ export const programProvider = message({
 });
 export type ProgramProvider = MessageOf<typeof programProvider>;
 export type SignedInHow = ProgramProvider["how"];
-export const keysTaken = message({
-  address: words(["asked", "known"] as const),
+export const keysTaken = variants({
+  asked: { name: text, address: text },
+  known: {},
 });
 export type KeysTaken = MessageOf<typeof keysTaken>;
 export const programProviders = message({

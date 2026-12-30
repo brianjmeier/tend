@@ -1,6 +1,6 @@
 import {
   heldBy,
-  credentialOf,
+  signInName,
   providerOf,
   runsOnKey,
   connectionOffer,
@@ -53,8 +53,7 @@ export type ProviderEntry = {
   readonly billing: ProviderConnection["billing"];
   readonly lockable: boolean;
   readonly catalog: readonly ModelOffer[] | null;
-  readonly serves: (offer: ModelOffer) => boolean;
-  readonly servesUnnamedDefault: boolean;
+  readonly serves: (provider: string | null) => boolean;
 };
 
 export type Providing =
@@ -64,10 +63,7 @@ export type Providing =
       readonly how: (provider: string) => SignedInHow;
     };
 
-const EVERYTHING = {
-  serves: () => true,
-  servesUnnamedDefault: true,
-};
+const everything = (): boolean => true;
 
 const BILLED: Readonly<Record<SignedInHow, ProviderConnection["billing"]>> = {
   signIn: "subscription",
@@ -79,9 +75,7 @@ export const signInOf = (
   program: ProgramName,
   provider: string,
 ): Account | null => {
-  const written = credentialOf({ kind: "signIn", provider });
-  if (written.kind !== "tag") return null;
-  const name = CredentialName.parse(written.name);
+  const name = CredentialName.parse(signInName(provider));
   return name.kind === "id"
     ? { program, credential: { kind: "tag", name: name.id } }
     : null;
@@ -131,7 +125,7 @@ export const programConnections = (
   if (providing.kind === "one")
     return [own, ...saved].map((setup) => ({
       ...base(setup),
-      ...EVERYTHING,
+      serves: everything,
       lockable: !!setup.api || providing.billing === "subscription",
     }));
   const listed = catalog(own.account);
@@ -145,8 +139,7 @@ export const programConnections = (
     {
       ...base(own),
       lockable: false,
-      serves: ({ id }) => !signedIn.has(providerOf(id) ?? ""),
-      servesUnnamedDefault: true,
+      serves: (named) => named === null || !signedIn.has(named),
     },
     ...[...signedIn].map(([provider, account]): ProviderEntry => ({
       account,
@@ -154,25 +147,16 @@ export const programConnections = (
       catalog: listed,
       billing: BILLED[providing.how(provider)],
       lockable: true,
-      serves: ({ id }) => providerOf(id) === provider,
-      servesUnnamedDefault: false,
+      serves: (named) => named === provider,
     })),
-    ...saved.map((setup) =>
-      setup.api
-        ? {
-            ...base(setup),
-            lockable: true,
-            serves: ({ id }: ModelOffer) =>
-              providerOf(id) === setup.api?.provider,
-            servesUnnamedDefault: false,
-          }
-        : {
-            ...base(setup),
-            ...EVERYTHING,
-            catalog: listed,
-            lockable: true,
-          },
-    ),
+    ...saved.map((setup): ProviderEntry => ({
+      ...base(setup),
+      ...(setup.api ? {} : { catalog: listed }),
+      serves: setup.api
+        ? (named) => named !== null && named === setup.api?.provider
+        : everything,
+      lockable: true,
+    })),
   ];
 };
 export const namesADefault =
@@ -243,18 +227,20 @@ export function resolveProviders(input: ProviderInputs) {
       const id = providerId(machine, { account, instance });
       const offers = why
         ? []
-        : listed.filter((m) =>
-            [
-              m.id,
-              reportedIdentity(m),
-              modelIdentity(account.program, m, matches, id),
-              ...answersTo(account.program, m, matches, id),
-            ].every((model) => !blocked({ ...account, model, effort: null })),
+        : listed.filter(
+            (m) =>
+              entry.serves(providerOf(m.id)) &&
+              [
+                m.id,
+                reportedIdentity(m),
+                modelIdentity(account.program, m, matches, id),
+                ...answersTo(account.program, m, matches, id),
+              ].every((model) => !blocked({ ...account, model, effort: null })),
           );
       const preferred = listed.find((m) => m.preferred);
       const defaultAllowed =
         !why &&
-        (preferred ? entry.serves(preferred) : entry.servesUnnamedDefault) &&
+        entry.serves(preferred ? providerOf(preferred.id) : null) &&
         (!preferred || offers.includes(preferred)) &&
         !blocked({ ...account, model: null, effort: null });
       return {
@@ -262,7 +248,7 @@ export function resolveProviders(input: ProviderInputs) {
         instance,
         billing,
         lockable,
-        offers: offers.filter(entry.serves),
+        offers,
         why,
         defaultAllowed,
       };

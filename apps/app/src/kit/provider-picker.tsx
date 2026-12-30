@@ -14,6 +14,7 @@ import {
   sameJson,
   servedBy,
   type ProviderChoice,
+  type ProviderConnection,
   type ModelOptions,
   type MapCard,
   type ModelGroup,
@@ -73,10 +74,6 @@ const listingsOf = (options: ModelOptions) =>
   }));
 export const catalogRows = (options: ModelOptions) =>
   groupModels(listingsOf(options), options.providers.matches);
-export const isDefaultModel = (options: ModelOptions, model: ModelId) =>
-  namesProgramDefault(listingsOf(options), model);
-export const rowFor = (options: ModelOptions, model: ModelId) =>
-  groupOf(catalogRows(options), model, options.providers.matches);
 const MAKERS: readonly (readonly [RegExp, string])[] = [
   [/claude|opus|sonnet|haiku|fable|anthropic/i, "Anthropic"],
   [/gpt|openai|(?:^|\/)o[1-9]/i, "OpenAI"],
@@ -97,7 +94,7 @@ const makerFor = (row: ModelGroup): string => {
   return MAKERS.find(([says]) => says.test(words))?.[1] ?? OTHER_MAKER;
 };
 
-export const nameFor = (row: ModelGroup): string => {
+const nameFor = (row: ModelGroup): string => {
   const via = row.offers[0]?.offer.id.split("/")[0] ?? "";
   const name = row.name.endsWith(` (${via})`)
     ? row.name.slice(0, -` (${via})`.length)
@@ -105,7 +102,7 @@ export const nameFor = (row: ModelGroup): string => {
   return name.slice(name.lastIndexOf("/") + 1);
 };
 
-export const servedFor = (row: ModelGroup): string | null =>
+const servedFor = (row: ModelGroup): string | null =>
   [
     ...new Set(row.offers.flatMap(({ offer }) => servedBy(offer.id) ?? [])),
   ].join(", ") || null;
@@ -123,13 +120,24 @@ const byMaker = (
   );
 };
 
+export const modelShown = (
+  options: ModelOptions,
+  model: ModelId,
+):
+  | "default"
+  | { readonly name: string; readonly served: string | null }
+  | null => {
+  if (namesProgramDefault(listingsOf(options), model)) return "default";
+  const row = groupOf(catalogRows(options), model, options.providers.matches);
+  return row && { name: nameFor(row), served: servedFor(row) };
+};
+
 export const modelName = (
   options: ModelOptions,
   model: ModelId | null,
 ): string | null => {
-  if (model === null || isDefaultModel(options, model)) return null;
-  const row = rowFor(options, model);
-  return row ? nameFor(row) : model;
+  const shown = model && modelShown(options, model);
+  return shown === "default" ? null : shown ? shown.name : model;
 };
 
 export const standsAside = (choice: ProviderChoice): ProviderChoice =>
@@ -175,10 +183,10 @@ export function ProviderPicker({
   const [providers, open] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, say] = useState<Notice | null>(null);
-  const applying = applied !== null && sameJson(value, applied.before);
-  if (applied !== null && !applying) apply(null);
-  const pick = standsAside((applying ? applied.next : value) ?? EMPTY);
-  const { model, effort, lock } = providerSelection(pick, defaults);
+  if (applied !== null && !sameJson(value, applied.before)) apply(null);
+  const pick = standsAside((applied ? applied.next : value) ?? EMPTY);
+  const chosen = providerSelection(pick, defaults);
+  const { model, effort, lock } = chosen;
   const rows = useMemo(() => catalogRows(options), [options]);
   const selected = groupOf(rows, model, info.matches);
   const filtered = rows.filter((row) =>
@@ -197,31 +205,22 @@ export function ProviderPicker({
     l.machine === options.machine &&
     sameModelAccount(a, l.account) &&
     connectionFor(a)?.instance === l.instance;
+  const offerOn = (
+    connection: ProviderConnection | undefined,
+    wanted: ProviderChoice,
+  ) =>
+    connection
+      ? connectionOffer(connection, options.machine, wanted, info.matches)
+      : null;
   const can = (live: ModelAccount, wanted: ModelId, level = effort) => {
-    const connection = connectionFor(live.account);
-    const offered =
-      connection &&
-      connectionOffer(
-        connection,
-        options.machine,
-        { model: wanted, effort: level, lock: null },
-        info.matches,
-      );
+    const offered = offerOn(connectionFor(live.account), {
+      model: wanted,
+      effort: level,
+      lock: null,
+    });
     return !!offered?.model && live.models.includes(offered.model);
   };
-  const nextOffer = (account: MapCard): string | null => {
-    const connection = connectionFor(account);
-    const offered =
-      connection &&
-      connectionOffer(
-        connection,
-        options.machine,
-        { model, effort, lock },
-        info.matches,
-      );
-    return offered?.model ? servedBy(offered.model) : null;
-  };
-  const kept = applying ? applied.next : value;
+  const kept = applied ? applied.next : value;
   const waits = awaitsAChoice(
     scope
       ? selectionUnder(kept, info.defaults)
@@ -229,22 +228,18 @@ export function ProviderPicker({
   );
   const next = waits
     ? null
-    : !applying && !scope
+    : !applied && !scope
       ? options.next
       : info.connections.find(
           (c) =>
-            connectionOffer(
-              c,
-              options.machine,
-              { model, effort, lock },
-              info.matches,
-            ) &&
+            offerOn(c, chosen) &&
             options.available.some(
               (a) => sameModelAccount(c.account, a.account) && !a.reason,
             ),
         )?.account;
   const via = next ? providerWords(options, next) : null;
-  const served = next ? nextOffer(next) : null;
+  const nextModel = next && offerOn(connectionFor(next), chosen)?.model;
+  const served = nextModel ? servedBy(nextModel) : null;
   const locked = lock ? providerWords(options, lock.account) : null;
   const update = async (part: Partial<ProviderChoice>): Promise<void> => {
     if (busy) return;
