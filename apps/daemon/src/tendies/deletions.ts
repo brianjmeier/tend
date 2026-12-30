@@ -1,4 +1,5 @@
 import {
+  DELETE_ANSWER,
   PERSON,
   placeWordsOf,
   questionsOf,
@@ -28,13 +29,16 @@ import type { Report } from "../scope/task";
 import type { DeletionWaiting, Tendies } from "./index";
 
 const KEY = "ended-tendies";
-const DELETE = "Delete";
 const KEEP = "Keep";
 const RESULT_SHOWN = 280;
 const UNCHECKED = "Tend could not check whether all its work was pushed.";
 
 type Options = {
-  readonly roster: Pick<Tendies, "deletionsWaiting" | "forget" | "keepEnded">;
+  readonly roster: Pick<
+    Tendies,
+    "root" | "deletionsWaiting" | "forget" | "keepEnded"
+  >;
+  readonly named: (tendy: TendyId) => string;
   readonly asks: () => Pick<Asks, "open" | "stateAs"> | null;
   readonly clock: Pick<Clock, "now">;
   readonly report: Report;
@@ -44,6 +48,8 @@ export type DeletionCards = {
   changed(): void;
   reminders(other: InName): InName;
 };
+
+type Waiting = DeletionWaiting & { readonly grewIn: string | null };
 
 const isOurs = (ask: Call): boolean =>
   ask.askedBy === "reminder" && ask.key === KEY;
@@ -66,11 +72,12 @@ const unpushedWords = (leaves: Leaves): string | null => {
   return null;
 };
 
-const wordsOf = (one: DeletionWaiting): string => {
-  const { name, why, result, leaves } = one;
+const wordsOf = (one: Waiting): string => {
+  const { name, grewIn, why, result, leaves } = one;
   const unpushed = one.unchecked ? UNCHECKED : unpushedWords(leaves);
   return [
     `Delete ${name} for good?`,
+    ...(grewIn === null ? [] : [`It grew in ${grewIn}.`]),
     `Why it ended: ${oneLine(why)}`,
     ...(result === null
       ? []
@@ -81,17 +88,17 @@ const wordsOf = (one: DeletionWaiting): string => {
   ].join("\n");
 };
 
-const questionOf = (one: DeletionWaiting, count: number): StatedQuestion => {
+const questionOf = (one: Waiting, count: number): StatedQuestion => {
   const forAll = (label: string, consequence: string): Whole | null =>
     count === 1 ? null : { label: `${label} all ${count}`, consequence };
   return {
     question: wordsOf(one),
     options: [
       {
-        label: DELETE,
+        label: DELETE_ANSWER,
         consequence: staysWords(one.leaves, placeWordsOf(one.machine)),
         lean: false,
-        whole: forAll(DELETE, `All ${count} are deleted for good.`),
+        whole: forAll(DELETE_ANSWER, `All ${count} are deleted for good.`),
       },
       {
         label: KEEP,
@@ -107,6 +114,7 @@ const questionOf = (one: DeletionWaiting, count: number): StatedQuestion => {
 
 export const deletionCards = ({
   roster,
+  named,
   asks,
   clock,
   report,
@@ -116,10 +124,13 @@ export const deletionCards = ({
   let queued = false;
   let deciding: Promise<unknown> = Promise.resolve();
 
-  const waitingIn = (garden: TendyId): readonly DeletionWaiting[] =>
-    roster.deletionsWaiting().filter((one) => one.garden === garden);
+  const waitingAt = (home: TendyId): readonly Waiting[] =>
+    roster.deletionsWaiting().map((one) => ({
+      ...one,
+      grewIn: one.garden === home ? null : named(one.garden),
+    }));
 
-  const cardOf = (waiting: readonly DeletionWaiting[]): Stated =>
+  const cardOf = (waiting: readonly Waiting[]): Stated =>
     reminderStated(
       KEY,
       "",
@@ -132,32 +143,31 @@ export const deletionCards = ({
     const open = asks();
     if (open === null) return;
     await deciding;
-    const waiting = roster.deletionsWaiting();
-    const now = JSON.stringify(waiting);
+    const home = roster.root();
+    if (home === null) return;
+    const waiting = waitingAt(home);
+    const now = JSON.stringify([home, waiting]);
     if (now === shown) return;
     const gardens = new Set([
       ...open
         .open()
         .filter(isOurs)
         .map((ask) => ask.from),
-      ...waiting.map((one) => one.garden),
+      home,
     ]);
     for (const garden of gardens)
       await open.stateAs(
         garden,
         KEY,
         () => {
-          const own = waitingIn(garden);
-          return own.length === 0 ? null : cardOf(own);
+          const all = garden === home ? waitingAt(home) : [];
+          return all.length === 0 ? null : cardOf(all);
         },
         "reminder",
         "keep",
       );
-    const standing = open
-      .open()
-      .filter(isOurs)
-      .map((ask) => ask.from);
-    if (waiting.every((one) => standing.includes(one.garden))) shown = now;
+    const stands = open.open().some((ask) => isOurs(ask) && ask.from === home);
+    if (waiting.length === 0 || stands) shown = now;
   };
 
   const changed = (): void => {
@@ -180,13 +190,13 @@ export const deletionCards = ({
     ask: Call,
     chose: readonly Chose[],
   ): Promise<Taken> => {
-    const waiting = waitingIn(ask.from);
+    const waiting = waitingAt(ask.from);
     if (!statedSame(ask, cardOf(waiting)))
       return takenOf(refusal("invalid", SHOWN_CHANGED));
     const whys: string[] = [];
     for (const [at, one] of waiting.entries()) {
       const answer =
-        chose[at]?.labels[0] === DELETE
+        chose[at]?.labels[0] === DELETE_ANSWER
           ? await roster.forget(one.tendy, PERSON)
           : await kept(one);
       if (answer.kind === "refused") whys.push(answer.refusal.why);
@@ -205,7 +215,7 @@ export const deletionCards = ({
   const cleared = async (ask: Call): Promise<void> => {
     const seen = questionsOf(ask).map((one) => one.question);
     const whys: string[] = [];
-    for (const one of waitingIn(ask.from)) {
+    for (const one of waitingAt(ask.from)) {
       if (!seen.includes(wordsOf(one))) continue;
       const answer = await kept(one);
       if (answer.kind === "refused") whys.push(answer.refusal.why);

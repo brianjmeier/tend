@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
 
+import { DELETE_ANSWER } from "../../../../packages/protocol/src/index";
 import { NOTHING_CHOSEN, replyOf } from "../../../../packages/view/src/asks";
 import type { AskView } from "../../../../packages/view/src/index";
 import {
@@ -64,6 +65,11 @@ const shortcutIn = (row: HTMLElement, event: KeyboardEvent<HTMLElement>) => {
     ...row.querySelectorAll<HTMLElement>(`${CHOICES}, [data-question-words]`),
   ].find((one) => one.getAttribute("aria-keyshortcuts") === key);
 };
+
+const deletesAll = (ask: AskView, event: KeyboardEvent<HTMLElement>) =>
+  event.shiftKey &&
+  event.key.toUpperCase() === "D" &&
+  ask.forAll.some((one) => one.label === DELETE_ANSWER);
 
 const ownTarget = (event: KeyboardEvent<HTMLElement>): HTMLElement | null => {
   const { target, currentTarget } = event;
@@ -245,6 +251,11 @@ export const useAskKeys = (ask: AskView, answering: Answering) => {
       if (confirms) return advance(currentTarget, row, target, ask, answering);
     }
     if (key.length !== 1 && key !== "Enter") return;
+    if (deletesAll(ask, event)) {
+      event.preventDefault();
+      if (!event.repeat) answering.pickForAll(DELETE_ANSWER);
+      return;
+    }
     const button =
       key === " " || key === "Enter" ? target : shortcutIn(row, event);
     if (button === undefined || button === currentTarget || button === row)

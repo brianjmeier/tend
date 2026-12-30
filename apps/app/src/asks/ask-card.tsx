@@ -330,7 +330,7 @@ export function AskCard({
               onPress={send}
             />
           ) : null}
-          <ForAllPresses view={ask} answering={answering} />
+          <ForAllPresses view={ask} keyed answering={answering} />
           <SkipPress call={ask.key} />
           <ClearPress
             clear={ask.clear}

@@ -423,6 +423,10 @@ export const LOOK_KEY = "O";
 
 export const WRITE_KEY = "W";
 
+export const DELETE_ALL_KEY = "⇧D";
+
+export const DELETE_ALL_SHORTCUT = "Shift+D";
+
 export const COMMIT_KEY = "⌘↵";
 
 export const COMMIT_SHORTCUTS = "Meta+Enter Control+Enter";
@@ -446,6 +450,11 @@ const LISTED_ONLY: readonly KeyRow[] = [
     keys: chord("none", "⇧A, ⇧B, …", []),
     group: "Questions",
     words: "Pick an option and add words",
+  },
+  {
+    keys: chord("none", DELETE_ALL_KEY, []),
+    group: "Questions",
+    words: "Delete all, on the card that asks about several ended Tendies",
   },
   {
     keys: chord("none", WRITE_KEY, []),

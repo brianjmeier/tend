@@ -126,34 +126,52 @@ test("an ask card says what waiting on it holds up and what changed in it last, 
   ]);
 });
 
-test("Delete all answers every question on the card with Delete, whatever was picked, and sends it once", async () => {
+const asked = (name: string): AskView["questions"][number] => ({
+  ...CARD.questions[0]!,
+  key: name,
+  words: `Delete ${name} for good?`,
+  options: [
+    { key: "A", label: "Delete", consequence: "", lean: false },
+    { key: "B", label: "Keep", consequence: "", lean: false },
+  ],
+});
+
+const ENDED: AskView = {
+  ...CARD,
+  questions: [asked("Clover"), asked("Sorrel")],
+  forAll: [
+    { label: "Delete", word: "Delete all 2", says: "All 2." },
+    { label: "Keep", word: "Keep all 2", says: "All 2." },
+  ],
+  sendsOnPick: false,
+  raisedBy: "tend",
+};
+
+const DELETED_ALL: Act = {
+  kind: "answer",
+  ask: CAP,
+  version: 3,
+  replies: [
+    { kind: "picked", labels: ["Delete"], words: "" },
+    { kind: "picked", labels: ["Delete"], words: "" },
+  ],
+};
+
+const drawnCard = (ask: AskView) => {
   const acts: Act[] = [];
-  const asked = (name: string): AskView["questions"][number] => ({
-    ...CARD.questions[0]!,
-    key: name,
-    words: `Delete ${name} for good?`,
-    options: [
-      { key: "A", label: "Delete", consequence: "", lean: false },
-      { key: "B", label: "Keep", consequence: "", lean: false },
-    ],
-  });
   const view = render(
     <AskCard
-      ask={{
-        ...CARD,
-        questions: [asked("Clover"), asked("Sorrel")],
-        forAll: [
-          { label: "Delete", word: "Delete all 2", says: "All 2." },
-          { label: "Keep", word: "Keep all 2", says: "All 2." },
-        ],
-        sendsOnPick: false,
-        raisedBy: "tend",
-      }}
+      ask={ask}
       onAct={(act) => void acts.push(act)}
       opens={false}
       rows={null}
     />,
   );
+  return { acts, view };
+};
+
+test("Delete all answers every question on the card with Delete, whatever was picked, and sends it once", async () => {
+  const { acts, view } = drawnCard(ENDED);
   fireEvent.click(view.getAllByRole("radio", { name: "Keep" })[0]!);
   expect(acts).toEqual([]);
   const all = view.getByRole("button", { name: "Delete all 2" });
@@ -161,17 +179,55 @@ test("Delete all answers every question on the card with Delete, whatever was pi
     fireEvent.click(all);
     fireEvent.click(all);
   });
-  expect(acts).toEqual([
-    {
-      kind: "answer",
-      ask: CAP,
-      version: 3,
-      replies: [
-        { kind: "picked", labels: ["Delete"], words: "" },
-        { kind: "picked", labels: ["Delete"], words: "" },
-      ],
-    },
-  ]);
+  expect(acts).toEqual([DELETED_ALL]);
+});
+
+test("Shift+D on the card or one of its options presses Delete all once, and Delete all alone shows the key", async () => {
+  for (const from of ["card", "option"]) {
+    const { acts, view } = drawnCard(ENDED);
+    const option = view.getAllByRole("radio", { name: "Keep" })[1]!;
+    const target =
+      from === "option" ? option : option.closest<HTMLElement>("[data-ask]")!;
+    const keys = view
+      .getAllByRole("button", { name: / all 2$/ })
+      .map((one) => one.getAttribute("aria-keyshortcuts"));
+    await act(async () => {
+      fireEvent.keyDown(target, { key: "D", shiftKey: true, repeat: true });
+      fireEvent.keyDown(target, { key: "d" });
+    });
+    const before = [...acts];
+    await act(async () => {
+      fireEvent.keyDown(target, { key: "D", shiftKey: true });
+      fireEvent.keyDown(target, { key: "D", shiftKey: true });
+    });
+    expect([from, keys, before, acts]).toEqual([
+      from,
+      ["Shift+D", null],
+      [],
+      [DELETED_ALL],
+    ]);
+    cleanup();
+  }
+});
+
+test("Shift+D sends nothing on a card without Delete all, and nothing while the card waits for its link", async () => {
+  for (const ask of [
+    { ...ENDED, forAll: [] },
+    { ...ENDED, waitsFor: "devbox" },
+  ]) {
+    const { acts, view } = drawnCard(ask);
+    await act(
+      async () =>
+        void fireEvent.keyDown(
+          view
+            .getAllByRole("radio", { name: "Keep" })[0]!
+            .closest("[data-ask]")!,
+          { key: "D", shiftKey: true },
+        ),
+    );
+    expect(acts).toEqual([]);
+    cleanup();
+  }
 });
 
 test("an address in a card's words opens outside and answers nothing", () => {

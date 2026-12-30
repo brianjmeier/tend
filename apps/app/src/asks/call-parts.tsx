@@ -1,5 +1,6 @@
 import type { ReactNode, Ref } from "react";
 
+import { DELETE_ANSWER } from "../../../../packages/protocol/src/index";
 import { isLook } from "../../../../packages/view/src/asks";
 import type {
   Acts,
@@ -13,7 +14,11 @@ import { useShowWords } from "./shown-page";
 import { cx, Icon } from "../kit/icons";
 import { PressButton } from "../kit/press-button";
 import { KeyHint } from "../shell/key-hint";
-import { COMMIT_SHORTCUTS } from "../shell/keys";
+import {
+  COMMIT_SHORTCUTS,
+  DELETE_ALL_KEY,
+  DELETE_ALL_SHORTCUT,
+} from "../shell/keys";
 
 export function WaitsForLink({ view }: { readonly view: AskView }) {
   const what = isLook(view) ? "Seen" : "Your answer";
@@ -87,13 +92,16 @@ export function AnswerPress({
 
 export function ForAllPresses({
   view,
+  keyed,
   answering: { pressed, held, pickForAll },
 }: {
   readonly view: AskView;
+  readonly keyed: boolean;
   readonly answering: Pick<Answering, "pressed" | "held" | "pickForAll">;
 }) {
   return view.forAll.map(({ label, word, says }) => {
     const going = pressed === forAllKey(label) && !held;
+    const deletes = keyed && label === DELETE_ANSWER;
     return (
       <PressButton
         key={label}
@@ -101,10 +109,13 @@ export function ForAllPresses({
         glyph={going ? "busy" : "check"}
         word={word}
         title={says}
+        aria-keyshortcuts={deletes ? DELETE_ALL_SHORTCUT : undefined}
         aria-busy={going || undefined}
         disabled={held || pressed !== null}
         onPress={() => pickForAll(label)}
-      />
+      >
+        {deletes ? <KeyHint keys={DELETE_ALL_KEY} /> : null}
+      </PressButton>
     );
   });
 }

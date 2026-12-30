@@ -589,6 +589,7 @@ function Answer({
         <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
           <ForAllPresses
             view={view}
+            keyed={false}
             answering={{ ...answering, held: held || notYet !== null }}
           />
           <SkipPress call={view.key} />

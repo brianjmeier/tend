@@ -2661,6 +2661,7 @@ const composeIn = async (
   });
   const deletions = deletionCards({
     roster,
+    named: tendyNamed,
     asks: () => asking,
     clock: world.clock,
     report,

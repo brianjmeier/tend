@@ -31,6 +31,8 @@ import type { WorkState } from "./state";
 export const askerOf = (by: Hand): TendyId | null =>
   by.kind === "tendy" ? by.tendy : null;
 
+export const DELETE_ANSWER = "Delete";
+
 export type Whole = { readonly label: string; readonly consequence: string };
 
 export type CallOption = {
