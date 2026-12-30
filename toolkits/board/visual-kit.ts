@@ -192,7 +192,7 @@ const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
     VISUAL_KIT_RECIPES.branches.statements,
   ].join("\n"),
   media: [
-    'Media("/absolute/path.mp4", caption)  // an image, or a video the person plays in place on the board and on their phone',
+    'Media("/absolute/path.mp4", caption)  // an image, or a video that loads and plays in place when the person presses play, on the board and on their phone',
     "Tend copies the file when you draw it, so draw again after you change it. It takes PNG, JPEG, GIF, WebP, AVIF, MP4, M4V, MOV and WebM up to 64 MiB; an H.264 MP4 plays everywhere. Save a file from the web first. An image written into an HTML page works too, but a video there never plays.",
     "To ask about what it shows, put Media in the visual of messages.ask, or beside an Ask in a note.",
     "",

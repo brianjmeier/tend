@@ -116,6 +116,7 @@ const READS_OWN_PAGES: readonly ProcedureName[] = [
   "boards.page",
   "boards.phonePage",
   "boards.pageFile",
+  "boards.media",
 ];
 
 const readsLocalSnapshot = (

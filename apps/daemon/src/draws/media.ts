@@ -36,6 +36,10 @@ export type MediaFiles = {
     describing: Describing,
     write: (kept: Describing) => Promise<Answer>,
   ): Promise<Answer>;
+  visual(
+    statements: string,
+    ask: (kept: string) => Promise<Answer>,
+  ): Promise<Answer>;
   asking<R extends Pick<Raising, "argument">>(
     raising: R,
     ask: (kept: R) => Promise<Answer>,
@@ -183,25 +187,21 @@ export const mediaFiles = (
 
   const itself = (answer: Answer): Answer => answer;
 
+  const visual: MediaFiles["visual"] = (statements, ask) =>
+    keeping([statements], ([kept]) => ask(kept!), itself);
+
   return {
     describing: (describing, write) =>
       describing.kind === "unnote"
         ? write(describing).finally(sweep)
-        : keeping(
-            [describing.statements],
-            ([statements]) => write({ ...describing, statements: statements! }),
-            itself,
+        : visual(describing.statements, (statements) =>
+            write({ ...describing, statements }),
           ),
+    visual,
     asking: (raising, ask) =>
       raising.argument.kind === "visual"
-        ? keeping(
-            [raising.argument.statements],
-            ([statements]) =>
-              ask({
-                ...raising,
-                argument: { kind: "visual", statements: statements! },
-              }),
-            itself,
+        ? visual(raising.argument.statements, (statements) =>
+            ask({ ...raising, argument: { kind: "visual", statements } }),
           )
         : ask(raising),
     cards: (cards, draw, refusing) =>

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 
 import { Media } from "../../../../../../packages/kit/src/parts/media/media";
 import {
@@ -6,6 +6,7 @@ import {
   type TendyId,
 } from "../../../../../../packages/protocol/src/index";
 import { GlyphPress } from "../../../kit/glyph-press";
+import { Icon } from "../../../kit/icons";
 import { Loader } from "../../../kit/loader";
 import { FOCUS_RING, Press } from "../../../kit/primitives";
 import { PagesContext } from "../../../pages/context";
@@ -98,6 +99,32 @@ function Still({
   );
 }
 
+function Moving({
+  url,
+  caption,
+  failed,
+}: {
+  readonly url: string;
+  readonly caption: string;
+  readonly failed: () => void;
+}) {
+  const video = useRef<HTMLVideoElement>(null);
+  useEffect(() => video.current?.focus({ preventScroll: true }), []);
+  return (
+    <video
+      ref={video}
+      controls
+      autoPlay
+      playsInline
+      aria-label={caption}
+      src={url}
+      className={`block w-full bg-paper-deep ${FITS} ${FOCUS_RING}`}
+      onKeyDown={(event) => event.stopPropagation()}
+      onError={failed}
+    />
+  );
+}
+
 function Shown({
   tendy,
   source,
@@ -113,7 +140,8 @@ function Shown({
   const [wanted, setWanted] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [read, setRead] = useState<MediaRead | null>(null);
-  if (seen === "shown" && !wanted) setWanted(true);
+  const moves = isVideo(source);
+  if (seen === "shown" && !wanted && !moves) setWanted(true);
 
   useEffect(() => {
     setRead(null);
@@ -124,7 +152,16 @@ function Shown({
 
   return (
     <figure ref={setBox} className="m-0 flex w-full min-w-0 flex-col gap-1.5">
-      {read === null ? (
+      {moves && !wanted ? (
+        <button
+          type="button"
+          aria-label={`Play ${caption}`}
+          className={`${PLACE} aspect-video cursor-pointer border-0 text-ink hover:bg-hover ${FOCUS_RING}`}
+          onClick={() => setWanted(true)}
+        >
+          <Icon name="play" size={24} />
+        </button>
+      ) : read === null ? (
         <div role="status" className={`${PLACE} aspect-video text-muted`}>
           <Loader />
           Loading
@@ -140,16 +177,11 @@ function Shown({
             Try again
           </Press>
         </div>
-      ) : isVideo(source) ? (
-        <video
-          controls
-          playsInline
-          preload="metadata"
-          aria-label={caption}
-          src={read.url}
-          className={`block w-full bg-paper-deep ${FITS} ${FOCUS_RING}`}
-          onKeyDown={(event) => event.stopPropagation()}
-          onError={failed(VIDEO_FAILED)}
+      ) : moves ? (
+        <Moving
+          url={read.url}
+          caption={caption}
+          failed={failed(VIDEO_FAILED)}
         />
       ) : (
         <Still url={read.url} caption={caption} failed={failed(IMAGE_FAILED)} />

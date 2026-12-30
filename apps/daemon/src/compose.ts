@@ -3384,7 +3384,11 @@ const composeIn = async (
         : given.give(tendy, entry.name, path, label);
     },
     raiseOn: (toolkit, owner, trouble, named) =>
-      asks.raiseFor(toolkit, owner, trouble, named),
+      trouble.visual === undefined
+        ? asks.raiseFor(toolkit, owner, trouble, named)
+        : keptMedia.visual(trouble.visual, (visual) =>
+            asks.raiseFor(toolkit, owner, { ...trouble, visual }, named),
+          ),
     computer: {
       allowApp: apps.allow,
       freeKeyboard: overlayPage.letGo,

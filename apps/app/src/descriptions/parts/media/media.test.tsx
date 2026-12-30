@@ -70,13 +70,23 @@ const draw = (
 const inHalves = ({ at }: { readonly at: number }) =>
   answered({ data: at === 0 ? "YWJj" : "ZGVm", total: 6 });
 
+const play = (view: ReturnType<typeof draw>["view"]): void =>
+  void fireEvent.click(
+    view.getByRole("button", { name: "Play Picking a week" }),
+  );
+
 describe("a Media", () => {
-  test("plays a video in place with its own controls, never by itself, and says its caption", async () => {
+  test("reads a video only once the person presses play, then plays it in place with its own controls", async () => {
     const reads: string[] = [];
     const { view, acts } = draw(BOARD, (asked) => {
       reads.push(`${asked.tendy}/${asked.media}/${asked.at}`);
       return inHalves(asked);
     });
+    await waitFor(() => view.getByAltText("Week view"));
+    expect(reads.sort()).toEqual(
+      [0, 3].map((at) => `${MOSS_GARDEN}/${FRAME}/${at}`),
+    );
+    play(view);
     const video = await waitFor(() => view.getByLabelText("Picking a week"));
     expect([
       video.tagName,
@@ -85,7 +95,8 @@ describe("a Media", () => {
       video.hasAttribute("autoplay"),
       video.getAttribute("src")?.startsWith("blob:"),
       view.getAllByText("Picking a week").length,
-    ]).toEqual(["VIDEO", true, true, false, true, 1]);
+    ]).toEqual(["VIDEO", true, true, true, true, 1]);
+    expect(document.activeElement).toBe(video);
     expect(reads.sort()).toEqual(
       [FRAME, CLIP].flatMap((one) =>
         [0, 3].map((at) => `${MOSS_GARDEN}/${one}/${at}`),
@@ -106,7 +117,7 @@ describe("a Media", () => {
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
   });
 
-  test("is read only once it comes into view, and stays once it has", async () => {
+  test("that is an image is read only once it comes into view, and stays once it has", async () => {
     let reads = 0;
     const { view, visibility, redraw } = draw(
       'root = Stack("stack", [Title("Preview")])',
@@ -117,11 +128,11 @@ describe("a Media", () => {
     );
     act(() => visibility.hideBoxes());
     redraw(BOARD);
-    expect([reads, view.getAllByRole("status").length]).toEqual([0, 2]);
+    expect([reads, view.getAllByRole("status").length]).toEqual([0, 1]);
     act(() => visibility.showBoxes());
-    const video = await waitFor(() => view.getByLabelText("Picking a week"));
+    const image = await waitFor(() => view.getByAltText("Week view"));
     act(() => visibility.hideBoxes());
-    expect(view.getByLabelText("Picking a week")).toBe(video);
+    expect(view.getByAltText("Week view")).toBe(image);
   });
 
   test("that cannot be read, stops short or does not play says so and tries again on a press", async () => {
@@ -132,6 +143,7 @@ describe("a Media", () => {
         ? inHalves(asked)
         : failed(503, "unreachable", "devbox is out of reach.");
     });
+    play(view);
     await waitFor(() => expect(view.getAllByRole("alert")).toHaveLength(2));
     expect(view.getByText("devbox is out of reach.")).toBeTruthy();
     linked = true;
@@ -165,6 +177,7 @@ describe("a Media", () => {
       },
       data,
     );
+    play(view);
     await waitFor(() => view.getByLabelText("Picking a week"));
     expect([...from]).toEqual([WREN]);
   });

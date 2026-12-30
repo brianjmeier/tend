@@ -54,14 +54,13 @@ const pending = (asks: readonly Call[], input: SaveAsked) =>
 const GONE =
   "This draft is no longer on the board. Ask the Builder for a fresh proposal.";
 
-const explained = (statements: string): ReturnType<typeof staticNote> => {
-  return mediaIn(statements)?.length === 0
+const explained = (statements: string): ReturnType<typeof staticNote> =>
+  mediaIn(statements)?.length === 0
     ? staticNote(statements)
     : {
         kind: "refused",
         why: "A proposal to save shows no images or videos. Put them in a note with board.note.",
       };
-};
 
 export const checkExplanation = async (
   store: Store,
