@@ -6175,25 +6175,29 @@ describe("what waits beside a Tendy at rest", () => {
     },
     { kind: "agent", words: "Jam is on the shelf.", ended: { kind: "whole" } },
   ];
-  const waitingAs = (waits: QueuedSay["waits"]): QueuedSay => ({
+  const waitingAs = (
+    waits: QueuedSay["waits"],
+    from: QueuedSay["from"] = { kind: "tend" },
+  ): QueuedSay => ({
     id: ID_1,
     words: "It is morning",
     files: [],
     pointed: [],
     waits,
-    from: { kind: "tend" },
+    from,
     about: { kind: "nothing" },
   });
   const drawn = async (
     data: Data,
     waits: QueuedSay["waits"],
+    from: QueuedSay["from"] = { kind: "tend" },
   ): Promise<{
     readonly loads: boolean;
     readonly stops: boolean;
     readonly continues: boolean;
     readonly goesBack: boolean;
   }> => {
-    talking(hostingScript(CUT_OFF), REED, data, SAID, [waitingAs(waits)]);
+    talking(hostingScript(CUT_OFF), REED, data, SAID, [waitingAs(waits, from)]);
     await body().findByText(/It is morning/);
     await body().findByText("Jam is on the shelf.");
     await waitFor(() =>
@@ -6286,18 +6290,35 @@ describe("what waits beside a Tendy at rest", () => {
     });
   });
 
-  test("a message held for something else says what it waits for with no loader, and Stop still takes it back", async () => {
-    expect(
-      await drawn(QUIET, {
-        kind: "held",
-        waitsFor: "you to resume Reed, which you stopped",
-      }),
-    ).toEqual({
+  const FOR_YOU = {
+    kind: "held",
+    waitsFor: "you to resume Reed, which you stopped",
+  } as const;
+
+  test("your message held for something says what it waits for with no loader: Stop takes it back, and Continue sends it", async () => {
+    expect(await drawn(QUIET, FOR_YOU, { kind: "person" })).toEqual({
       loads: false,
       stops: true,
-      continues: false,
+      continues: true,
       goesBack: false,
     });
+    expect(document.querySelector("[data-queued]")!.textContent).toContain(
+      "Waits for you to resume Reed, which you stopped",
+    );
+  });
+
+  test("another's mail held for something says what it waits for, not for a turn, with no Stop, which would not take it back", async () => {
+    expect(await drawn(QUIET, FOR_YOU)).toEqual({
+      loads: false,
+      stops: false,
+      continues: true,
+      goesBack: false,
+    });
+    const shown = document.body.textContent ?? "";
+    expect([
+      shown.includes("Waits for you to resume Reed, which you stopped"),
+      shown.includes("Waits for the turn to end"),
+    ]).toEqual([true, false]);
   });
 
   test("a message that waits while it asks the person draws no loader: the person is what it waits for", async () => {

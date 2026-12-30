@@ -113,7 +113,7 @@ export const idleOffers = ({
     look = { at, timer: clock.setTimeout(looked, within) };
   };
 
-  const restingNow = (): readonly Resting[] => {
+  const restingNow = (under: TendyId | null): readonly Resting[] => {
     const seen = data();
     const now = clock.now();
     const told = offered();
@@ -121,6 +121,7 @@ export const idleOffers = ({
       if (
         tendy.machine !== machine ||
         tendy.parent === null ||
+        (under !== null && tendy.parent !== under) ||
         tendy.state.kind !== "idle" ||
         told.get(tendy.id) === tendy.activeAt
       )
@@ -131,17 +132,18 @@ export const idleOffers = ({
       const left = from + ARCHIVE_OFFERED_AFTER_MS - now;
       return [{ tendy, parent: tendy.parent, from, due: left <= 0, left }];
     });
-    since = new Map(
-      resting.map(({ tendy, from }) => [
-        tendy.id,
-        { activeAt: tendy.activeAt, from },
-      ]),
-    );
+    if (under === null)
+      since = new Map(
+        resting.map(({ tendy, from }) => [
+          tendy.id,
+          { activeAt: tendy.activeAt, from },
+        ]),
+      );
     return resting;
   };
 
   const dueUnder = (parent: TendyId): readonly Resting[] =>
-    restingNow().filter((one) => one.due && one.parent === parent);
+    restingNow(parent).filter((one) => one.due);
 
   const keepOffered = (due: readonly Resting[]): Promise<void> => {
     const here = new Set(data().tendies.map((tendy) => tendy.id));
@@ -170,7 +172,7 @@ export const idleOffers = ({
   };
 
   const offerAll = async (): Promise<void> => {
-    const resting = restingNow();
+    const resting = restingNow(null);
     const left = resting.filter((one) => !one.due).map((one) => one.left);
     if (left.length > 0) armed(Math.min(...left));
     const parents = new Set(

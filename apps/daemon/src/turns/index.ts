@@ -816,6 +816,7 @@ type Owner = {
   moving: boolean;
   handed: HandedWhy | null;
   holdsFor: string | null;
+  shown: boolean;
   afterMove: readonly TurnRow[];
 };
 
@@ -3348,6 +3349,7 @@ export const conversations = (
       moving: false,
       handed: null,
       holdsFor: null,
+      shown: false,
       afterMove: [],
     };
     owners.set(tendy, made);
@@ -3424,6 +3426,21 @@ export const conversations = (
         ],
       },
     ]);
+
+  const keptShown = async (tendy: TendyId): Promise<void> => {
+    const owner = ownerOf(tendy);
+    if (owner.shown) return;
+    owner.shown = true;
+    await owner.run(async () => {
+      if (openOwned(tendy) !== null) return;
+      const read = await pendingOf(tendy);
+      if (read.kind === "read" && read.held.stopped)
+        tellsKept(tendy, read.held, {
+          kind: "held",
+          waitsFor: holding.waitsFor(tendy, "stopped"),
+        });
+    });
+  };
 
   const heldWhileResting = <T>(
     tendy: TendyId,
@@ -3791,8 +3808,9 @@ export const conversations = (
         read.kind === "read" && !read.held.stopped && read.held.words.length > 0
       );
     },
-    live: (tendy) => (since, signal) => {
+    live: (tendy) => async (since, signal) => {
       const { transcript: kept } = ownerOf(tendy);
+      await keptShown(tendy);
       return hub.next(tendy, since, () => kept.page(null), signal);
     },
     said: (tendy) => spoken.get(tendy) ?? "",

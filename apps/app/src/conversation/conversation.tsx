@@ -1225,10 +1225,11 @@ export function Talk({
   const letterWaits = (one: QueuedSay): LetterWaits => {
     if (one.waits.kind === "steering") return { kind: "steering" };
     if (one.waits.kind === "fyi") return { kind: "fyi" };
+    if (one.waits.kind === "held")
+      return { kind: "held", waitsFor: one.waits.waitsFor };
     return {
       kind: "waiting",
-      onSteer:
-        steers && one.waits.kind === "queued" ? () => void steer(one.id) : null,
+      onSteer: steers ? () => void steer(one.id) : null,
     };
   };
 
@@ -1539,7 +1540,11 @@ export function Talk({
     (withdrawn) => onHeld((was) => intoBox(was, together(withdrawn))),
     refused,
   );
-  const stoppable = turnLive || coming.length > 0;
+  const stoppable =
+    turnLive ||
+    coming.some(
+      (one) => one.waits.kind !== "held" || one.from.kind === "person",
+    );
   const escapeStops = escStops(
     offers.stopTurns,
     data,
@@ -1558,11 +1563,12 @@ export function Talk({
     if (why !== null) refused(why);
     hostAgain();
   };
-  const nothingOnTheWay =
+  const nothingBegins =
     sends.length === 0 &&
-    coming.length === 0 &&
+    coming.every((one) => one.waits.kind === "held") &&
     unheld.length === 0 &&
     !pending(going);
+  const nothingOnTheWay = nothingBegins && coming.length === 0;
   const cutOff = lastRead(hosting)?.continues ?? false;
   const fresh = useContext(NewHome);
   const firstTalk =
@@ -1584,7 +1590,7 @@ export function Talk({
     !working &&
     asks.length === 0 &&
     boxAnswer === null &&
-    nothingOnTheWay;
+    nothingBegins;
   const resting =
     shared === null &&
     asks.length === 0 &&

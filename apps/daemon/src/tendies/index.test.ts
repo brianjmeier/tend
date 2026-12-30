@@ -20592,7 +20592,8 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
 
   const couldNotStart = async () => {
     const setup = { ...OPEN, hasToSay: true, launches: "none" as const };
-    const b = await bench(fakeWorld(FAKE_START), setup);
+    const fake = fakeWorld(FAKE_START);
+    const b = { ...(await bench(fake, setup)), fake };
     const tendy = await builderUnder(b, b.roster.root()!);
     const fromTend = (words: string, kind: "mail" | "fyi") => ({
       by: { kind: "tend" as const },
@@ -20635,6 +20636,22 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
       ["It is morning", { kind: "fyi" }],
     ] as never);
     await b.stop();
+  });
+
+  test("after a restart, mail kept for a Tendy you stopped is still shown, and still waits for you to resume it", async () => {
+    const { b, tendy } = await couldNotStart();
+    await b.talks.stopPending(tendy);
+    const name = nameIn(b, tendy);
+    await b.stop();
+    const again = await bench(b.fake);
+    const shown = await queuedOn(again, tendy);
+    await again.stop();
+    expect(shown).toEqual([
+      [
+        "Fern is done",
+        { kind: "held", waitsFor: `you to resume ${name}, which you stopped` },
+      ],
+    ]);
   });
 
   test("a stop of a Tendy at rest takes your words back, and what stays says it waits for you to resume it, not that a turn is on its way", async () => {

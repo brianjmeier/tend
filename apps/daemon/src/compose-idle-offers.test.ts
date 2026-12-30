@@ -12,6 +12,9 @@ import {
   rowsOf,
   rpc,
   rpcAnswer,
+  startUnder,
+  stateValuesOf,
+  tendyToken,
   until,
   type Restarting,
 } from "./test-support/compose-harness";
@@ -84,4 +87,25 @@ test("a Builder started over counts as idle from then, not from the day it was s
   const after = await activeAt(again);
   await again.stop();
   expect([kindOfBody(over.body), before, after]).toEqual(["done", at, at]);
+});
+
+test("a Builder you stopped that still has another's mail kept for it is not offered, and one beside it with nothing kept is", async () => {
+  const daemon = await buildersAtHome();
+  const other = await startUnder(daemon, "builder", daemon.home);
+  const token = tendyToken(daemon, daemon.program.launches().length - 1);
+  await rpc(daemon, "tendies.stop", daemon.app, { tendy: daemon.builder });
+  const mailed = await rpcAnswer(daemon, "tools.call", token, {
+    call: "messages.mail",
+    input: { to: daemon.builder, body: "The shelf is up." },
+  });
+  const offered = await until(
+    async () => {
+      daemon.clock.advance(MINUTE_MS);
+      const kept = (await stateValuesOf(daemon)).get("roster/idle-offers");
+      return Object.keys((kept ?? {}) as Record<string, string>);
+    },
+    (tendies) => tendies.length > 0,
+  );
+  await daemon.stop();
+  expect([mailed.kind, offered]).toEqual(["queued", [other]]);
 });
