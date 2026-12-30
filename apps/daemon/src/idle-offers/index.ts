@@ -99,6 +99,7 @@ export const idleOffers = ({
   let look: { readonly at: number; readonly timer: unknown } | null = null;
   let looking = false;
   let since: ReadonlyMap<TendyId, Since> = new Map();
+  const triesAt = new Map<TendyId, number>();
   let closed = false;
 
   const disarm = (): void => {
@@ -178,13 +179,18 @@ export const idleOffers = ({
     const parents = new Set(
       resting.filter((one) => one.due).map((one) => one.parent),
     );
-    for (const parent of parents)
+    for (const [parent, at] of triesAt)
+      if (at <= clock.now()) triesAt.delete(parent);
+    for (const parent of parents) {
+      if (triesAt.has(parent)) continue;
       try {
         await offerUnder(parent);
       } catch (error) {
         report(tellingWords(parent), error);
-        armed(ARCHIVE_OFFERED_AFTER_MS);
+        triesAt.set(parent, clock.now() + ARCHIVE_OFFERED_AFTER_MS);
       }
+    }
+    if (triesAt.size > 0) armed(Math.min(...triesAt.values()) - clock.now());
   };
 
   const looked = (): void => {

@@ -1024,6 +1024,41 @@ describe("stop", () => {
     expect(conversation.state()).toEqual({ kind: "idle" });
   });
 
+  test("a conversation opens at once while its program has yet to accept the words given to it", async () => {
+    const b = bench(NONE, null);
+    const { running } = await launched(b.program);
+    const accepted = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const conversation = b.kept.open(
+      BUILDER,
+      {
+        ...running,
+        deliver: async (input) => {
+          accepted.resolve();
+          await release.promise;
+          return running.deliver(input);
+        },
+      },
+      NONE,
+      FOUR_IMAGES,
+      ON_FAKE,
+    );
+    const delivered = conversation.deliver(person("start"));
+    await accepted.promise;
+    const seen: string[] = [];
+    const life = new AbortController();
+    const opening = b.kept
+      .live(BUILDER)(null, life.signal)
+      .then(([stand]) => seen.push(stand?.kind ?? "nothing"));
+    await settle();
+    const shown = [...seen];
+    release.resolve();
+    await delivered;
+    await opening;
+    life.abort();
+    expect(shown).toEqual(["stand"]);
+  });
+
   test("a stop of a turn its program has ended, held open only by a helper agent, puts it to rest at once and not after the grace", async () => {
     const b = bench(NONE, null);
     const { conversation } = await b.open(b.program);

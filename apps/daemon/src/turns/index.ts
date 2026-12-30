@@ -3429,7 +3429,7 @@ export const conversations = (
 
   const keptShown = async (tendy: TendyId): Promise<void> => {
     const owner = ownerOf(tendy);
-    if (owner.shown) return;
+    if (owner.shown || openOwned(tendy) !== null) return;
     owner.shown = true;
     await owner.run(async () => {
       if (openOwned(tendy) !== null) return;

@@ -321,3 +321,17 @@ test("a parent that could not be told at all is reported, the others still hear,
   await b.passes(2 * HOUR_MS);
   expect(b.sent.map(([to]) => to)).toEqual([MOSS, FERN, MOSS]);
 });
+
+test("a parent that can never be told is tried once an hour, however often the gardens change", async () => {
+  const b = bench();
+  b.during.current = async () => {
+    throw new Error("the disk is full");
+  };
+  b.is({ kind: "idle" });
+  for (let minutes = 0; minutes < 4 * 60; minutes += 1) {
+    b.observed();
+    await b.passes(MINUTE_MS);
+  }
+  expect(b.sent.length).toBeGreaterThan(1);
+  expect(b.sent.length).toBeLessThanOrEqual(4);
+});

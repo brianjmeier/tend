@@ -1600,7 +1600,8 @@ export function Talk({
       ? (tendyRowOf(data, now, tendy.id)?.rest ?? null)
       : null;
   const rest =
-    resting?.kind === "nothing" && (cutOff || !nothingOnTheWay)
+    aboutToBegin(tendy.state, queued) ||
+    (resting?.kind === "nothing" && (cutOff || !nothingOnTheWay))
       ? null
       : resting;
   const carriedOn = carryOnOf({

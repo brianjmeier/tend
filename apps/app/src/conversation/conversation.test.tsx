@@ -6274,6 +6274,41 @@ describe("what waits beside a Tendy at rest", () => {
     ]).toEqual([null, "Waits for your answer about shelf"]);
   });
 
+  test("a message about to begin takes the place of what a Tendy keeps watch with, so the loader and a wait are never drawn together", async () => {
+    const quiet = restingFor({ kind: "idle" }, 5);
+    const watching: Data = {
+      ...quiet,
+      tendies: quiet.tendies.map((one) =>
+        one.id === REED
+          ? {
+              ...one,
+              holds: {
+                toolkits: [],
+                listeners: [
+                  {
+                    of: { kind: "written", id: "ci" },
+                    every: 60_000,
+                    looked: null,
+                    acted: null,
+                    failed: null,
+                  },
+                ],
+                looking: { kind: "looks" },
+              },
+            }
+          : one,
+      ),
+    };
+    await chatOf(watching, []);
+    expect(restLine()?.textContent).toBe("Keeps watch with ci");
+    cleanup();
+    await chatOf(watching, [waitingAs({ kind: "queued" })]);
+    expect([
+      restLine(),
+      document.querySelector("[data-tail-loader]") !== null,
+    ]).toEqual([null, true]);
+  });
+
   test("a message about to begin its next turn takes the place of the rest line", async () => {
     await chatOf(restingFor({ kind: "idle" }, 13 * 60), [
       waitingAs({ kind: "queued" }),
