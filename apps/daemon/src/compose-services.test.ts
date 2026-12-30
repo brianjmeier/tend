@@ -28,7 +28,7 @@ import {
   NO_REPOSITORY_TO_FETCH,
 } from "../../../packages/tend/src/fetched";
 import { checkWords } from "../../../toolkits/safety-rules/review";
-import { NONE } from "../../../packages/programs/src/index";
+import { NONE, type Capabilities } from "../../../packages/programs/src/index";
 import type { Pipe } from "../../../packages/pipe/src/index";
 import { fakeRepo } from "../../../packages/repo/src/fake";
 import { parseRemote, type Remote } from "../../../packages/repo/src/index";
@@ -3819,13 +3819,17 @@ describe("the update hold on the real daemon", () => {
 
   type Swapping = Daemon & { readonly swapped: Promise<void> };
 
-  const swappingAt = async (under: string, home: string): Promise<Swapping> => {
+  const swappingAt = async (
+    under: string,
+    home: string,
+    can: Capabilities,
+  ): Promise<Swapping> => {
     const world = helperStandIn(realWorld());
     const runtime = createDaemonRuntime();
     const program = fakeProgram(
       "claude-code",
       ProgramName.spelled("stand-in"),
-      NONE,
+      can,
       world,
     );
     const composed = running(
@@ -3918,7 +3922,7 @@ describe("the update hold on the real daemon", () => {
   };
 
   test("a hold asked while a Tendy works says waiting, then ready when the turn ends; words and starts sent while the lease stands are refused in the sentence; the hold let go lets words through again", async () => {
-    const daemon = await swappingAt(await scratch(), await scratch());
+    const daemon = await swappingAt(await scratch(), await scratch(), NONE);
     const tendy = await working(daemon);
     const hold = await holdOn(daemon, "/v1/update/hold-when-idle");
     const first = await hold.line();
@@ -3978,10 +3982,66 @@ describe("the update hold on the real daemon", () => {
     ]);
   });
 
+  test("a hold that waits for idle has a large conversation at rest compacted first, and is ready once that ends", async () => {
+    const daemon = await swappingAt(await scratch(), await scratch(), {
+      ...NONE,
+      compact: true,
+    });
+    const tendy = await startBuilder(daemon);
+    daemon.program.play([
+      { kind: "tell", event: { kind: "cache-kept", forMs: 3_600_000 } },
+      {
+        kind: "tell",
+        event: {
+          kind: "facts",
+          facts: [
+            {
+              id: "context",
+              label: "context",
+              value: "250k",
+              gauge: { used: 250_000, size: 1_000_000, percent: 25 },
+            },
+          ],
+        },
+      },
+      { kind: "say", text: "shelf built" },
+    ]);
+    await sayTo(daemon, tendy, "build the shelf");
+    await until(
+      async () => [
+        daemon.program.deliveries().length,
+        await stateOf(daemon, tendy),
+      ],
+      ([deliveries, state]) => deliveries === 1 && state === "idle",
+    );
+    const before = daemon.program.compactions();
+    const hold = await holdOn(daemon, "/v1/update/hold-when-idle");
+    const first = await hold.line();
+    const during = daemon.program.compactions();
+    const readying = hold.line();
+    await until(
+      async () => {
+        daemon.program.carryOn();
+        return stateOf(daemon, tendy);
+      },
+      (state) => state === "idle",
+    );
+    const ready = await readying;
+    hold.close();
+    await daemon.stop();
+    expect([
+      before,
+      first,
+      during,
+      /^ready \S+$/.test(ready),
+      daemon.program.compactions(),
+    ]).toEqual([0, "waiting 1 0 none", 1, true, 1]);
+  });
+
   test("a forced hold committed and closed stops the daemon, and the next start revives the turn it cut; only the app commits", async () => {
     const under = await scratch();
     const home = await scratch();
-    const first = await swappingAt(under, home);
+    const first = await swappingAt(under, home, NONE);
     const tendy = await working(first);
     const hold = await holdOn(first, "/v1/update/force-hold");
     const ready = await hold.line();
@@ -4000,7 +4060,7 @@ describe("the update hold on the real daemon", () => {
     hold.close();
     const swapped = await first.swapped.then(() => "stopping");
     await first.stop();
-    const second = await swappingAt(under, home);
+    const second = await swappingAt(under, home, NONE);
     const rows = await until(
       () => rowsOf(second, tendy),
       (seen) =>
@@ -4045,7 +4105,7 @@ describe("the update hold on the real daemon", () => {
           readonly setting: { readonly id: string; readonly value: unknown };
         }[]
       ).find((one) => one.setting.id === "appearance")?.setting.value;
-    const old = await swappingAt(under, home);
+    const old = await swappingAt(under, home, NONE);
     const hold = await holdOn(old, "/v1/update/hold-when-idle");
     const lease = (await hold.line()).slice("ready ".length);
     const lastWrite = await rpc(old, "settings.writeHere", old.app, {
@@ -4057,7 +4117,7 @@ describe("the update hold on the real daemon", () => {
     hold.close();
     const swapped = await old.swapped.then(() => "stopping");
     await old.stop();
-    const fresh = await swappingAt(under, home);
+    const fresh = await swappingAt(under, home, NONE);
     const health = await send(fresh, "GET", "/v1/health", null, null);
     const kept = appearance(
       (await rpc(fresh, "settings.listHere", fresh.app, {})).body,
@@ -4074,7 +4134,7 @@ describe("the update hold on the real daemon", () => {
   });
 
   test("the hold routes answer only GET with the app's credential and no query: no credential and a Tendy's are refused", async () => {
-    const daemon = await swappingAt(await scratch(), await scratch());
+    const daemon = await swappingAt(await scratch(), await scratch(), NONE);
     const asked = [
       await send(
         daemon,
