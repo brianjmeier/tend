@@ -9,6 +9,7 @@ import { GlyphPress } from "../../../kit/glyph-press";
 import { Icon } from "../../../kit/icons";
 import { Loader } from "../../../kit/loader";
 import { FOCUS_RING, Press } from "../../../kit/primitives";
+import { RETURNS_WHEN_LOST } from "../../../kit/use-overlay-focus";
 import { PagesContext } from "../../../pages/context";
 import type { MediaRead } from "../../../pages/media";
 import { useBoxSeen } from "../../../transcript/visibility";
@@ -20,6 +21,16 @@ const PLACE =
   "flex min-w-0 items-center justify-center gap-2 rounded-press bg-paper-deep p-3 text-meta";
 
 const FITS = "max-h-[60dvh] max-w-full rounded-press object-contain";
+
+const PLAYER_KEYS: ReadonlySet<string> = new Set([
+  " ",
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  "Home",
+  "End",
+]);
 
 const VIDEO_FAILED =
   "This video could not play here. An H.264 MP4 plays on every device.";
@@ -109,7 +120,9 @@ function Moving({
   readonly failed: () => void;
 }) {
   const video = useRef<HTMLVideoElement>(null);
-  useEffect(() => video.current?.focus({ preventScroll: true }), []);
+  useEffect(() => {
+    if (RETURNS_WHEN_LOST()) video.current?.focus({ preventScroll: true });
+  }, []);
   return (
     <video
       ref={video}
@@ -119,7 +132,9 @@ function Moving({
       aria-label={caption}
       src={url}
       className={`block w-full bg-paper-deep ${FITS} ${FOCUS_RING}`}
-      onKeyDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        if (PLAYER_KEYS.has(event.key)) event.stopPropagation();
+      }}
       onError={failed}
     />
   );

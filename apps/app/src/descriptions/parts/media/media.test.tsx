@@ -106,6 +106,16 @@ describe("a Media", () => {
     expect(acts).toEqual([]);
   });
 
+  test("leaves the focus where the person moved it while a video loaded", async () => {
+    const { view } = draw(BOARD, inHalves);
+    const box = document.body.appendChild(document.createElement("textarea"));
+    play(view);
+    box.focus();
+    await waitFor(() => view.getByLabelText("Picking a week"));
+    expect(document.activeElement).toBe(box);
+    box.remove();
+  });
+
   test("opens an image whole and closes it on Escape", async () => {
     const { view } = draw(BOARD, inHalves);
     fireEvent.click(
@@ -153,7 +163,7 @@ describe("a Media", () => {
     expect(view.getByText("This image could not be shown.")).toBeTruthy();
   });
 
-  test("on a question is read from the Tendy that asked, wherever the question shows", async () => {
+  test("on a question is read from the Tendy that asked, and the question still takes its keys once it has played", async () => {
     const first = wrenHelpsMoss(fixture());
     const data: Data = {
       ...first,
@@ -169,7 +179,7 @@ describe("a Media", () => {
       })),
     };
     const from = new Set<string>();
-    const { view } = draw(
+    const { view, acts } = draw(
       'root = Stack("stack", [Decision("ask-cap", [])])',
       (asked) => {
         from.add(asked.tendy);
@@ -178,7 +188,19 @@ describe("a Media", () => {
       data,
     );
     play(view);
-    await waitFor(() => view.getByLabelText("Picking a week"));
+    const video = await waitFor(() => view.getByLabelText("Picking a week"));
     expect([...from]).toEqual([WREN]);
+    fireEvent.keyDown(video, { key: " " });
+    fireEvent.keyDown(video, { key: "ArrowRight" });
+    expect(acts).toEqual([]);
+    const picked = () =>
+      view
+        .getAllByRole("radio")
+        .map((one) => one.getAttribute("aria-checked") === "true");
+    expect(picked()).not.toContain(true);
+    fireEvent.keyDown(video, { key: "b" });
+    expect(picked().slice(0, 2)).toEqual([false, true]);
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    expect(acts).toMatchObject([{ kind: "answer" }]);
   });
 });
