@@ -19,7 +19,7 @@ const WORDS =
   "Deploy risk: 1 SQL file needs your approval, as Tend could not rule out an unsafe change. Check the files in Full details.";
 
 export const statementsOf = (one: Case, arm: Arm): string => {
-  const { visual } = schemaPicture([
+  const { visual, policies } = schemaPicture([
     {
       path: `db/migrations/0007_${one.id}.sql`,
       statements: statementsIn(one.sql),
@@ -30,7 +30,12 @@ export const statementsOf = (one: Case, arm: Arm): string => {
     said(one.title),
     section("What changes for people", [said(one.changes)]),
     ...(arm === "drawn"
-      ? [section("What changes in the database", [visual])]
+      ? [
+          ...(visual === null
+            ? []
+            : [section("What changes in the database", [visual])]),
+          ...(policies === null ? [] : [section("Policies", [policies])]),
+        ]
       : []),
     section("What could go wrong", [
       said(one.risk),

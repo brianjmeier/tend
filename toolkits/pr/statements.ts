@@ -1,6 +1,7 @@
 const DOLLAR = /^\$(?:[A-Za-z_]\w*)?\$/;
 
-const LISTS_VALUES = /^(?:create type .* as enum|alter type .* value)\b/i;
+const KEEPS_TEXT =
+  /^(?:create type .* as enum|alter type .* value|(?:create|alter) policy)\b/i;
 
 const READ_WHOLE = /^(?:create|alter) .*?\b(?:table|type)\b/i;
 
@@ -63,7 +64,7 @@ const oneLine = (sql: string): string => sql.replace(/\s+/g, " ").trim();
 
 const kept = (bare: string, whole: string): string => {
   const said = oneLine(bare);
-  if (LISTS_VALUES.test(said)) return oneLine(whole);
+  if (KEEPS_TEXT.test(said)) return oneLine(whole);
   return READ_WHOLE.test(said) || said.length <= 2 * LONGEST
     ? said
     : `${said.slice(0, LONGEST)} … ${said.slice(-LONGEST)}`;

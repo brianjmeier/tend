@@ -5,13 +5,15 @@ import { schemaPicture } from "./schema-picture";
 import { statementsIn } from "./statements";
 
 const drawn = (sql: string, onlyAdds = false) => {
-  const picture = schemaPicture([
+  const { visual, policies, lines } = schemaPicture([
     { path: "db/migrations/7.sql", statements: statementsIn(sql), onlyAdds },
   ]);
-  expect(staticNote(`root = Stack("stack", [${picture.visual}])`).kind).toBe(
+  const parts = [visual, policies].filter((one) => one !== null);
+  expect(parts).not.toEqual([]);
+  expect(staticNote(`root = Stack("stack", [${parts.join(", ")}])`).kind).toBe(
     "drawn",
   );
-  return picture;
+  return { visual: visual ?? "", policies: policies ?? "", lines };
 };
 
 const linesOf = (sql: string): readonly string[] => drawn(sql).lines.slice(1);
@@ -112,11 +114,6 @@ describe("the schema diff of a migration", () => {
       "changes",
     ],
     [
-      "alter table plots disable row level security;",
-      "    ! Row security off, so its policies stop applying",
-      "changes",
-    ],
-    [
       "create index on plots (a);",
       "    ! Index added, blocking writes while it builds",
       "changes",
@@ -125,11 +122,6 @@ describe("the schema diff of a migration", () => {
     [
       "alter table plots add column a int not null;",
       "    ! a has no default, so this fails if there are rows",
-      "changes",
-    ],
-    [
-      "create policy own on plots for select to reader using (true);",
-      "    ! Policy added: select to reader",
       "changes",
     ],
     [
@@ -146,6 +138,63 @@ describe("the schema diff of a migration", () => {
     const { visual, lines } = drawn(sql);
     expect(lines).toContain(line);
     expect(visual).toStartWith(`Migration("7.sql", "${risk}"`);
+  });
+
+  test("policies stand apart from the tables, each with who, what and which rows", () => {
+    const { visual, policies, lines } = drawn(
+      `create table notes (id int);
+       alter table notes enable row level security, force row level security;
+       create policy "read own" on notes for select to member, guide using (owner = me() and kind in ('a', 'b)'));
+       create policy staff on notes to staff using (true) with check (kind = 'c');
+       create policy fence on notes as restrictive for delete using (false);`,
+    );
+    expect(visual).not.toContain("olicy");
+    expect(policies).toBe(
+      `Policies([["notes","turned on",[["read own","member, guide",["select"],"owner = me() and kind in ('a', 'b)')","added"],["staff","staff",["select","insert","update","delete"],"every row, and after a write kind = 'c'","added"],["fence (narrows the others)","everyone",["delete"],"false","added"]]]])`,
+    );
+    expect(lines).toContain("access to notes, row security turned on:");
+    expect(lines).toContain(
+      "    + read own to member, guide (select) on owner = me() and kind in ('a', 'b)')",
+    );
+  });
+
+  test.each([
+    [
+      "a policy dropped to be made again is one changed policy",
+      "drop policy if exists own on plots; create policy own on plots for select using (true);",
+      '[["plots","",[["own","everyone",["select"],"every row","changed"]]]]',
+    ],
+    [
+      "a dropped policy is gone",
+      "drop policy own on plots;",
+      '[["plots","",[["own","",[],"","removed"]]]]',
+    ],
+    [
+      "an altered policy says only what it states",
+      "alter policy own on plots to keeper;",
+      '[["plots","",[["own","keeper",[],"","changed"]]]]',
+    ],
+    [
+      "row security that is turned off stands out alone",
+      "alter table plots disable row level security;",
+      '[["plots","turned off",[]]]',
+    ],
+    [
+      "a grant and a revoke",
+      "revoke all privileges on plots from public; grant select (id, name), insert on plots to anon;",
+      '[["plots","",[["revoke all","everyone",["select","insert","update","delete"],"","removed"],["grant select (id, name), insert","anon",["select","insert"],"only id, name","added"]]]]',
+    ],
+    [
+      "a new table with no row security beside one with policies",
+      "create table a (id int); create policy own on b using (true);",
+      '[["b","",[["own","everyone",["select","insert","update","delete"],"every row","added"]]],["a","off",[]]]',
+    ],
+  ])("%s", (_name, sql, policies) => {
+    expect(drawn(sql).policies).toBe(`Policies(${policies})`);
+  });
+
+  test("a migration that touches only policies draws no tables", () => {
+    expect(drawn("create policy own on plots using (true);").visual).toBe("");
   });
 
   test("a table dropped and made again says its rows are gone", () => {
@@ -215,7 +264,8 @@ describe("the schema diff of a migration", () => {
     ],
     ["nothing at all", "begin; commit;"],
   ])("%s still draw", (_name, sql) => {
-    expect(drawn(sql).visual).toStartWith("Migration(");
+    const { visual, policies } = drawn(sql);
+    expect(visual + policies).toMatch(/^(?:Migration|Policies)\(/);
   });
 
   test("a migration too large to draw whole still draws, and names what is left out", () => {

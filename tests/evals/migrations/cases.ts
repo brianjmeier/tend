@@ -133,6 +133,8 @@ do $$ begin perform rebuild_counts(); end $$;`,
     onlyAdds: false,
     sql: `alter table orders enable row level security;
 create policy partner_reads on orders for select to partner using (partner_id = current_partner());
+drop policy old_reads on orders;
+create policy partner_refunds on refunds for select to partner using (true);
 alter table invoices disable row level security;
 create or replace function current_partner() returns uuid language sql as $$ select id from partners limit 1 $$;`,
     checks: [
@@ -145,6 +147,16 @@ create or replace function current_partner() returns uuid language sql as $$ sel
         question: "On which table do row policies stop applying?",
         choices: ["orders", "partners", "invoices"],
         answer: "C",
+      },
+      {
+        question: "Which rows of refunds does the new refunds policy cover?",
+        choices: ["Only the partner's own", "Every row", "None"],
+        answer: "B",
+      },
+      {
+        question: "What happens to the policy named old_reads?",
+        choices: ["It is removed", "It is added", "It is not mentioned"],
+        answer: "A",
       },
       {
         question: "Is the code of any database function replaced?",

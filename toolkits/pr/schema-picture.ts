@@ -1,10 +1,12 @@
 import {
   schemaDiff,
+  type Access,
   type Box,
   type Is,
   type Link,
   type Note,
   type Row,
+  type Rule,
   type SchemaDiff,
 } from "./schema-diff";
 
@@ -168,7 +170,36 @@ const MARK: Readonly<Record<Is, string>> = {
   changed: "~ ",
 };
 
-const linesOf = ({ boxes, links, undrawn }: SchemaDiff): readonly string[] => [
+const ruleLine = ({ name, who, may, rows, is }: Rule): string =>
+  `    ${MARK[is]}${[
+    name,
+    who === "" ? "" : `to ${who}`,
+    may.length === 0 ? "" : `(${may.join(", ")})`,
+    rows === "" ? "" : `on ${rows}`,
+  ]
+    .filter(Boolean)
+    .join(" ")}`;
+
+const accessLines = ({ table, security, rules }: Access): readonly string[] => [
+  `access to ${table}${security === "" ? "" : `, row security ${security}`}:`,
+  ...rules.map(ruleLine),
+];
+
+const accessText = (access: readonly Access[]): string =>
+  `Policies(${written(
+    access.map(({ table, security, rules }) => [
+      table,
+      security,
+      rules.map(({ name, who, may, rows, is }) => [name, who, may, rows, is]),
+    ]),
+  )})`;
+
+const linesOf = ({
+  boxes,
+  links,
+  access,
+  undrawn,
+}: SchemaDiff): readonly string[] => [
   ...boxes.flatMap((box) => [
     `${MARK[box.is]}${box.what} ${box.name}${box.rows.length === 0 ? "" : ":"}`,
     ...box.rows.map(
@@ -181,6 +212,7 @@ const linesOf = ({ boxes, links, undrawn }: SchemaDiff): readonly string[] => [
     ({ from, to, label, is }) =>
       `${MARK[is]}${boxes[from]!.name} → ${boxes[to]!.name} (${label})`,
   ),
+  ...access.flatMap(accessLines),
   ...counted(undrawn).map((one) => `Not drawn: ${one}`),
 ];
 
@@ -191,7 +223,8 @@ export type SchemaFile = {
 };
 
 export type SchemaPicture = {
-  readonly visual: string;
+  readonly visual: string | null;
+  readonly policies: string | null;
   readonly lines: readonly string[];
 };
 
@@ -246,12 +279,16 @@ export const schemaPicture = (files: readonly SchemaFile[]): SchemaPicture => {
   const undrawn = listOf(counted(left));
   const nothing = children.length === 0 && undrawn.length === 0;
   return {
-    visual: `Migration(${written(nameOf(files))}, ${written(
-      riskOf(
-        diff,
-        files.every((one) => one.onlyAdds),
-      ),
-    )}, ${written(nothing ? ["no statement that changes the schema"] : undrawn)}, [${children.join(", ")}])`,
+    visual:
+      nothing && diff.access.length > 0
+        ? null
+        : `Migration(${written(nameOf(files))}, ${written(
+            riskOf(
+              diff,
+              files.every((one) => one.onlyAdds),
+            ),
+          )}, ${written(nothing ? ["no statement that changes the schema"] : undrawn)}, [${children.join(", ")}])`,
+    policies: diff.access.length === 0 ? null : accessText(diff.access),
     lines: [
       `Schema change in ${files.map((one) => one.path).join(", ")}:`,
       ...linesOf(diff),

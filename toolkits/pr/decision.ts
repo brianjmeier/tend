@@ -22,6 +22,8 @@ const WHY: Record<NeedWhy, string> = {
 
 const DATABASE = "What changes in the database";
 
+const POLICIES = "Policies";
+
 const CHECKS = {
   passed: { badge: "Passed", tone: "good", words: "passed on GitHub" },
   skipped: {
@@ -159,7 +161,8 @@ export const decisionOf = <T extends Evidence>(
             compared.map(({ before, after }) => changeOf(before, after)),
           ),
         ])),
-    ...section(DATABASE, schema === null ? [] : [schema.visual]),
+    ...section(DATABASE, schema?.visual == null ? [] : [schema.visual]),
+    ...section(POLICIES, schema?.policies == null ? [] : [schema.policies]),
     ...section(LABELS.risk, [
       ...(said === null ? [] : [text(said.risk)]),
       ...asks.flatMap(concernOf),

@@ -148,6 +148,7 @@ const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
     VISUAL_KIT_RECIPES.erd.statements,
     "",
     'Migration(name, risk: "adds" | "changes" | "removes", undrawn: string[], [Entity, Node, Edge, Pin])  // a schema change as an ERD diff; a field takes a fourth word, "added", "removed" or "changed"',
+    'Policies([["table", "turned on" | "turned off" | "off" | "", [["policy", "who", ["select", "insert", "update", "delete"], "every row" or its condition, change]]]])  // who may reach which rows, in a section of its own beside the Migration',
     "",
     "Example (migration):",
     VISUAL_KIT_RECIPES.migration.statements,

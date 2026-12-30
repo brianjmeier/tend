@@ -25,9 +25,30 @@ export type Link = {
   readonly runs: boolean;
 };
 
+export const OPERATIONS = ["select", "insert", "update", "delete"] as const;
+
+export type Operation = (typeof OPERATIONS)[number];
+
+export type Rule = {
+  readonly name: string;
+  readonly who: string;
+  readonly may: readonly Operation[];
+  readonly rows: string;
+  readonly is: Is;
+};
+
+export type Security = "" | "off" | "turned on" | "turned off";
+
+export type Access = {
+  readonly table: string;
+  readonly security: Security;
+  readonly rules: readonly Rule[];
+};
+
 export type SchemaDiff = {
   readonly boxes: readonly Box[];
   readonly links: readonly Link[];
+  readonly access: readonly Access[];
   readonly undrawn: readonly string[];
   readonly losesData: boolean;
 };
@@ -38,6 +59,8 @@ type OpenBox = Omit<Open<Box>, "rows" | "notes"> & {
   rows: Row[];
   notes: Note[];
 };
+
+type OpenAccess = { security: Security; rules: Rule[] };
 
 type OpenLink = {
   from: OpenBox;
@@ -86,9 +109,13 @@ const splitTop = (words: string): readonly string[] => {
 const inBrackets = (words: string): string | null => {
   if (!words.startsWith("(")) return null;
   let depth = 0;
+  let quoted = "";
   for (let at = 0; at < words.length; at += 1) {
-    if (words[at] === "(") depth += 1;
-    if (words[at] === ")") depth -= 1;
+    const one = words[at]!;
+    if (quoted !== "") quoted = one === quoted ? "" : quoted;
+    else if (one === "'" || one === '"') quoted = one;
+    else if (one === "(") depth += 1;
+    else if (one === ")") depth -= 1;
     if (depth === 0) return words.slice(1, at);
   }
   return null;
@@ -155,6 +182,7 @@ const HOUSEKEEPING: readonly RegExp[] = [
 type Reading = {
   readonly boxes: Map<string, OpenBox>;
   readonly links: OpenLink[];
+  readonly access: Map<string, OpenAccess>;
   readonly undrawn: string[];
   losesData: boolean;
 };
@@ -350,15 +378,6 @@ const ACTIONS: readonly Action[] = [
       noted(box, `Every row is checked against ${nameOf(name!)}`),
   ],
   [
-    whole("(enable|force) row level security"),
-    (_into, box) => noted(box, "Row security on"),
-  ],
-  [
-    whole("(?:disable|no force) row level security"),
-    (_into, box) =>
-      noted(box, "Row security off, so its policies stop applying", true),
-  ],
-  [
     whole(`owner to (${WORD})`),
     (_into, box, [, name]) => noted(box, `Now owned by ${nameOf(name!)}`),
   ],
@@ -404,10 +423,27 @@ const act = (
   return false;
 };
 
+const SECURED = /^(enable|force|disable) row level security$/i;
+
+const accessIn = (into: Reading, written: string): OpenAccess => {
+  const table = nameOf(written);
+  const had = into.access.get(table) ?? { security: "", rules: [] };
+  into.access.set(table, had);
+  return had;
+};
+
 const alterTable = (into: Reading, name: string, actions: string): void => {
+  const all = splitTop(actions);
+  const secures = all.flatMap((one) => SECURED.exec(one)?.[1] ?? []);
+  for (const how of secures)
+    accessIn(into, name).security = /^disable$/i.test(how)
+      ? "turned off"
+      : "turned on";
+  const others = all.filter((one) => !SECURED.test(one));
+  if (others.length === 0) return;
   const box = boxIn(into, TABLE, name);
   const was = JSON.stringify(box.rows);
-  for (const one of splitTop(actions))
+  for (const one of others)
     if (!act(into, box, [...RENAMES, ...ACTIONS], one))
       into.undrawn.push(labelOf(`alter table ${box.name} ${one}`));
   if (box.is === "same" && JSON.stringify(box.rows) !== was) box.is = "changed";
@@ -499,10 +535,107 @@ const LOSES_IF_CASCADED: ReadonlySet<string> = new Set([
   "extension",
 ]);
 
-const policyWords = (rest: string): string => {
-  const what = /\bfor (all|select|insert|update|delete)\b/i.exec(rest)?.[1];
-  const who = /\bto (.+?)(?= using\b| with check\b|$)/i.exec(rest)?.[1];
-  return `${what?.toLowerCase() ?? "all"}${who === undefined ? "" : ` to ${who}`}`;
+export const EVERY_ROW = "every row";
+
+const EVERYONE = "everyone";
+
+const conditionAfter = (rest: string, word: RegExp): string | null => {
+  const found = word.exec(rest);
+  return found === null
+    ? null
+    : (inBrackets(rest.slice(found.index + found[0].length).trim())?.trim() ??
+        "a condition Tend cannot read");
+};
+
+const rowsWords = (rest: string): string => {
+  const seen = conditionAfter(rest, /\busing ?(?=\()/i);
+  const written = conditionAfter(rest, /\bwith check ?(?=\()/i);
+  const say = (one: string): string =>
+    /^\(*true\)*$/i.test(one) ? EVERY_ROW : one;
+  if (seen === null) return written === null ? "" : say(written);
+  return written === null || written === seen
+    ? say(seen)
+    : `${say(seen)}, and after a write ${say(written)}`;
+};
+
+const rolesIn = (written: string): string =>
+  splitTop(written)
+    .map((one) => nameOf(one.replace(/^group /i, "")))
+    .map((one) => (one === "public" ? EVERYONE : one))
+    .join(", ");
+
+const operationsIn = (rights: string): readonly Operation[] =>
+  /^all\b/i.test(rights)
+    ? OPERATIONS
+    : OPERATIONS.filter((one) =>
+        splitTop(rights).some((right) =>
+          new RegExp(`^${one}\\b`, "i").test(right),
+        ),
+      );
+
+const ruled = (into: Reading, table: string, rule: Rule): void => {
+  const access = accessIn(into, table);
+  const at = access.rules.findIndex((one) => one.name === rule.name);
+  const was = access.rules[at];
+  if (was === undefined) access.rules.push(rule);
+  else if (rule.is === "removed") access.rules[at] = { ...was, is: "removed" };
+  else
+    access.rules[at] = {
+      ...rule,
+      who: rule.who || was.who,
+      may: rule.may.length === 0 ? was.may : rule.may,
+      rows: rule.rows || was.rows,
+      is: was.is === "added" ? "added" : "changed",
+    };
+};
+
+const policyOf = (
+  written: string,
+  rest: string,
+  is: "added" | "changed",
+): Rule => {
+  const narrows = /\bas restrictive\b/i.test(rest);
+  const head = rest.split(/\b(?:using|with check) ?\(/i)[0]!;
+  const what = /\bfor (all|select|insert|update|delete)\b/i.exec(head)?.[1];
+  const who = /\bto (.+)$/i.exec(head.trim())?.[1];
+  const isNew = is === "added";
+  return {
+    name: `${nameOf(written)}${narrows ? " (narrows the others)" : ""}`,
+    who: who === undefined ? (isNew ? EVERYONE : "") : rolesIn(who),
+    may: what === undefined && !isNew ? [] : operationsIn(what ?? "all"),
+    rows: rowsWords(rest) || (isNew ? EVERY_ROW : ""),
+    is,
+  };
+};
+
+const grantOf = (how: string, rights: string, who: string): Rule | null => {
+  const may = operationsIn(rights);
+  if (may.length === 0) return null;
+  const columns = /\(([^)]*)\)/.exec(rights)?.[1];
+  const roles = rolesIn(
+    who.replace(/ (?:with grant option|cascade|restrict)\b.*$/i, ""),
+  );
+  const said = rights.toLowerCase().replace(/ privileges$/, "");
+  return {
+    name: `${how.toLowerCase()} ${said}`,
+    who: roles,
+    may,
+    rows: columns === undefined ? "" : `only ${columns.trim()}`,
+    is: /^grant$/i.test(how) ? "added" : "removed",
+  };
+};
+
+const granted = (
+  into: Reading,
+  how: string,
+  rights: string,
+  written: string,
+  who: string,
+): boolean => {
+  const rule = grantOf(how, rights, who);
+  if (rule === null) return false;
+  accessIn(into, written).rules.push(rule);
+  return true;
 };
 
 const EVENTS = 3;
@@ -600,30 +733,52 @@ const READERS: readonly Reader[] = [
   ],
   [
     whole(`create policy (${WORD}) on (${NAME})( .*)?`),
-    (into, [, , table, rest]) =>
-      noted(
-        boxIn(into, TABLE, table!),
-        `Policy added: ${policyWords(rest ?? "")}`,
-      ),
+    (into, [, name, table, rest]) =>
+      ruled(into, table!, policyOf(name!, rest ?? "", "added")),
   ],
   [
-    whole(`(drop|alter) policy ${IF_THERE}(${WORD}) on (${NAME})(?: .*)?`),
-    (into, [, how, name, table]) =>
-      noted(
-        boxIn(into, TABLE, table!),
-        `Policy ${/^drop/i.test(how!) ? "dropped" : "changed"}: ${nameOf(name!)}`,
-        true,
-      ),
+    whole(`alter policy (${WORD}) on (${NAME}) rename to (${WORD})`),
+    (into, [, was, table, now]) =>
+      ruled(into, table!, {
+        name: `${nameOf(was!)} → ${nameOf(now!)}`,
+        who: "",
+        may: [],
+        rows: "",
+        is: "changed",
+      }),
+  ],
+  [
+    whole(`alter policy (${WORD}) on (${NAME})( .*)?`),
+    (into, [, name, table, rest]) =>
+      ruled(into, table!, policyOf(name!, rest ?? "", "changed")),
+  ],
+  [
+    whole(`drop policy ${IF_THERE}(${WORD}) on (${NAME})(?: .*)?`),
+    (into, [, name, table]) =>
+      ruled(into, table!, {
+        name: nameOf(name!),
+        who: "",
+        may: [],
+        rows: "",
+        is: "removed",
+      }),
   ],
   [
     whole(
-      `(grant|revoke) (.+?) on (?:table )?(function )?(${NAME})(?: ?\\(.*?\\))? (?:to|from) (.+)`,
+      `(grant|revoke) (.+?) on function (${NAME})(?: ?\\(.*?\\))? (?:to|from) (.+)`,
     ),
-    (into, [, how, rights, runs, name, who]) =>
+    (into, [, how, rights, name, who]) => {
+      const gives = /^grant$/i.test(how!);
       noted(
-        boxIn(into, runs ? FUNCTION : TABLE, name!),
-        `${/^grant/i.test(how!) ? "Granted" : "Revoked"} ${rights!.toLowerCase()} ${/^grant/i.test(how!) ? "to" : "from"} ${who}`,
-      ),
+        boxIn(into, FUNCTION, name!),
+        `${gives ? "Granted" : "Revoked"} ${rights!.toLowerCase()} ${gives ? "to" : "from"} ${rolesIn(who!)}`,
+      );
+    },
+  ],
+  [
+    whole(`(grant|revoke) (.+?) on (?:table )?(${NAME}) (?:to|from) (.+)`),
+    (into, [, how, rights, name, who]) =>
+      granted(into, how!, rights!, name!, who!),
   ],
   [
     whole(`drop (${Object.keys(DROPS).join("|")}) ${IF_THERE}(.+)`),
@@ -634,6 +789,7 @@ const READERS: readonly Reader[] = [
       for (const one of splitTop(bare)) {
         const box = boxIn(into, what, one.replace(/ ?\(.*$/, ""), "removed");
         box.is = "removed";
+        if (what === TABLE) into.access.delete(box.name);
         box.rows = box.rows.map((row) => ({ ...row, is: "removed" }));
         if (cascades)
           noted(box, "Takes everything that depends on it with it", true);
@@ -688,12 +844,19 @@ export const schemaDiff = (statements: readonly string[]): SchemaDiff => {
   const into: Reading = {
     boxes: new Map(),
     links: [],
+    access: new Map(),
     undrawn: [],
     losesData: false,
   };
   statements.forEach((one) => read(into, one));
   const boxes = [...new Set(into.boxes.values())];
   usesOfEnums(into, boxes);
+  if (into.access.size > 0)
+    for (const box of boxes)
+      if (box.what === TABLE && box.is === "added") {
+        const access = accessIn(into, `"${box.name}"`);
+        access.security ||= "off";
+      }
   return {
     boxes,
     links: into.links.flatMap(({ from, to, ...link }) =>
@@ -701,6 +864,7 @@ export const schemaDiff = (statements: readonly string[]): SchemaDiff => {
         ? [{ ...link, from: boxes.indexOf(from), to: boxes.indexOf(to) }]
         : [],
     ),
+    access: [...into.access].map(([table, one]) => ({ table, ...one })),
     undrawn: into.undrawn,
     losesData: into.losesData,
   };

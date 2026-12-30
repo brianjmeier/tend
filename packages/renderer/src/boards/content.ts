@@ -1,3 +1,7 @@
+import {
+  policiesOf,
+  policyWords,
+} from "../../../kit/src/parts/policies/policies";
 import { KIT_LANGUAGE } from "../../../kit/src/kit";
 import { placedIn, type Placed } from "../../../kit/src/language";
 import {
@@ -130,6 +134,20 @@ const blocksOf = (
         { kind: "chart", title: name, model: model.value, nameOf },
         ...left,
       ];
+    }
+    case "Policies": {
+      const tables = policiesOf(props.tables);
+      if (tables.kind === "wrong") return unread("Policies", tables.reasons);
+      return tables.value.map((one) =>
+        group(
+          [],
+          [one.table, one.security && `row security ${one.security}`]
+            .filter(Boolean)
+            .join(" · "),
+          one.rules.map((rule) => text(policyWords(rule))),
+          false,
+        ),
+      );
     }
     case "Graph": {
       const drawn = graphOf(props.nodes, props.edges);

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { Diagram } from "../../../kit/src/parts/diagram/diagram";
 import { Migration } from "../../../kit/src/parts/migration/migration";
+import { Policies } from "../../../kit/src/parts/policies/policies";
 import { descriptionBlocks, selectBlocks } from "./content";
 import { flowchart } from "./mermaid";
 
@@ -189,4 +190,14 @@ test("a migration's marked fields, relations and what it leaves out survive expo
   ])
     expect(source).toContain(label);
   expect(source.match(/-->/g)).toHaveLength(1);
+});
+
+test("each table's policies survive export with who, what and which rows", () => {
+  const source = flowchart(descriptionBlocks(Policies.sample.text, nameOf));
+  for (const label of [
+    "plots · row security turned on",
+    "added: read_own for member may select on keeper_id = current_member()",
+    "removed: open_to_all",
+  ])
+    expect(source).toContain(label);
 });
