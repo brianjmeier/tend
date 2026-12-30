@@ -444,6 +444,7 @@ export const programmedAs = (chosen: boolean) =>
     ["models.families", [], false],
     ["models.matches", [], false],
     ["models.spent", [], false],
+    ["models.autoResume", false, false],
     ["roles.carry", [], false],
     ["roles.board", [], false],
     ["first-run", "asks", false],

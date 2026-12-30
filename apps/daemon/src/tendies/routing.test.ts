@@ -310,6 +310,7 @@ const listing = async (
   const heldSaid: boolean[] = [];
   const nothingFollowed: TendyId[] = [];
   const routed = routing({
+    budget: () => null,
     held: (_, held) => {
       if (heldSaid.at(-1) !== held) heldSaid.push(held);
     },
@@ -1816,6 +1817,7 @@ describe("a Tendy held with every rung spent", () => {
     const turns = fakeTurnEvents();
     const life = new AbortController();
     const routed = routing({
+      budget: () => null,
       held: () => {},
       world: b.fake.world,
       models: b.choices,
@@ -2082,6 +2084,7 @@ describe("a refusal routing cannot act on", () => {
     let role: RoleId | null = BUILDER;
     const life = new AbortController();
     const routed = routing({
+      budget: () => null,
       held: () => {},
       world: b.fake.world,
       models: b.choices,
@@ -2235,6 +2238,7 @@ describe("a refusal is charged to the account that gave it", () => {
     let live: RunRecord = first;
     const life = new AbortController();
     const routed = routing({
+      budget: () => null,
       held: () => {},
       world: b.fake.world,
       models: b.choices,
@@ -2284,6 +2288,7 @@ describe("a refusal is charged to the account that gave it", () => {
     const live: RunRecord = { ...first, plan: { ...first.plan, route: TWO } };
     const life = new AbortController();
     const routed = routing({
+      budget: () => null,
       held: () => {},
       world: b.fake.world,
       models: b.choices,
@@ -2328,6 +2333,7 @@ describe("a refusal is charged to the account that gave it", () => {
     const ahead = [TendyId.spelled("moss"), TendyId.spelled("sorrel")];
     const life = new AbortController();
     const routed = routing({
+      budget: () => null,
       held: () => {},
       world: b.fake.world,
       models: b.choices,
@@ -2785,6 +2791,7 @@ describe("a Tendy standing on an account marked signed out", () => {
     const live: RunRecord = { ...first, plan: { ...first.plan, route: TWO } };
     const life = new AbortController();
     const routed = routing({
+      budget: () => null,
       held: () => {},
       world: b.fake.world,
       models: b.choices,
@@ -3089,6 +3096,7 @@ describe("a turn that answers disproves the account-wide limits on its account",
     const turns = fakeTurnEvents();
     const life = new AbortController();
     const routed = routing({
+      budget: () => null,
       held: () => {},
       world: b.fake.world,
       models: b.choices,

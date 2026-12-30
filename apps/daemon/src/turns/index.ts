@@ -286,6 +286,8 @@ export type Conversation = {
   notify(notice: string): Promise<void>;
   note(words: string, detail: Json): Promise<void>;
   switched(move: Switch): Promise<void>;
+  hasRefusedWords(): boolean;
+  keepRetry(maxRefusals: number): Promise<void>;
   again(): Promise<Delivered | null>;
   callOff(refusals: number): Promise<boolean>;
   compact(): Promise<Refusal | null>;
@@ -758,6 +760,7 @@ const overAtEnd = (rows: readonly Row[]): number | null =>
 type Ended = Extract<TurnEvent, { readonly kind: "ended" }>;
 
 type Asked = {
+  approved?: boolean;
   words: string | null;
   readonly unscreened: string | null;
   refusals: number;
@@ -1243,9 +1246,25 @@ const owned = ({
     grew(tendy, [{ kind: "queued", queued }]);
   };
 
+  const retryDelivery = (asks: readonly Asked[]): Delivery => ({
+    ...wakeOf(asks.map((one) => one.words).join("\n\n")),
+    letter: {
+      words: joined(asks.map((one) => one.unscreened)) ?? "",
+      about: ABOUT_NOTHING,
+    },
+  });
+
+  const approvedRetry = () => {
+    const approved = owner.refused.filter(
+      (one) => one.approved && one.words !== null,
+    );
+    return approved.length ? [retryDelivery(approved)] : [];
+  };
+
   const snapshot = (): Held => ({
     stopped,
     words: [
+      ...approvedRetry(),
       ...unread
         .filter((delivery) => !isAnFyi(delivery))
         .flatMap(toSendAgain)
@@ -2505,6 +2524,7 @@ const owned = ({
     const live = turn;
     owner.refused = [];
     late = [];
+    if (person) queue = queue.filter((item) => !isAskedAgain(item));
     const result = withdrawQueued(queue, person, continuing, isPerson);
     const taken = result.taken.map(returnedOf);
     queue = result.queue;
@@ -2773,6 +2793,8 @@ const owned = ({
       await write([{ kind: "note", words: UNREADABLE_HELD, detail: read.why }]);
     const taken = read.kind === "read" ? read.held : NOTHING_HELD;
     queue = [...taken.words];
+    if (queue[0] && isAskedAgain(queue[0]) && approvedRetry().length)
+      queue.shift();
     continuing = restoredContinuation(queue);
     fyis = [...taken.fyis];
     stopped = taken.stopped;
@@ -3018,17 +3040,18 @@ const owned = ({
       });
       return begun ?? asked.promise;
     },
+    hasRefusedWords: () => owner.refused.some((one) => one.words !== null),
+    keepRetry: (maxRefusals) =>
+      job(async () => {
+        for (const one of owner.refused)
+          one.approved = one.refusals <= maxRefusals;
+      }),
     again: async () => {
       const asks = owner.refused.filter((one) => one.words !== null);
       owner.refused = [];
       if (asks.length === 0) return null;
-      const wake: Delivery = {
-        ...wakeOf(asks.map((one) => one.words).join("\n\n")),
-        letter: {
-          words: joined(asks.map((one) => one.unscreened)) ?? "",
-          about: ABOUT_NOTHING,
-        },
-      };
+      const wake = retryDelivery(asks);
+      for (const one of asks) one.approved = false;
       askedAgain.set(wake, asks);
       const delivering = conversation.deliver(wake);
       await job(async () => {
@@ -3785,7 +3808,7 @@ export const conversations = (
       return heldWhileResting<Stopped>(tendy, (was) => {
         const close = edges.get(tendy)?.edge === "opened";
         const { taken, queue } = withdrawQueued(
-          [...was.words],
+          was.words.filter((item) => !isAskedAgain(item)),
           true,
           restoredContinuation(was.words),
           isPerson,

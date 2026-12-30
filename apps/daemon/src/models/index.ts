@@ -87,6 +87,7 @@ import type { Doc, PartKey, Writer } from "../state/index";
 import {
   accountOf,
   storedAccount,
+  budgetWindow,
   endedBy,
   FIRST_GUESS_MS,
   freeAt,
@@ -964,7 +965,7 @@ export const models = (options: ModelsOptions): Models => {
     const resets =
       setups().find((setup) => sameAccount(setup.account, marked))?.resets ??
       [];
-    const window = refused.kind === "spent" ? refused.window : null;
+    const window = budgetWindow(refused);
     const key = markKey(marked, window);
     const at = now();
     const guess = guessAfter(

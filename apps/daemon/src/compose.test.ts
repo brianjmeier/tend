@@ -17,6 +17,7 @@ import {
 import { join, resolve } from "node:path";
 import {
   GARDENER,
+  questionsOf,
   PERSON_ZONE,
   ModelId,
   ProgramName,
@@ -2667,6 +2668,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
       (program) => program,
       ["first"],
     );
+    await writtenAtHome(daemon, "models.autoResume", true);
     for (const name of ["first", "second"])
       await rpc(daemon, "accounts.add", daemon.app, {
         machine: "local",
@@ -2856,8 +2858,243 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     ]);
   });
 
+  const exhaustProviders = async (daemon: WithProviders, tendy: TendyId) => {
+    for (const [window, delay] of [
+      ["five_hour", RESET_MS],
+      ["budget", RESET_MS * 2],
+    ] as const)
+      daemon.program.play([
+        {
+          kind: "refused",
+          refusal: {
+            kind: "spent",
+            window: WindowName.spelled(window),
+            resets: stampOf(daemon.clock.now() + delay),
+            reason: null,
+          },
+        },
+      ]);
+    await rpcAnswer(daemon, "tendies.say", daemon.app, {
+      tendy,
+      words: "finish the build",
+      id: sayOf("finish the build"),
+      goes: "now",
+      files: [],
+      pointed: [],
+    });
+    await until(
+      () => rowsOf(daemon, tendy),
+      (rows) =>
+        rows.some(
+          (row) =>
+            row.kind === "note" && row.words.includes("No chosen provider"),
+        ),
+    );
+  };
+
+  const remindersFor = async (daemon: Daemon, tendy: TendyId) =>
+    (await rpcAnswer(daemon, "asks.list", daemon.app, {})).filter(
+      (ask) => ask.from === tendy && ask.askedBy === "reminder",
+    );
+
+  test.each([
+    "automatic",
+    "accept",
+    "accept after reset",
+    "decline",
+    "stop",
+  ] as const)(
+    "when every provider reaches its budget, the first one to recover can resume the turn once · %s",
+    async (mode) => {
+      const daemon = await withProviders();
+      try {
+        if (mode === "automatic")
+          await writtenAtHome(daemon, "models.autoResume", true);
+        const tendy = await startBuilder(daemon);
+        await exhaustProviders(daemon, tendy);
+        const cards = () => remindersFor(daemon, tendy);
+        const sent = () =>
+          daemon.program
+            .deliveries()
+            .filter((d) => d.text.endsWith("finish the build"));
+        expect(sent()).toHaveLength(2);
+        daemon.program.play([{ kind: "say", text: "finished" }]);
+        if (mode === "automatic") expect(await cards()).toHaveLength(0);
+        else {
+          const open = await until(cards, (seen) => seen.length > 0);
+          expect(open).toHaveLength(1);
+          const ask = open[0]!;
+          expect(questionsOf(ask)[0]?.options.map((o) => o.label)).toEqual([
+            "Resume automatically",
+            "Don’t retry",
+          ]);
+          if (mode === "accept after reset") {
+            daemon.clock.advance(RESET_MS);
+            await rpcAnswer(daemon, "tendies.list", daemon.app, {});
+            expect(sent()).toHaveLength(2);
+          }
+          if (mode === "stop")
+            await rpcAnswer(daemon, "tendies.stop", daemon.app, { tendy });
+          else {
+            const label =
+              mode === "decline" ? "Don’t retry" : "Resume automatically";
+            expect(
+              await rpcAnswer(daemon, "asks.answer", daemon.app, {
+                ask: ask.id,
+                version: ask.version,
+                replies: [{ kind: "picked", labels: [label], words: "" }],
+              }),
+            ).toMatchObject({ ask: ask.id, by: "person" });
+          }
+          await until(cards, (seen) => seen.length === 0);
+        }
+        if (mode !== "accept after reset") daemon.clock.advance(RESET_MS);
+        const resume = mode !== "decline" && mode !== "stop";
+        if (resume) {
+          await until(
+            () => rowsOf(daemon, tendy),
+            (rows) =>
+              rows.some(
+                (row) => row.kind === "agent" && row.words === "finished",
+              ),
+          );
+          expect(daemon.program.launches().at(-1)?.route.credential).toEqual(
+            FIRST.credential,
+          );
+        }
+        daemon.clock.advance(RESET_MS);
+        await rpcAnswer(daemon, "tendies.list", daemon.app, {});
+        expect(await cards()).toHaveLength(0);
+        expect(sent()).toHaveLength(resume ? 3 : 2);
+      } finally {
+        await daemon.stop();
+      }
+    },
+  );
+
+  test.each(["automatic", "approved", "unanswered", "stopped"] as const)(
+    "a budget wait across a daemon restart resumes only with consent · %s",
+    async (mode) => {
+      let daemon = await withProviders();
+      try {
+        if (mode === "automatic")
+          await writtenAtHome(daemon, "models.autoResume", true);
+        const tendy = await startBuilder(daemon);
+        await exhaustProviders(daemon, tendy);
+        if (mode !== "automatic") {
+          const [ask] = await until(
+            () => remindersFor(daemon, tendy),
+            (cards) => cards.length === 1,
+          );
+          if (mode !== "unanswered")
+            await rpcAnswer(daemon, "asks.answer", daemon.app, {
+              ask: ask!.id,
+              version: ask!.version,
+              replies: [
+                { kind: "picked", labels: ["Resume automatically"], words: "" },
+              ],
+            });
+          if (mode === "stopped")
+            await rpcAnswer(daemon, "tendies.stop", daemon.app, { tendy });
+        }
+        daemon = await daemon.restart();
+        daemon.program.play([{ kind: "say", text: "finished" }]);
+        await until(
+          () => remindersFor(daemon, tendy),
+          (cards) => cards.length === 0,
+        );
+        expect(daemon.program.deliveries()).toHaveLength(0);
+        daemon.clock.advance(RESET_MS);
+        const resume = mode === "approved" || mode === "automatic";
+        if (resume) {
+          await until(
+            () => rowsOf(daemon, tendy),
+            (rows) =>
+              rows.some(
+                (row) => row.kind === "agent" && row.words === "finished",
+              ),
+          );
+          expect(daemon.program.launches().at(-1)?.route.credential).toEqual(
+            FIRST.credential,
+          );
+        }
+        daemon.clock.advance(RESET_MS);
+        await linesOf(daemon);
+        expect(daemon.program.deliveries()).toHaveLength(resume ? 1 : 0);
+      } finally {
+        await daemon.stop();
+      }
+    },
+  );
+
+  test("an approved spend limit with no reported reset uses increasing waits and the next turn asks again", async () => {
+    const daemon = await withProviders();
+    try {
+      const tendy = await startBuilder(daemon);
+      await rpcAnswer(daemon, "tendies.pin", daemon.app, {
+        tendy,
+        on: { kind: "route", route: FIRST },
+      });
+      const say = (words: string) =>
+        rpcAnswer(daemon, "tendies.say", daemon.app, {
+          tendy,
+          words,
+          id: sayOf(words),
+          goes: "now",
+          files: [],
+          pointed: [],
+        });
+      const refuse = () =>
+        daemon.program.play([
+          { kind: "refused", refusal: { kind: "spend-limit" } },
+        ]);
+      refuse();
+      refuse();
+      daemon.program.play([{ kind: "say", text: "finished" }]);
+      await say("do it");
+      const cards = () => remindersFor(daemon, tendy);
+      const [card] = await until(cards, (seen) => seen.length === 1);
+      await rpcAnswer(daemon, "asks.answer", daemon.app, {
+        ask: card!.id,
+        version: card!.version,
+        replies: [
+          { kind: "picked", labels: ["Resume automatically"], words: "" },
+        ],
+      });
+      const hour = 3_600_000;
+      daemon.clock.advance(hour);
+      await until(
+        () => linesOf(daemon),
+        (lines) =>
+          daemon.program.deliveries().length === 2 &&
+          lines.some((line) => line.id === tendy && line.state.kind === "held"),
+      );
+      expect(await cards()).toEqual([]);
+      daemon.clock.advance(hour);
+      await linesOf(daemon);
+      expect(daemon.program.deliveries()).toHaveLength(2);
+      daemon.clock.advance(hour);
+      await until(
+        () => rowsOf(daemon, tendy),
+        (rows) => rows.some((row) => row.kind === "agent"),
+      );
+      expect(daemon.program.deliveries().map((d) => d.text)).toEqual([
+        "do it",
+        "do it",
+        "do it",
+      ]);
+      refuse();
+      await say("do more");
+      const [another] = await until(cards, (seen) => seen.length === 1);
+      expect(another!.id).not.toEqual(card!.id);
+    } finally {
+      await daemon.stop();
+    }
+  });
+
   test("a Tendy locked to one provider waits for it: spent there it holds, launches nothing new, and is asked again on the same rung at the reset", async () => {
     const daemon = await withProviders();
+    await writtenAtHome(daemon, "models.autoResume", true);
     const tendy = await startBuilder(daemon);
     const pinned = await rpc(daemon, "tendies.pin", daemon.app, {
       tendy,
@@ -4770,6 +5007,7 @@ describe("the composed daemon reads and serves settings", () => {
         "models.families",
         "models.matches",
         "models.spent",
+        "models.autoResume",
         "roles.carry",
         "roles.board",
         "first-run",
@@ -4790,6 +5028,7 @@ describe("the composed daemon reads and serves settings", () => {
         "models.families",
         "models.matches",
         "models.spent",
+        "models.autoResume",
         "roles.carry",
         "roles.board",
         "first-run",
@@ -5006,6 +5245,7 @@ describe("the composed daemon reads and serves settings", () => {
         "models.families",
         "models.matches",
         "models.spent",
+        "models.autoResume",
         "roles.carry",
         "roles.board",
         "first-run",

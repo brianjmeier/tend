@@ -422,13 +422,13 @@ describe("retries", () => {
     expect(new Set(wakes).size).toBe(10);
   });
 
-  test("a spend-limit failure is never retried, and the last retry decision says why after a restart", async () => {
+  test("a spend limit defers to the budget check, and the last retry decision says why after a restart", async () => {
     const { models, restart } = await bench(standard());
     expect(
       await models().retry(tendy("builder-1"), { kind: "spend-limit" }, 0),
     ).toEqual({
       kind: "never",
-      why: "a credit or spend limit never frees by itself",
+      why: "the provider named no reset, so the next budget check decides when to retry",
     });
     await restart();
     expect(models().lastRetry(tendy("builder-1"))).toEqual({
@@ -437,7 +437,7 @@ describe("retries", () => {
       retried: 0,
       decision: {
         kind: "never",
-        why: "a credit or spend limit never frees by itself",
+        why: "the provider named no reset, so the next budget check decides when to retry",
       },
     });
   });

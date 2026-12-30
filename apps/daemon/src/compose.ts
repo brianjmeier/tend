@@ -2,6 +2,7 @@ import { freedBy, retireOrders, settleWaiting } from "./models/retire";
 import { stampOf } from "../../../packages/world/src/index";
 import type { SignIns } from "../../../packages/programs/src/auth";
 import { programConnections, signInsListed } from "./models/providers";
+import { budgetQuestions } from "./models/budget";
 import { modelIssues } from "./models/issues";
 import type { Mailing } from "../../../packages/protocol/src/procedures";
 import { modelChoices } from "./models/choice";
@@ -520,6 +521,7 @@ import {
   MODEL_MATCHES_SETTING,
   MODELS_SPENT,
   MODELS_SPENT_SETTING,
+  AUTO_RESUME_SETTING,
   moveChanges,
   safetyMoved,
   spentSignsIn,
@@ -753,6 +755,7 @@ export const TEND_SETTINGS: readonly SettingDecl[] = [
   MODEL_FAMILIES_SETTING,
   MODEL_MATCHES_SETTING,
   MODELS_SPENT_SETTING,
+  AUTO_RESUME_SETTING,
   ROLES_CARRY_SETTING,
   ROLE_LISTENERS_SETTING,
   ROLES_BOARD_SETTING,
@@ -2886,6 +2889,15 @@ const composeIn = async (
   });
   const typedSecrets = secretHandles(world);
   runtime.scope("serve").own(() => typedSecrets.stop());
+  const budget = budgetQuestions({
+    world,
+    asks: () => asking,
+    scope: runtime.scope("runs"),
+    report,
+    nameOf: tendyNamed,
+    automatic: (tendy) =>
+      valueOf(settings.read(standing(tendy), AUTO_RESUME_SETTING.id)) === true,
+  });
   const asks = await openAsks({
     machine,
     world,
@@ -2925,7 +2937,9 @@ const composeIn = async (
       reminder: nativeMcps.reminders(
         personal.reminders(
           porter.reminders(
-            deletions.reminders(projects.reminders(refusedHeld)),
+            budget.reminders(
+              deletions.reminders(projects.reminders(refusedHeld)),
+            ),
           ),
         ),
       ),
@@ -2942,6 +2956,7 @@ const composeIn = async (
     life: life.signal,
   });
   asking = asks;
+  budget.closeStale(asks);
   if (brought !== null)
     ownTask(
       runtime.scope("runs"),
@@ -3001,6 +3016,7 @@ const composeIn = async (
   });
   const paletteRuns = openPaletteRuns(writer, world.clock);
   const following = routing({
+    budget: budget.ask,
     held: (tendy, held) => roster.heldForProvider(tendy, held),
     ...modelIssues({
       asks,
