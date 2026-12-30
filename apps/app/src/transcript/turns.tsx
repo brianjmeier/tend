@@ -285,7 +285,7 @@ function TurnCaption({
       );
     case "queued":
       return (
-        <WaitingCaption side="end">
+        <WaitingCaption side="end" words={WAITS_FOR_TURN}>
           {caption.onSteer === null ? null : (
             <Press kind="ghost" icon="send" onClick={caption.onSteer}>
               {STEER_NOW}
@@ -320,9 +320,11 @@ export function SteeringCaption() {
 
 export function WaitingCaption({
   side,
+  words,
   children,
 }: {
   readonly side: "start" | "end";
+  readonly words: string;
   readonly children: ReactNode;
 }) {
   return (
@@ -332,8 +334,8 @@ export function WaitingCaption({
         side === "end" ? "justify-end" : "justify-start",
       )}
     >
-      <span className="whitespace-nowrap" data-queued-caption="">
-        {WAITS_FOR_TURN}
+      <span className="min-w-0 wrap-anywhere" data-queued-caption="">
+        {words}
       </span>
       <span className="flex items-center gap-1" data-queued-presses="">
         {children}

@@ -169,7 +169,7 @@ describe("one meaning of calls on you: the row's state, its leaf and the T key a
     expect(seen(data, REED)).toEqual({
       state: "idle",
       look: "resting",
-      told: null,
+      told: "idle 10m",
       why: null,
       stop: null,
     });
@@ -357,7 +357,7 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
       {
         state: "idle",
         look: "resting",
-        told: null,
+        told: "waits for the wake",
         why: null,
         stop: TIDAL_WREN,
       },
@@ -401,13 +401,9 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
     const row = rowIn(view.container, data, QUIET_HERON);
     expect([
       row.getAttribute("aria-label"),
-      row.querySelector("[data-row-wake]")?.textContent,
+      row.querySelector("[data-row-rest]")?.textContent,
       row.querySelector<HTMLElement>("[data-leaf]")!.dataset.look,
-    ]).toEqual([
-      "Rowan, waits for the wake, wakes Fri 9:00",
-      "waits for the wake",
-      "resting",
-    ]);
+    ]).toEqual(["Rowan, wakes Fri 9:00", "waits for the wake", "resting"]);
     expect([
       grown.word,
       grown.pose,
@@ -436,13 +432,9 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
     const row = rowIn(view.container, data, FERN);
     expect([
       row.getAttribute("aria-label"),
-      row.querySelector("[data-row-wake]")?.textContent,
+      row.querySelector("[data-row-rest]")?.textContent,
       row.querySelector<HTMLElement>("[data-leaf]")!.dataset.look,
-    ]).toEqual([
-      "Fern, waits for a free turn, wakes 25 Nov 9:00",
-      "waits for a free turn",
-      "resting",
-    ]);
+    ]).toEqual(["Fern, wakes 25 Nov 9:00", "waits for a free turn", "resting"]);
     expect([
       grown.word,
       grown.pose,
@@ -478,7 +470,7 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
     const row = rowIn(view.container, asked, QUIET_HERON);
     expect([
       row.getAttribute("aria-label"),
-      row.querySelector("[data-row-wake]"),
+      row.querySelector("[data-row-rest]"),
       gardenFactsOf({ kind: "tendy", tendy: QUIET_HERON }, asked, FIXTURE_NOW)
         .header.facts[0],
     ]).toEqual(["Rowan, wakes Fri 9:00", null, "working"]);
@@ -510,7 +502,7 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
       const row = tendyRowOf(as(state), FIXTURE_NOW, QUIET_HERON)!;
       return [
         row.state,
-        row.wake,
+        row.rest?.words ?? null,
         gardenFactsOf(
           { kind: "tendy", tendy: QUIET_HERON },
           as(state),
@@ -552,7 +544,7 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
       ),
     });
     const shown = (seen: Data) => [
-      tendyRowOf(seen, FIXTURE_NOW, QUIET_HERON)!.wake,
+      tendyRowOf(seen, FIXTURE_NOW, QUIET_HERON)!.rest?.words ?? null,
       gardenFactsOf({ kind: "tendy", tendy: QUIET_HERON }, seen, FIXTURE_NOW)
         .header.facts[0],
     ];

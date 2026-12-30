@@ -1199,7 +1199,7 @@ describe("a conversation's last turn edge, read from its end", () => {
     });
   });
 
-  test("finds none past a start over or a go back, and none with no conversation; a conversation with rows and no edge reads unmarked", async () => {
+  test("says a start over or a go back made it fresh, and finds none with no conversation; a conversation with rows and no edge reads unmarked", async () => {
     const over = await written(
       [
         [1, edge("opened")],
@@ -1229,7 +1229,7 @@ describe("a conversation's last turn edge, read from its end", () => {
         await lastEdge(older, PATH, 16),
         await lastEdge(memFiles(), PATH, 16),
       ].map((one) => one.kind),
-    ).toEqual(["none", "none", "unmarked", "none"]);
+    ).toEqual(["fresh", "fresh", "unmarked", "none"]);
   });
 
   test("a resting Tendy's answer costs one read from the end", async () => {

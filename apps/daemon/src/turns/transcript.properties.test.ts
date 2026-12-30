@@ -60,7 +60,7 @@ const WORDS = [
 
 type Meaning =
   | { readonly kind: "edge"; readonly edge: Edge }
-  | { readonly kind: "bound" }
+  | { readonly kind: "bound"; readonly at: string }
   | { readonly kind: "neither" };
 
 type Line = { readonly text: string; readonly meaning: Meaning };
@@ -90,7 +90,9 @@ const rowsOf = (draw: Draw): readonly TurnRow[] => {
 const meaningOf = (row: TurnRow, seconds: number): Meaning => {
   if (row.kind === "turn")
     return { kind: "edge", edge: { edge: row.edge, at: at(seconds) } };
-  return row.kind === "startedOver" ? { kind: "bound" } : NEITHER;
+  return row.kind === "startedOver"
+    ? { kind: "bound", at: at(seconds) }
+    : NEITHER;
 };
 
 const lineDrawn = (draw: Draw): Line => {
@@ -111,9 +113,8 @@ const forwardOracle = (lines: readonly Line[], bytes: number): Last => {
     .filter((line) => line.meaning.kind !== "neither")
     .at(-1)?.meaning;
   if (last?.kind === "edge") return { kind: "edge", edge: last.edge };
-  return last === undefined && bytes > 0
-    ? { kind: "unmarked" }
-    : { kind: "none" };
+  if (last?.kind === "bound") return { kind: "fresh", at: last.at };
+  return bytes > 0 ? { kind: "unmarked" } : { kind: "none" };
 };
 
 const conversationDrawn = (

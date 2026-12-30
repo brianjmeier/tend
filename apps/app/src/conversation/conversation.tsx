@@ -27,6 +27,7 @@ import {
   type ProviderChoice,
   COMPACTING,
   factsOf,
+  atRest,
   isCompacting,
   isImage,
   ranModelOf,
@@ -51,6 +52,7 @@ import {
   type TendyId,
   type Until,
   type WaitingCall,
+  type WorkState,
 } from "../../../../packages/protocol/src/index";
 import {
   boxAnswerOf,
@@ -61,7 +63,7 @@ import {
 import { isShown } from "../../../../packages/view/src/backyards";
 import { machineWords } from "../../../../packages/view/src/machines";
 import { MoveGarden } from "../spawn/move";
-import { movableRow } from "../../../../packages/view/src/fill";
+import { movableRow, tendyRowOf } from "../../../../packages/view/src/fill";
 import {
   type Acts,
   type BoxAnswer,
@@ -69,6 +71,7 @@ import {
   type Tendy,
 } from "../../../../packages/view/src/index";
 import { Begin } from "../kit/begin";
+import { AtRest } from "./at-rest";
 import { readsHomeCopy } from "../../../../packages/view/src/set-up";
 import { stampOf, type Ids } from "../../../../packages/world/src/index";
 import { isAboutTendy, isWaiting } from "../../../../packages/view/src/waiting";
@@ -524,6 +527,23 @@ const inLine = (queued: readonly QueuedSay[]): readonly QueuedSay[] => [
   ...queued.filter((one) => one.waits.kind === "steering"),
   ...queued.filter((one) => one.waits.kind !== "steering"),
 ];
+
+const onTheWay = (queued: readonly QueuedSay[]): readonly QueuedSay[] =>
+  queued.filter((one) => one.waits.kind !== "fyi");
+
+const aboutToBegin = (
+  state: WorkState,
+  queued: readonly QueuedSay[],
+): boolean =>
+  atRest(state) &&
+  queued.some(
+    ({ waits }) => waits.kind === "queued" || waits.kind === "steering",
+  );
+
+const SAYS_ITS_OWN: ReadonlySet<WorkState["kind"]> = new Set([
+  "held",
+  "stoppedByDaemon",
+]);
 
 const messagesWords = (
   count: number,
@@ -1019,7 +1039,8 @@ export function Talk({
 
   const [backRefusal, setBackRefusal] = useState<string | null>(null);
   const [forking, setForking] = useState(false);
-  const settled = !unsettled(tendy.state, queued.length);
+  const coming = onTheWay(queued);
+  const settled = !unsettled(tendy.state, coming.length);
   const going = held.goingBack;
   const pointed =
     transcript.kind === "read" && epoch !== null && settled && going === null
@@ -1204,10 +1225,11 @@ export function Talk({
   const letterWaits = (one: QueuedSay): LetterWaits => {
     if (one.waits.kind === "steering") return { kind: "steering" };
     if (one.waits.kind === "fyi") return { kind: "fyi" };
+    if (one.waits.kind === "held")
+      return { kind: "held", waitsFor: one.waits.waitsFor };
     return {
       kind: "waiting",
-      onSteer:
-        steers && one.waits.kind === "queued" ? () => void steer(one.id) : null,
+      onSteer: steers ? () => void steer(one.id) : null,
     };
   };
 
@@ -1518,7 +1540,11 @@ export function Talk({
     (withdrawn) => onHeld((was) => intoBox(was, together(withdrawn))),
     refused,
   );
-  const stoppable = turnLive || queued.length > 0;
+  const stoppable =
+    turnLive ||
+    coming.some(
+      (one) => one.waits.kind !== "held" || one.from.kind === "person",
+    );
   const escapeStops = escStops(
     offers.stopTurns,
     data,
@@ -1537,11 +1563,12 @@ export function Talk({
     if (why !== null) refused(why);
     hostAgain();
   };
-  const nothingOnTheWay =
+  const nothingBegins =
     sends.length === 0 &&
-    queued.length === 0 &&
+    coming.every((one) => one.waits.kind === "held") &&
     unheld.length === 0 &&
     !pending(going);
+  const nothingOnTheWay = nothingBegins && coming.length === 0;
   const cutOff = lastRead(hosting)?.continues ?? false;
   const fresh = useContext(NewHome);
   const firstTalk =
@@ -1563,7 +1590,20 @@ export function Talk({
     !working &&
     asks.length === 0 &&
     boxAnswer === null &&
-    nothingOnTheWay;
+    nothingBegins;
+  const resting =
+    shared === null &&
+    asks.length === 0 &&
+    boxAnswer === null &&
+    !isDraftState(tendy.state) &&
+    !SAYS_ITS_OWN.has(tendy.state.kind)
+      ? (tendyRowOf(data, now, tendy.id)?.rest ?? null)
+      : null;
+  const rest =
+    aboutToBegin(tendy.state, queued) ||
+    (resting?.kind === "nothing" && (cutOff || !nothingOnTheWay))
+      ? null
+      : resting;
   const carriedOn = carryOnOf({
     going: goingOn,
     offered,
@@ -1849,7 +1889,7 @@ export function Talk({
                 starting={starting}
               />
             ) : null}
-            {compacting || (!working && queued.length > 0) ? (
+            {compacting || aboutToBegin(tendy.state, queued) ? (
               <div className="pt-2 @container">
                 <TailLoader
                   word={
@@ -1862,6 +1902,14 @@ export function Talk({
                 />
               </div>
             ) : null}
+            {rest === null ? null : (
+              <AtRest
+                tendy={tendy.id}
+                rest={rest}
+                archives={offers.tendTendies}
+                act={onAct}
+              />
+            )}
             {pending(going) ? (
               <p
                 role="status"

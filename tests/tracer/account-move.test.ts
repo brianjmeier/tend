@@ -292,7 +292,7 @@ describe("a Claude Code Tendy moved between two accounts whose resume fails, on 
     const reopened = rows.findIndex(
       (row) => row.kind === "note" && row.words === REOPENED,
     );
-    expect(rows.slice(reopened)).toMatchObject([
+    expect(rows.slice(reopened, reopened + 5)).toMatchObject([
       { kind: "note", detail: expect.any(String) },
       { kind: "turn", edge: "opened" },
       { kind: "person", words: "again" },

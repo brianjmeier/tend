@@ -16,6 +16,7 @@ import {
   givenTo,
   moveRefusal,
   andJoined,
+  cutStanding,
   wholeWorkWords,
   workWords,
   movedSettingLine,
@@ -63,8 +64,11 @@ import {
 } from "../../protocol/src/index";
 import {
   faceOf,
+  IDLE,
   WAITS_FOR_THE_WAKE,
   WAITS_FOR_A_FREE_TURN,
+  type Face,
+  type Rest,
   restingPose,
   type Pose,
   HOME_NAME,
@@ -788,6 +792,44 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     };
   };
 
+  const watchesOf = ({ holds }: Tendy): readonly string[] =>
+    holds === null || holds.looking.kind !== "looks"
+      ? []
+      : holds.listeners.flatMap(({ of }) =>
+          of.kind === "written" ? [of.id] : [],
+        );
+  const restOf = (tendy: Tendy, face: Face): Rest | null => {
+    if (face === WAITS_FOR_THE_WAKE || face === WAITS_FOR_A_FREE_TURN)
+      return { kind: "reason", words: face.word };
+    if (
+      face.state !== "idle" ||
+      snoozeOf(data, tendy.id) !== null ||
+      unrevivedOf(tendy) !== null ||
+      heardOf(tendy) !== null
+    )
+      return null;
+    if (face !== IDLE) return { kind: "reason", words: face.word };
+    const watches = watchesOf(tendy);
+    if (watches.length > 0)
+      return {
+        kind: "reason",
+        words: cutStanding(`keeps watch with ${andJoined(watches)}`),
+      };
+    return tendy.state.kind !== "idle" ||
+      tendy.parent === null ||
+      !isListed(tendy) ||
+      yards.has(tendy.id) ||
+      movesByTendy.has(tendy.id) ||
+      startedOf(tendy.id).length > 0 ||
+      helpersOf(tendy.id).some((helper) => helper.state.kind !== "idle")
+      ? null
+      : {
+          kind: "nothing",
+          words: `${face.word} ${ageOf(tendy.activeAt, now)}`,
+          quietFor: now - Date.parse(tendy.activeAt),
+        };
+  };
+
   const { rowHeads } = viewsAt(index, now);
   const rowHeadOf = (tendy: Tendy): TendyRowHead => {
     const ownerKey = tendy.parent === null ? owner.id : "";
@@ -809,10 +851,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
       heard: heardOf(tendy),
       callsHeld: waits.get(tendy.id) ?? EMPTY_STRINGS,
       unrevived: snoozeOf(data, tendy.id) === null ? unrevivedOf(tendy) : null,
-      wake:
-        face === WAITS_FOR_THE_WAKE || face === WAITS_FOR_A_FREE_TURN
-          ? face.word
-          : null,
+      rest: restOf(tendy, face),
       snooze: snoozeIn(tendy),
       moves: movesOf(tendy),
     };

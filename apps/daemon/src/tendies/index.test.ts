@@ -20564,6 +20564,136 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     return (queues.at(-1) ?? []).map((one) => [one.words, one.waits] as const);
   };
 
+  test("words kept for a Tendy that could not start say on the live line that they wait for you, not that a turn is on its way", async () => {
+    const setup = { ...OPEN, hasToSay: true, launches: "none" as const };
+    const b = await bench(fakeWorld(FAKE_START), setup);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    await b.roster.say(
+      {
+        tendy,
+        words: "and sand it",
+        id: sayOf("sand"),
+        goes: "now",
+        files: [],
+        pointed: [],
+      },
+      [],
+      "here",
+    );
+    const before = await queuedOn(b, tendy);
+    setup.hasToSay = false;
+    await b.roster.goesOn(tendy);
+    expect(before).toEqual([["and sand it", { kind: "queued" }]]);
+    expect(await queuedOn(b, tendy)).toEqual([
+      ["and sand it", { kind: "held", waitsFor: "you to send it something" }],
+    ]);
+    await b.stop();
+  });
+
+  const couldNotStart = async () => {
+    const setup = { ...OPEN, hasToSay: true, launches: "none" as const };
+    const fake = fakeWorld(FAKE_START);
+    const b = { ...(await bench(fake, setup)), fake };
+    const tendy = await builderUnder(b, b.roster.root()!);
+    const fromTend = (words: string, kind: "mail" | "fyi") => ({
+      by: { kind: "tend" as const },
+      words,
+      kind,
+      id: sayOf(words),
+      goes: "after" as const,
+      files: [],
+      pointed: [],
+      letter: null,
+      pressed: null,
+      from: "here" as const,
+      seen: null,
+    });
+    await b.roster.say(
+      {
+        tendy,
+        words: "and sand it",
+        id: sayOf("sand"),
+        goes: "now",
+        files: [],
+        pointed: [],
+      },
+      [],
+      "here",
+    );
+    await b.talks.keepWords(tendy, fromTend("Fern is done", "mail"));
+    setup.hasToSay = false;
+    await b.roster.goesOn(tendy);
+    return { b, tendy, note: fromTend("It is morning", "fyi") };
+  };
+
+  test("a note that comes after words were kept for a Tendy that could not start leaves them waiting for you", async () => {
+    const { b, tendy, note } = await couldNotStart();
+    await b.talks.fyi(tendy, note);
+    const waits = { kind: "held", waitsFor: "you to send it something" };
+    expect(await queuedOn(b, tendy)).toEqual([
+      ["and sand it", waits],
+      ["Fern is done", waits],
+      ["It is morning", { kind: "fyi" }],
+    ] as never);
+    await b.stop();
+  });
+
+  test("after a restart, mail kept for a Tendy you stopped is still shown, and still waits for you to resume it", async () => {
+    const { b, tendy } = await couldNotStart();
+    await b.talks.stopPending(tendy);
+    const name = nameIn(b, tendy);
+    await b.stop();
+    const again = await bench(b.fake);
+    const shown = await queuedOn(again, tendy);
+    await again.stop();
+    expect(shown).toEqual([
+      [
+        "Fern is done",
+        { kind: "held", waitsFor: `you to resume ${name}, which you stopped` },
+      ],
+    ]);
+  });
+
+  test("after a restart that could not start it, mail that comes for a Tendy leaves the words kept before waiting for it to start, not for a turn", async () => {
+    const { b, tendy } = await couldNotStart();
+    await b.stop();
+    const again = await bench(b.fake);
+    await again.talks.parks(tendy, [
+      {
+        id: sayOf("parked"),
+        from: { kind: "tend" },
+        letter: { words: "The shelf is up", about: { kind: "nothing" } },
+      },
+    ]);
+    const shown = await queuedOn(again, tendy);
+    await again.stop();
+    const waits = { kind: "held", waitsFor: "this agent to start" } as const;
+    expect(shown).toEqual([
+      ["and sand it", waits],
+      ["Fern is done", waits],
+      ["The shelf is up", waits],
+    ]);
+  });
+
+  test("a stop of a Tendy at rest takes your words back, and what stays says it waits for you to resume it, not that a turn is on its way", async () => {
+    const { b, tendy } = await couldNotStart();
+    await b.talks.stopPending(tendy);
+    expect([
+      await b.talks.wordsWaiting(tendy),
+      await b.talks.keepsWords(tendy),
+    ]).toEqual([false, true]);
+    expect(await queuedOn(b, tendy)).toEqual([
+      [
+        "Fern is done",
+        {
+          kind: "held",
+          waitsFor: `you to resume ${nameIn(b, tendy)}, which you stopped`,
+        },
+      ],
+    ]);
+    await b.stop();
+  });
+
   test("two messages sent while the fork is held say on the live line that they wait for the fork, and once it has begun and the first starts a turn, the second is only queued behind it", async () => {
     const b = await bench(fakeWorld(FAKE_START), {
       ...OPEN,

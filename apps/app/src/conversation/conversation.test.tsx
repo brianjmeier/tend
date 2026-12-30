@@ -6160,3 +6160,217 @@ describe("finding words in the conversation", () => {
     await waitFor(() => expect(status()).toBe("The shed is not answering."));
   });
 });
+
+describe("what waits beside a Tendy at rest", () => {
+  const CUT_OFF: TendyHosting = { ...HOSTING, continues: true };
+  const QUIET: Data = { ...fixture(), waiting: [] };
+  const SAID: readonly TranscriptRow[] = [
+    {
+      kind: "person",
+      words: "put jam on the shelf",
+      id: null,
+      files: [],
+      pointed: [],
+      how: { kind: "typed", from: "here" },
+    },
+    { kind: "agent", words: "Jam is on the shelf.", ended: { kind: "whole" } },
+  ];
+  const waitingAs = (
+    waits: QueuedSay["waits"],
+    from: QueuedSay["from"] = { kind: "tend" },
+  ): QueuedSay => ({
+    id: ID_1,
+    words: "It is morning",
+    files: [],
+    pointed: [],
+    waits,
+    from,
+    about: { kind: "nothing" },
+  });
+  const drawn = async (
+    data: Data,
+    waits: QueuedSay["waits"],
+    from: QueuedSay["from"] = { kind: "tend" },
+  ): Promise<{
+    readonly loads: boolean;
+    readonly stops: boolean;
+    readonly continues: boolean;
+    readonly goesBack: boolean;
+  }> => {
+    talking(hostingScript(CUT_OFF), REED, data, SAID, [waitingAs(waits, from)]);
+    await body().findByText(/It is morning/);
+    await body().findByText("Jam is on the shelf.");
+    await waitFor(() =>
+      expect(document.querySelector("[data-composer]")).not.toBeNull(),
+    );
+    await act(async () => {});
+    const has = (name: string | RegExp): boolean =>
+      body().queryAllByRole("button", { name }).length > 0;
+    return {
+      loads: document.querySelector("[data-tail-loader]") !== null,
+      stops: has(/^Stop /),
+      continues: has("Continue interrupted turn"),
+      goesBack: has("Edit message"),
+    };
+  };
+
+  const DRAWN_AT = Date.parse("2026-11-11T12:00:00.000Z");
+  const restLine = (): HTMLElement | null =>
+    document.querySelector<HTMLElement>("[data-at-rest]");
+  const restingFor = (
+    state: Data["tendies"][number]["state"],
+    minutes: number,
+  ): Data => ({
+    ...QUIET,
+    tendies: QUIET.tendies.map((each) =>
+      each.id === REED
+        ? {
+            ...each,
+            state,
+            activeAt: new Date(DRAWN_AT - minutes * 60_000).toISOString(),
+          }
+        : each,
+    ),
+  });
+  const chatOf = async (
+    data: Data,
+    queued: readonly QueuedSay[],
+  ): Promise<readonly Act[]> => {
+    const { acts } = talking(hostingScript(HOSTING), REED, data, SAID, queued);
+    await body().findByText("Jam is on the shelf.");
+    await act(async () => {});
+    return acts;
+  };
+
+  test("idle for hours with nothing to wait for, it says so and archives on a press, even with a note it has not read", async () => {
+    const acts = await chatOf(restingFor({ kind: "idle" }, 13 * 60), [
+      waitingAs({ kind: "fyi" }),
+    ]);
+    expect(restLine()!.textContent).toBe(
+      "Idle 13h, with nothing to wait forArchive",
+    );
+    fireEvent.click(body().getByRole("button", { name: "Archive" }));
+    expect(acts).toEqual([{ kind: "archive", tendy: REED }]);
+  });
+
+  test("a turn that ended minutes ago offers no Archive: the person may still be reading it", async () => {
+    await chatOf(restingFor({ kind: "idle" }, 10), []);
+    expect(restLine()).toBeNull();
+  });
+
+  test("one that waits says what for at once, with nothing to archive", async () => {
+    await chatOf(restingFor({ kind: "waits", forStep: "Fern" }, 1), []);
+    expect(restLine()!.textContent).toBe("Waits for Fern");
+  });
+
+  test("a message kept while it waits for something else draws no loader: the line says what holds it", async () => {
+    await chatOf(
+      restingFor({ kind: "waits", forStep: "your answer about shelf" }, 1),
+      [waitingAs({ kind: "queued" })],
+    );
+    expect([
+      document.querySelector("[data-tail-loader]"),
+      restLine()?.textContent,
+    ]).toEqual([null, "Waits for your answer about shelf"]);
+  });
+
+  test("a message about to begin takes the place of what a Tendy keeps watch with, so the loader and a wait are never drawn together", async () => {
+    const quiet = restingFor({ kind: "idle" }, 5);
+    const watching: Data = {
+      ...quiet,
+      tendies: quiet.tendies.map((one) =>
+        one.id === REED
+          ? {
+              ...one,
+              holds: {
+                toolkits: [],
+                listeners: [
+                  {
+                    of: { kind: "written", id: "ci" },
+                    every: 60_000,
+                    looked: null,
+                    acted: null,
+                    failed: null,
+                  },
+                ],
+                looking: { kind: "looks" },
+              },
+            }
+          : one,
+      ),
+    };
+    await chatOf(watching, []);
+    expect(restLine()?.textContent).toBe("Keeps watch with ci");
+    cleanup();
+    await chatOf(watching, [waitingAs({ kind: "queued" })]);
+    expect([
+      restLine(),
+      document.querySelector("[data-tail-loader]") !== null,
+    ]).toEqual([null, true]);
+  });
+
+  test("a message about to begin its next turn takes the place of the rest line", async () => {
+    await chatOf(restingFor({ kind: "idle" }, 13 * 60), [
+      waitingAs({ kind: "queued" }),
+    ]);
+    expect(restLine()).toBeNull();
+  });
+
+  test("a note it reads at its next turn starts nothing: no loader and no Stop, and Continue and Edit message stay", async () => {
+    expect(await drawn(QUIET, { kind: "fyi" })).toEqual({
+      loads: false,
+      stops: false,
+      continues: true,
+      goesBack: true,
+    });
+  });
+
+  const FOR_YOU = {
+    kind: "held",
+    waitsFor: "you to resume Reed, which you stopped",
+  } as const;
+
+  test("your message held for something says what it waits for with no loader: Stop takes it back, and Continue sends it", async () => {
+    expect(await drawn(QUIET, FOR_YOU, { kind: "person" })).toEqual({
+      loads: false,
+      stops: true,
+      continues: true,
+      goesBack: false,
+    });
+    expect(document.querySelector("[data-queued]")!.textContent).toContain(
+      "Waits for you to resume Reed, which you stopped",
+    );
+  });
+
+  test("another's mail held for something says what it waits for, not for a turn, with no Stop, which would not take it back", async () => {
+    expect(await drawn(QUIET, FOR_YOU)).toEqual({
+      loads: false,
+      stops: false,
+      continues: true,
+      goesBack: false,
+    });
+    const shown = document.body.textContent ?? "";
+    expect([
+      shown.includes("Waits for you to resume Reed, which you stopped"),
+      shown.includes("Waits for the turn to end"),
+    ]).toEqual([true, false]);
+  });
+
+  test("a message that waits while it asks the person draws no loader: the person is what it waits for", async () => {
+    const asks = resting(QUIET, REED, {
+      kind: "waitingOnYou",
+      ask: GO_ON.id,
+      since: "2026-11-11T11:00:00.000Z",
+    });
+    expect((await drawn(asks, { kind: "queued" })).loads).toBe(false);
+  });
+
+  test("a message about to begin its next turn draws the loader and Stop", async () => {
+    expect(await drawn(QUIET, { kind: "queued" })).toEqual({
+      loads: true,
+      stops: true,
+      continues: false,
+      goesBack: false,
+    });
+  });
+});

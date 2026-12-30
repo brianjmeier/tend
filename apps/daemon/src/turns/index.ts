@@ -406,12 +406,16 @@ export type Conversations = {
   answer(tendy: TendyId, id: AskedId, answer: AskAnswer): Promise<AskTaken>;
   pages(tendy: TendyId): Pages;
   edge(tendy: TendyId): Edge | null;
+  since(tendy: TendyId): At | null;
   readEdges(tendies: readonly TendyId[]): Promise<readonly TendyId[]>;
   marked(tendy: TendyId, edge: TurnEdge): Promise<void>;
   wordsWaiting(tendy: TendyId): Promise<boolean>;
+  keepsWords(tendy: TendyId): Promise<boolean>;
   live(tendy: TendyId): LiveNext;
   said(tendy: TendyId): string;
   note(tendy: TendyId, words: string): Promise<void>;
+  holdsWords(tendy: TendyId, waitsFor: string): Promise<void>;
+  parks(tendy: TendyId, letters: readonly ParkedLetter[]): Promise<void>;
   picked(tendy: TendyId, picks: readonly AnswerPick[], at: At): Promise<void>;
   startedOver(tendy: TendyId): Promise<void>;
   goBack(
@@ -797,6 +801,26 @@ type Draining =
 
 const ENDING: Draining = { kind: "ending" };
 
+export type ParkedLetter = {
+  readonly id: SayId;
+  readonly from: Hand;
+  readonly letter: LetterRow;
+};
+
+const IT_TO_START = "this agent to start";
+
+const TO_START: SayWaits = { kind: "held", waitsFor: IT_TO_START };
+
+const parkedSay = ({ id, from, letter }: ParkedLetter): QueuedSay => ({
+  id,
+  from,
+  words: letter.words,
+  about: letter.about,
+  files: [],
+  pointed: [],
+  waits: TO_START,
+});
+
 type Owner = {
   readonly run: Serial;
   current: Owned | null;
@@ -812,6 +836,9 @@ type Owner = {
   warning: (UsageReading & { readonly fresh: boolean }) | null;
   moving: boolean;
   handed: HandedWhy | null;
+  holdsFor: string | null;
+  shown: boolean;
+  parked: readonly ParkedLetter[];
   afterMove: readonly TurnRow[];
 };
 
@@ -3278,6 +3305,7 @@ export const conversations = (
   };
 
   const edges = new Map<TendyId, Edge>();
+  const fresh = new Map<TendyId, At>();
   const recovered = new Map<TendyId, Edge | null>();
 
   const appended = (
@@ -3293,8 +3321,10 @@ export const conversations = (
     if (agent?.kind === "agent") spoken.set(tendy, agent.words);
     for (const { row, at } of rows) {
       if (row.kind === "turn") edges.set(tendy, { edge: row.edge, at });
-      if (row.kind === "startedOver" || row.kind === "wentBack")
+      if (row.kind === "startedOver" || row.kind === "wentBack") {
         edges.delete(tendy);
+        fresh.set(tendy, at);
+      }
     }
     hub.told(
       tendy,
@@ -3340,6 +3370,9 @@ export const conversations = (
       warning: null,
       moving: false,
       handed: null,
+      holdsFor: null,
+      shown: false,
+      parked: [],
       afterMove: [],
     };
     owners.set(tendy, made);
@@ -3406,6 +3439,37 @@ export const conversations = (
     return { ...read, held: taken };
   };
 
+  const tellsKept = (tendy: TendyId, held: Held): void => {
+    const owner = ownerOf(tendy);
+    const waitsFor = held.stopped
+      ? holding.waitsFor(tendy, "stopped")
+      : (owner.holdsFor ?? (owner.parked.length > 0 ? IT_TO_START : null));
+    const waits: SayWaits =
+      waitsFor === null ? { kind: "queued" } : { kind: "held", waitsFor };
+    hub.told(tendy, [
+      {
+        kind: "queued",
+        queued: [
+          ...queuedOf(held.words, null, waits),
+          ...owner.parked.map(parkedSay),
+          ...held.fyis.flatMap((one) => sayOf(one, FYI_WAITS)),
+        ],
+      },
+    ]);
+  };
+
+  const keptShown = async (tendy: TendyId): Promise<void> => {
+    const owner = ownerOf(tendy);
+    if (owner.shown || openOwned(tendy) !== null) return;
+    owner.shown = true;
+    await owner.run(async () => {
+      if (openOwned(tendy) !== null) return;
+      const read = await pendingOf(tendy);
+      if (read.kind === "read" && read.held.stopped)
+        tellsKept(tendy, read.held);
+    });
+  };
+
   const heldWhileResting = <T>(
     tendy: TendyId,
     change: (was: Held) => {
@@ -3430,15 +3494,9 @@ export const conversations = (
         const rows = await owner.transcript.append([edgeOf("stopped")]);
         appended(tendy, rows, [null]);
       }
-      hub.told(tendy, [
-        {
-          kind: "queued",
-          queued: [
-            ...queuedOf(changed.held.words, null, { kind: "queued" }),
-            ...changed.held.fyis.flatMap((one) => sayOf(one, FYI_WAITS)),
-          ],
-        },
-      ]);
+      if (changed.held.words.some((one) => !was.words.includes(one)))
+        owner.holdsFor = null;
+      tellsKept(tendy, changed.held);
       return changed.answer;
     });
   };
@@ -3700,6 +3758,7 @@ export const conversations = (
         measured: measuredOn(on),
       });
       owner.current = made;
+      owner.holdsFor = null;
       return made.conversation;
     },
     of,
@@ -3747,15 +3806,22 @@ export const conversations = (
       };
     },
     edge: (tendy) => edges.get(tendy) ?? null,
+    since: (tendy) => edges.get(tendy)?.at ?? fresh.get(tendy) ?? null,
     readEdges: async (tendies) => {
       const read = await Promise.all(
         tendies.map(async (tendy) => [tendy, await readEdge(tendy)] as const),
       );
-      for (const [tendy, last] of read)
+      for (const [tendy, last] of read) {
         if (last.kind === "edge") edges.set(tendy, last.edge);
+        if (last.kind === "fresh") fresh.set(tendy, last.at);
+      }
       return read.flatMap(([tendy, last]) =>
         last.kind === "unmarked" ? [tendy] : [],
       );
+    },
+    keepsWords: async (tendy) => {
+      const read = await pendingOf(tendy);
+      return read.kind !== "read" || read.held.words.length > 0;
     },
     wordsWaiting: async (tendy) => {
       const read = await pendingOf(tendy);
@@ -3763,8 +3829,9 @@ export const conversations = (
         read.kind === "read" && !read.held.stopped && read.held.words.length > 0
       );
     },
-    live: (tendy) => (since, signal) => {
+    live: (tendy) => async (since, signal) => {
       const { transcript: kept } = ownerOf(tendy);
+      await keptShown(tendy);
       return hub.next(tendy, since, () => kept.page(null), signal);
     },
     said: (tendy) => spoken.get(tendy) ?? "",
@@ -3772,6 +3839,25 @@ export const conversations = (
       written(tendy, async (kept) =>
         kept.append([{ kind: "note", words, detail: null }]),
       ),
+    holdsWords: (tendy, waitsFor) => {
+      const owner = ownerOf(tendy);
+      return owner.run(async () => {
+        if (openOwned(tendy) !== null) return;
+        const read = await pendingOf(tendy);
+        if (read.kind !== "read") return;
+        owner.holdsFor = waitsFor;
+        tellsKept(tendy, read.held);
+      });
+    },
+    parks: (tendy, letters) => {
+      const owner = ownerOf(tendy);
+      return owner.run(async () => {
+        owner.parked = letters;
+        if (openOwned(tendy) !== null) return;
+        const read = await pendingOf(tendy);
+        tellsKept(tendy, read.kind === "read" ? read.held : NOTHING_HELD);
+      });
+    },
     marked: async (tendy, edge) => {
       await written(tendy, async (kept) => kept.append([edgeOf(edge)]));
       if (recovered.get(tendy) === null) {
@@ -3941,6 +4027,7 @@ export const conversations = (
       owners.delete(tendy);
       spoken.delete(tendy);
       edges.delete(tendy);
+      fresh.delete(tendy);
       await world.files.remove(`${under}/${tendy}`);
       hub.forget(tendy);
     },

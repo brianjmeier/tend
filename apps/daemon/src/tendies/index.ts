@@ -412,6 +412,8 @@ import {
   type Stepped,
 } from "./home-rule";
 
+const SEND_IT_SOMETHING = "you to send it something";
+
 type Spoken =
   | Saying
   | (Saying & { readonly shared: true })
@@ -480,6 +482,7 @@ export type TendiesOptions = {
     | "events"
     | "pages"
     | "edge"
+    | "since"
     | "readEdges"
     | "stopPending"
     | "marked"
@@ -488,6 +491,7 @@ export type TendiesOptions = {
     | "forgetScreen"
     | "fyi"
     | "keepWords"
+    | "holdsWords"
     | "note"
     | "startedOver"
     | "goBack"
@@ -4676,11 +4680,13 @@ const roster = (
     } else {
       const woken = await wake(tendy);
       if (woken.kind === "awake") await conversations.of(tendy)?.carry();
-      if (woken.kind === "asleep" && runs.accepting() && isLive(live(tendy)))
+      if (woken.kind === "asleep" && runs.accepting() && isLive(live(tendy))) {
         await conversations.note(
           tendy,
           `Tend could not start this agent, so what it was told waits until you next send it something: ${woken.why}`,
         );
+        await conversations.holdsWords(tendy, SEND_IT_SOMETHING);
+      }
     }
     if (runs.accepting()) await options.projects.wentOn(tendy);
   };
@@ -6499,6 +6505,7 @@ const roster = (
       entry.id,
       `Tend could not start ${entry.name} again after you stopped it, so the words that wait go when you next send it something: ${why}`,
     );
+    await conversations.holdsWords(entry.id, SEND_IT_SOMETHING);
   };
 
   const endRun = (tendy: TendyId, waiting: readonly Delivery[]): void => {
@@ -7604,7 +7611,11 @@ const roster = (
   const activeOf = (state: WorkState, entry: Live): string => {
     if (state.kind === "waitingOnYou") return state.since;
     if (state.kind === "missed") return state.at;
-    return conversations.edge(entry.id)?.at ?? entry.startedAt;
+    const since =
+      entry.helping === null
+        ? conversations.since(entry.id)
+        : conversations.edge(entry.id)?.at;
+    return since ?? entry.startedAt;
   };
 
   const sameWorkState = (one: WorkState, other: WorkState): boolean => {

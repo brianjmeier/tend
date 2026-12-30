@@ -65,7 +65,7 @@ export type MailOptions = {
   readonly world: Pick<World, "ids" | "files">;
   readonly lookup: TendyLookup;
   readonly roles: Pick<RoleBook, "roles">;
-  readonly conversations: Pick<Conversations, "of" | "fyi" | "unfyi">;
+  readonly conversations: Pick<Conversations, "of" | "fyi" | "unfyi" | "parks">;
   readonly wake: (tendy: TendyId) => Promise<Woken>;
   readonly waitsToBegin: (tendy: TendyId) => boolean;
   readonly asked: (by: Hand, letter: Mailing) => Promise<Answer | Waited>;
@@ -98,6 +98,7 @@ export type Mail = {
     code: OwnCode | null,
   ): Promise<Answer>;
   unfyi(by: Hand, to: string, id: SayId): Promise<Answer>;
+  keeps(to: TendyId): Promise<boolean>;
 };
 
 type Receipt = { readonly body: string; readonly answer: Answer };
@@ -343,6 +344,20 @@ export const mail = (options: MailOptions): Mail => {
     });
   };
 
+  const shows = (tendy: TendyId, waiting: readonly Parked[]): Promise<void> =>
+    conversations
+      .parks(
+        tendy,
+        waiting.map(({ by, letter }) => ({
+          id: SayId.spelled(ids.mint()),
+          from: by,
+          letter,
+        })),
+      )
+      .catch((error: unknown) =>
+        report(`showing the mail kept for ${tendy}`, error),
+      );
+
   const flush = async (
     tendy: TendyId,
   ): Promise<{ readonly sender: TendyId; readonly words: string }[]> => {
@@ -374,6 +389,7 @@ export const mail = (options: MailOptions): Mail => {
     }
     await files.remove(parkedAt(tendy));
     parked.delete(tendy);
+    await shows(tendy, []);
     return tellings;
   };
 
@@ -384,8 +400,16 @@ export const mail = (options: MailOptions): Mail => {
     if ((await files.kind(under)).kind === "missing") return;
     for (const folder of await files.list(under)) {
       const tendy = nameOf(folder) as TendyId;
-      if ((await files.kind(parkedAt(tendy))).kind === "file")
-        parked.add(tendy);
+      if ((await files.kind(parkedAt(tendy))).kind !== "file") continue;
+      parked.add(tendy);
+      try {
+        await shows(
+          tendy,
+          (await readJson(parkedAt(tendy), parkedCodec)) ?? [],
+        );
+      } catch (error) {
+        report(`reading the mail kept for ${tendy}`, error);
+      }
     }
   })();
 
@@ -429,11 +453,10 @@ export const mail = (options: MailOptions): Mail => {
           : null;
       if (conversation === null) {
         const waiting = (await readJson(parkedAt(to), parkedCodec)) ?? [];
-        await writeJson(parkedAt(to), [
-          ...waiting,
-          { by, words, letter, reminder },
-        ]);
+        const all = [...waiting, { by, words, letter, reminder }];
+        await writeJson(parkedAt(to), all);
         parked.add(to);
+        await shows(to, all);
         if (waited && !waitsToBegin(to)) tell(await flush(to));
         return queued(
           `${to} to have a run on ${machine}${woken.kind === "awake" ? "" : `: ${woken.why}`}`,
@@ -625,5 +648,10 @@ export const mail = (options: MailOptions): Mail => {
       : { kind: "refused", refusal: taken.refusal };
   };
 
-  return { address, send, deliver, fyi, unfyi };
+  const keeps = async (to: TendyId): Promise<boolean> => {
+    await found;
+    return parked.has(to);
+  };
+
+  return { address, send, deliver, fyi, unfyi, keeps };
 };

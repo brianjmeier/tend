@@ -558,6 +558,19 @@ export type Moves = {
   readonly asked: readonly MoveAsked[];
 };
 
+export type Rest =
+  | { readonly kind: "reason"; readonly words: string }
+  | {
+      readonly kind: "nothing";
+      readonly words: string;
+      readonly quietFor: number;
+    };
+
+export const ARCHIVE_OFFERED_AFTER_MS = 3_600_000;
+
+export const offersArchive = (rest: Rest): boolean =>
+  rest.kind === "nothing" && rest.quietFor >= ARCHIVE_OFFERED_AFTER_MS;
+
 export type TendyRowHead = {
   readonly id: TendyId;
   readonly name: string;
@@ -571,7 +584,7 @@ export type TendyRowHead = {
   readonly heard: string | null;
   readonly callsHeld: readonly string[];
   readonly unrevived: string | null;
-  readonly wake: string | null;
+  readonly rest: Rest | null;
   readonly snooze: RowSnooze;
   readonly moves: Moves;
 };

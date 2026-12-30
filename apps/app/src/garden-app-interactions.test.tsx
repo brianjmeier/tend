@@ -2064,7 +2064,7 @@ describe("the design's keys", () => {
       /stopping/i.test(document.body.textContent ?? ""),
     ]).toEqual([
       ["LindenFixer", "Working 10m"],
-      ["LindenFixer", "Idle 10m"],
+      ["LindenFixer · idle 10m", "Idle 10m"],
       false,
     ]);
   });
@@ -3493,7 +3493,7 @@ describe("the toast's undo", () => {
     await waitFor(() => gardenLine(MOSS));
     await menuOf(gardenLine(MOSS), "Archive");
     expect(callsTo(client, "tendies.end")).toEqual([
-      { tendy: MOSS, why: "Archived from its row's menu." },
+      { tendy: MOSS, why: "Archived by hand." },
     ]);
     await waitFor(() =>
       expect(

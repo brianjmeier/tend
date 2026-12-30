@@ -1639,8 +1639,7 @@ function Shell(props: ShellProps) {
         })
         .then(told("tendies.answerMove", act.tendy));
     if (act.kind === "restart") return startOver(act.tendy);
-    if (act.kind === "archive")
-      return archive(act.tendy, "Archived from its row's menu.");
+    if (act.kind === "archive") return archive(act.tendy, "Archived by hand.");
     if (act.kind === "answer") {
       const elsewhere =
         data.asks.find((one) => one.id === act.ask)?.from !== onScreen;

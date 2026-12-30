@@ -88,6 +88,7 @@ import {
   SteeringCaption,
   undelivered,
   UserTurn,
+  WAITS_FOR_TURN,
   WaitingCaption,
   type Caption,
 } from "./turns";
@@ -330,6 +331,7 @@ export const WHOLE_PAGE = "The whole page";
 export type LetterWaits =
   | { readonly kind: "heard" }
   | { readonly kind: "waiting"; readonly onSteer: (() => void) | null }
+  | { readonly kind: "held"; readonly waitsFor: string }
   | { readonly kind: "steering" }
   | { readonly kind: "fyi" };
 
@@ -456,8 +458,13 @@ function LetterWaitsCaption({
 }) {
   if (waits.kind === "steering") return <SteeringCaption />;
   return (
-    <WaitingCaption side="start">
-      {waits.onSteer === null ? null : (
+    <WaitingCaption
+      side="start"
+      words={
+        waits.kind === "held" ? `Waits for ${waits.waitsFor}` : WAITS_FOR_TURN
+      }
+    >
+      {waits.kind === "held" || waits.onSteer === null ? null : (
         <Press kind="ghost" icon="send" onClick={waits.onSteer}>
           {STEER_NOW}
         </Press>

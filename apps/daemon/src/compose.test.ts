@@ -2323,7 +2323,7 @@ describe("where the daemon may run", () => {
         realWorld(),
       );
       const composed = await compose({
-        world: realWorld(),
+        world: helperStandIn(realWorld()),
         mcpSecretCarrier: NO_SECRET_CARRIED,
         runtime,
         adapters: fakeAdapters(() => program),
@@ -2382,7 +2382,7 @@ describe("where the daemon may run", () => {
       realWorld(),
     );
     const composed = await compose({
-      world: realWorld(),
+      world: helperStandIn(realWorld()),
       mcpSecretCarrier: NO_SECRET_CARRIED,
       runtime,
       adapters: fakeAdapters(() => program),

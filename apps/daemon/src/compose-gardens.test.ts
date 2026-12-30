@@ -2849,7 +2849,7 @@ describe("a role whose Tendies work in a worktree, on real git through the daemo
       realWorld(),
     );
     const composed = await compose({
-      world: realWorld(),
+      world: helperStandIn(realWorld()),
       mcpSecretCarrier: NO_SECRET_CARRIED,
       runtime,
       adapters: fakeAdapters(() => program),
