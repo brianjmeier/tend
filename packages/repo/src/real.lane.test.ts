@@ -15,7 +15,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 
 import {
   parseBranch,
@@ -217,6 +217,118 @@ await benchGit(
   ROOT,
 );
 
+type SubTemplate = {
+  readonly files: string;
+  readonly gitdir: string;
+  readonly config: string;
+};
+
+const buildSubTemplate = async (
+  key: string,
+  prepare?: (wt: string) => Promise<void>,
+): Promise<SubTemplate> => {
+  const dir = join(ROOT, `template-sub-${key}`);
+  const wt = join(dir, "wt");
+  await mkdir(dir, { recursive: true });
+  await benchGit(["clone", "--quiet", `file://${TEMPLATE_BARE}`, wt], ROOT);
+  if (prepare !== undefined) await prepare(wt);
+  const gitdir = join(dir, "gitdir");
+  await rename(join(wt, ".git"), gitdir);
+  const config = await readFile(join(gitdir, "config"), "utf8");
+  return { files: wt, gitdir, config };
+};
+
+const [PLAIN_SUB, COMMITTED_SUB, DEEP_SUB] = await Promise.all([
+  buildSubTemplate("plain"),
+  buildSubTemplate("committed", async (wt) => {
+    await writeFile(join(wt, "README"), "committed in the submodule\n");
+    await benchGit(["commit", "--quiet", "-am", "inner"], wt);
+  }),
+  buildSubTemplate("deep", async (wt) => {
+    await mkdir(join(wt, "lib"));
+    await writeFile(join(wt, "lib", "kept"), "tracked\n");
+    await benchGit(["add", "lib"], wt);
+    await benchGit(["commit", "--quiet", "-m", "lib"], wt);
+    await benchGit(
+      ["init", "--quiet", "--initial-branch=main"],
+      join(wt, "lib"),
+    );
+  }),
+]);
+
+const configLocks = new Map<string, Promise<void>>();
+
+const withConfigLock = async <T>(
+  common: string,
+  work: () => Promise<T>,
+): Promise<T> => {
+  const prior = configLocks.get(common) ?? Promise.resolve();
+  let release: () => void = () => {};
+  const next = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  configLocks.set(common, next);
+  await prior;
+  try {
+    return await work();
+  } finally {
+    release();
+    if (configLocks.get(common) === next) configLocks.delete(common);
+  }
+};
+
+const dotGitOf = async (
+  at: string,
+): Promise<{ readonly gitdir: string; readonly common: string }> => {
+  const dot = join(at, ".git");
+  const gitdir = (await stat(dot)).isDirectory()
+    ? dot
+    : resolve(
+        at,
+        (await readFile(dot, "utf8")).replace(/^gitdir:\s*/, "").trim(),
+      );
+  const common = await readFile(join(gitdir, "commondir"), "utf8")
+    .then((text) => resolve(gitdir, text.trim()))
+    .catch(() => gitdir);
+  return { gitdir, common };
+};
+
+const placeSubmodule = async (
+  at: string,
+  name: string,
+  template: SubTemplate,
+  url: string,
+): Promise<void> => {
+  const { gitdir, common } = await dotGitOf(at);
+  const subAt = join(at, name);
+  const modulesDir = join(gitdir, "modules", name);
+  await mkdir(dirname(modulesDir), { recursive: true });
+  await Promise.all([
+    cp(template.files, subAt, { recursive: true }),
+    cp(template.gitdir, modulesDir, { recursive: true }),
+  ]);
+  const worktree = relative(modulesDir, subAt);
+  const config = template.config
+    .replace("\tbare = false\n", `\tbare = false\n\tworktree = ${worktree}\n`)
+    .replace(/^\turl = .+$/m, () => `\turl = ${url}`);
+  await Promise.all([
+    writeFile(join(subAt, ".git"), `gitdir: ${relative(subAt, modulesDir)}\n`),
+    writeFile(join(modulesDir, "config"), config),
+    appendFile(
+      join(at, ".gitmodules"),
+      `[submodule "${name}"]\n\tpath = ${name}\n\turl = ${url}\n`,
+    ),
+    withConfigLock(common, () =>
+      appendFile(
+        join(common, "config"),
+        `[submodule "${name}"]\n\turl = ${url}\n\tactive = true\n`,
+      ),
+    ),
+  ]);
+  await benchGit(["add", "--", ".gitmodules", name], at);
+  await benchGit(["commit", "--quiet", "-m", `add ${name}`], at);
+};
+
 const serve = async (): Promise<Served> => {
   made += 1;
   const folder = join(ROOT, `${made}`);
@@ -271,52 +383,19 @@ const serve = async (): Promise<Served> => {
     },
     submodule: async (at) => {
       const name = `sub-${next()}`;
-      await benchGit(
-        [
-          "-c",
-          "protocol.file.allow=always",
-          "submodule",
-          "add",
-          "--quiet",
-          `file://${bare}`,
-          name,
-        ],
-        at,
-      );
-      await benchGit(["commit", "--quiet", "-m", `add ${name}`], at);
+      await placeSubmodule(at, name, PLAIN_SUB, `file://${bare}`);
       await writeFile(join(at, name, "README"), "edited in the submodule\n");
       return name;
     },
     submoduleCommitted: async (at) => {
       const name = `sub-${next()}`;
-      await benchGit(
-        [
-          "-c",
-          "protocol.file.allow=always",
-          "submodule",
-          "add",
-          "--quiet",
-          `file://${bare}`,
-          name,
-        ],
-        at,
-      );
-      await benchGit(["commit", "--quiet", "-m", `add ${name}`], at);
-      await writeFile(join(at, name, "README"), "committed in the submodule\n");
-      await benchGit(["commit", "--quiet", "-am", "inner"], join(at, name));
-      await benchGit(["add", "--", name], at);
-      await benchGit(["commit", "--quiet", "-m", `point ${name}`], at);
+      await placeSubmodule(at, name, COMMITTED_SUB, `file://${bare}`);
       return name;
     },
     nestedSubmoduleTagged: async (at) => {
       const [outer, inner] = [`outer-${next()}`, `inner-${next()}`];
-      await addSubmodule(at, outer);
-      await benchGit(["commit", "--quiet", "-m", `add ${outer}`], at);
-      await addSubmodule(join(at, outer), inner);
-      await benchGit(
-        ["commit", "--quiet", "-m", `add ${inner}`],
-        join(at, outer),
-      );
+      await placeSubmodule(at, outer, PLAIN_SUB, `file://${bare}`);
+      await placeSubmodule(join(at, outer), inner, PLAIN_SUB, `file://${bare}`);
       await benchGit(
         ["push", "--quiet", "origin", `HEAD:refs/heads/${outer}`],
         join(at, outer),
@@ -332,8 +411,7 @@ const serve = async (): Promise<Served> => {
     },
     submoduleGitRm: async (at) => {
       const name = `sub-${next()}`;
-      await addSubmodule(at, name);
-      await benchGit(["commit", "--quiet", "-m", `add ${name}`], at);
+      await placeSubmodule(at, name, PLAIN_SUB, `file://${bare}`);
       await benchGit(["rm", "--quiet", name], at);
       await benchGit(["commit", "--quiet", "-m", `remove ${name}`], at);
       return name;
@@ -344,8 +422,12 @@ const serve = async (): Promise<Served> => {
         ["clone", "--quiet", `file://${bare}`, join(at, name)],
         at,
       );
-      await addSubmodule(join(at, name), "inner");
-      await benchGit(["commit", "--quiet", "-m", "add inner"], join(at, name));
+      await placeSubmodule(
+        join(at, name),
+        "inner",
+        PLAIN_SUB,
+        `file://${bare}`,
+      );
       await addSubmodule(at, name);
       await benchGit(["commit", "--quiet", "-m", `add ${name}`], at);
       return name;
@@ -367,18 +449,7 @@ const serve = async (): Promise<Served> => {
     },
     gitBelowTrackedInSubmodule: async (at) => {
       const name = `deep-${next()}`;
-      await addSubmodule(at, name);
-      await benchGit(["commit", "--quiet", "-m", `add ${name}`], at);
-      await mkdir(join(at, name, "lib"));
-      await writeFile(join(at, name, "lib", "kept"), "tracked\n");
-      await benchGit(["add", "lib"], join(at, name));
-      await benchGit(["commit", "--quiet", "-m", "lib"], join(at, name));
-      await benchGit(
-        ["init", "--quiet", "--initial-branch=main"],
-        join(at, name, "lib"),
-      );
-      await benchGit(["add", "--", name], at);
-      await benchGit(["commit", "--quiet", "-m", `point ${name}`], at);
+      await placeSubmodule(at, name, DEEP_SUB, `file://${bare}`);
       return name;
     },
     bareRepository: async (at) => {
@@ -422,21 +493,18 @@ const serve = async (): Promise<Served> => {
     },
     submoduleRemoved: async (at) => {
       const name = `sub-${next()}`;
-      await addSubmodule(at, name);
-      await benchGit(["commit", "--quiet", "-m", `add ${name}`], at);
-      await writeFile(join(at, name, "README"), "committed, then removed\n");
-      await benchGit(["commit", "--quiet", "-am", "inner"], join(at, name));
-      await benchGit(["add", "--", name], at);
-      await benchGit(["commit", "--quiet", "-m", `point ${name}`], at);
-      await benchGit(["submodule", "deinit", "--quiet", "--force", name], at);
+      await placeSubmodule(at, name, COMMITTED_SUB, `file://${bare}`);
+      const { common } = await dotGitOf(at);
+      await withConfigLock(common, () =>
+        benchGit(["submodule", "deinit", "--quiet", "--force", name], at),
+      );
       await benchGit(["rm", "--quiet", name], at);
       await benchGit(["commit", "--quiet", "-m", `remove ${name}`], at);
       return name;
     },
     submoduleElsewhere: async (at, elsewhere) => {
       const name = `sub-${next()}`;
-      await addSubmodule(at, name);
-      await benchGit(["commit", "--quiet", "-m", `add ${name}`], at);
+      await placeSubmodule(at, name, PLAIN_SUB, `file://${bare}`);
       await benchGit(
         ["worktree", "add", "--quiet", "--detach", elsewhere],
         join(at, name),
@@ -447,8 +515,7 @@ const serve = async (): Promise<Served> => {
     },
     cloneInSubmodule: async (at) => {
       const name = `sub-${next()}`;
-      await addSubmodule(at, name);
-      await benchGit(["commit", "--quiet", "-m", `add ${name}`], at);
+      await placeSubmodule(at, name, PLAIN_SUB, `file://${bare}`);
       const exclude = await benchGit(
         ["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"],
         join(at, name),

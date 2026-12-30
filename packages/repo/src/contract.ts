@@ -76,6 +76,7 @@ export type Bench = {
 export type RepoSubject = {
   readonly repo: Repo;
   readonly bench: Bench;
+  readonly more?: () => Promise<RepoSubject>;
 };
 
 const shown = (value: unknown): string => JSON.stringify(value);
@@ -182,6 +183,66 @@ const ordered = (nested: readonly Nested[]): readonly Nested[] =>
       one.place.localeCompare(other.place),
   );
 
+const heldOne = async (
+  subject: RepoSubject,
+  group: string,
+  name: string,
+  layout: (bench: Bench, at: string) => Promise<readonly Nested[]>,
+): Promise<void> => {
+  const { repo, bench } = subject;
+  const at = `${bench.base}/${group}-${name}`;
+  const base = ref(`refs/tend/changes/${WORK}-${group}`);
+  const dir = await worktree(subject, at, branch(`${WORK}-${group}-${name}`));
+  const wanted = ordered(await layout(bench, at));
+  same(
+    "removeWorktree",
+    await repo.removeWorktree(at, base, LIMITS, "refuse", null, always),
+    {
+      kind: "nested",
+      nested: wanted,
+      whole: true,
+    },
+    "a worktree holding a repository of its own was not kept naming it",
+  );
+  same(
+    "repositoriesIn",
+    await repo.repositoriesIn(at, 100_000, null),
+    {
+      kind: "repositories",
+      nested: wanted,
+      whole: true,
+    },
+    "the repositories a worktree holds are not the ones its removal names",
+  );
+  same(
+    "worktrees",
+    done("worktrees", await repo.worktrees(dir)).worktrees.map((one) => one.at),
+    [at],
+    "a worktree holding a repository of its own was removed by itself",
+  );
+  same(
+    "removeWorktree",
+    (
+      await repo.removeWorktree(
+        at,
+        base,
+        LIMITS,
+        { delete: wanted, whole: true },
+        null,
+        always,
+      )
+    ).kind,
+    "removed",
+    "a worktree given up holding repositories was not removed",
+  );
+  same(
+    "worktrees",
+    done("worktrees", await repo.worktrees(dir)).worktrees,
+    [],
+    "a worktree given up holding repositories is still listed",
+  );
+};
+
 const heldLayouts = async (
   subject: RepoSubject,
   group: string,
@@ -189,75 +250,17 @@ const heldLayouts = async (
     Record<string, (bench: Bench, at: string) => Promise<readonly Nested[]>>
   >,
 ): Promise<void> => {
-  const { repo, bench } = subject;
-  const at = (name: string): string => `${bench.base}/${group}-${name}`;
-  const base = ref(`refs/tend/changes/${WORK}-${group}`);
-  const names = Object.keys(layouts);
-  let dir: RepoDir | null = null;
-  for (const name of names)
-    dir = await worktree(subject, at(name), branch(`${WORK}-${group}-${name}`));
-  const wanted: Record<string, readonly Nested[]> = {};
-  for (const name of names)
-    wanted[name] = ordered(await layouts[name]!(bench, at(name)));
-  same(
-    "removeWorktree",
-    await Promise.all(
-      names.map((name) =>
-        repo.removeWorktree(at(name), base, LIMITS, "refuse", null, always),
-      ),
+  const entries = Object.entries(layouts);
+  const more = subject.more;
+  if (entries.length === 1 || more === undefined) {
+    for (const [name, layout] of entries)
+      await heldOne(subject, group, name, layout);
+    return;
+  }
+  await Promise.all(
+    entries.map(async ([name, layout], at) =>
+      heldOne(at === 0 ? subject : await more(), group, name, layout),
     ),
-    names.map((name) => ({
-      kind: "nested",
-      nested: wanted[name],
-      whole: true,
-    })),
-    "a worktree holding a repository of its own was not kept naming it",
-  );
-  same(
-    "repositoriesIn",
-    await Promise.all(
-      names.map((name) => repo.repositoriesIn(at(name), 100_000, null)),
-    ),
-    names.map((name) => ({
-      kind: "repositories",
-      nested: wanted[name],
-      whole: true,
-    })),
-    "the repositories a worktree holds are not the ones its removal names",
-  );
-  same(
-    "worktrees",
-    done("worktrees", await repo.worktrees(dir!))
-      .worktrees.map((one) => one.at)
-      .sort(),
-    names.map(at).sort(),
-    "a worktree holding a repository of its own was removed by itself",
-  );
-  same(
-    "removeWorktree",
-    await Promise.all(
-      names.map(
-        async (name) =>
-          (
-            await repo.removeWorktree(
-              at(name),
-              base,
-              LIMITS,
-              { delete: wanted[name]!, whole: true },
-              null,
-              always,
-            )
-          ).kind,
-      ),
-    ),
-    names.map(() => "removed"),
-    "a worktree given up holding repositories was not removed",
-  );
-  same(
-    "worktrees",
-    done("worktrees", await repo.worktrees(dir!)).worktrees,
-    [],
-    "a worktree given up holding repositories is still listed",
   );
 };
 
@@ -2630,10 +2633,14 @@ export const repoContract = (
   adapter: string,
   make: () => Promise<RepoSubject>,
 ): void => {
+  const next = async (): Promise<RepoSubject> => ({
+    ...(await make()),
+    more: next,
+  });
   describe(`${adapter} repo`, () => {
     for (const [clause, check] of Object.entries(repoClauses)) {
       test(clause, async () => {
-        await check(await make());
+        await check(await next());
       });
     }
   });
