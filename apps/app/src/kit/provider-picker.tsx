@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useRef, useState } from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   groupModels,
   groupOf,
@@ -185,6 +185,10 @@ export function ProviderPicker({
   const [notice, say] = useState<Notice | null>(null);
   const newest = useRef<{ next: ProviderChoice | null } | null>(null);
   const saving = useRef(false);
+  const saveCurrent = useRef(save);
+  useLayoutEffect(() => {
+    saveCurrent.current = save;
+  }, [save]);
   if (applied !== null && !sameJson(value, applied.before))
     apply(busy ? { before: value, next: applied.next } : null);
   const pick = standsAside((applied ? applied.next : value) ?? EMPTY);
@@ -261,10 +265,9 @@ export function ProviderPicker({
       while (newest.current) {
         const { next } = newest.current;
         newest.current = null;
-        const refused = await save(next);
+        const refused = await saveCurrent.current(next);
         if (refused === null) kept = { before: value, next };
-        else {
-          newest.current = null;
+        else if (!newest.current) {
           say(refused);
           apply(kept);
         }

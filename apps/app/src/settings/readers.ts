@@ -397,7 +397,7 @@ export const settingsStore = (): SettingsStore => {
     save: async (source, setting, value, typed, seen) => {
       const edit = { kind: "value", value } as const;
       const told = await sent(source, setting, edit, typed, seen);
-      if (told?.tone === "error") return told;
+      if (!readerOf(source.key).landed.has(edit)) return told;
       note(source.key, setting.id, told);
       return null;
     },
