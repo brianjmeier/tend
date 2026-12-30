@@ -64,6 +64,7 @@ export type CredentialSetup = {
   readonly resets: readonly Reset[];
   readonly api?: {
     readonly label: string;
+    readonly provider: string | null;
     readonly endpoint: string;
     readonly executable: string;
   };

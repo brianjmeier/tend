@@ -5286,7 +5286,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     expect(await connections(daemons.machine(0))).toEqual(["notes"]);
   });
 
-  test("adding a Pi key on devbox keeps it on that machine", async () => {
+  test("adding a Claude Code account on devbox asks that machine for it, and says its refusal in the form", async () => {
     const daemons = await Daemons.two(composedHarness);
     running.push(daemons);
     const local = daemons.daemon(0);
@@ -5296,11 +5296,11 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     if (!Array.isArray(programs.value))
       throw new Error("Programs is not a list");
     const machine = daemons.machine(1);
-    const pi = {
-      name: "far-pi",
-      kind: "pi",
+    const claude = {
+      name: "far-claude",
+      kind: "claude-code",
       machine,
-      executable: "/acceptance/programs/pi",
+      executable: "/acceptance/programs/claude",
       on: true,
     };
     expect(
@@ -5310,34 +5310,46 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
           tendy: await homeTendy(local),
           id: programs.id,
           path: [],
-          value: [...programs.value, pi],
+          value: [...programs.value, claude],
         },
         PERSON,
       ),
     ).toMatchObject({ kind: "done" });
     const { client } = linked("answers");
+    const asked: unknown[] = [];
     const { view } = await openOn({
       ...client,
-      call: (name, input) =>
-        name === "accounts.list" || name === "accounts.add"
+      call: (name, input) => {
+        if (name === "accounts.add") asked.push(input);
+        return name === "accounts.list" || name === "accounts.add"
           ? local.call(name, input, PERSON)
-          : client.call(name, input),
+          : client.call(name, input);
+      },
     });
     await waitFor(() =>
       expect(
         document.querySelector(
-          '[data-accounts="devbox"] [data-account-program="far-pi"]',
+          '[data-accounts="devbox"] [data-account-program="far-claude"]',
         ),
       ).not.toBeNull(),
     );
-    await chooseForAccount(view.container, "far-pi", "Pi", "Add key");
-    const field = view.getByRole("textbox", { name: "New Pi key name" });
+    await chooseForAccount(
+      view.container,
+      "far-claude",
+      "far-claude",
+      "Add account",
+    );
+    const field = view.getByRole("textbox", {
+      name: "New far-claude account name",
+    });
     fireEvent.change(field, { target: { value: "night" } });
     await act(async () => void fireEvent.keyDown(field, { key: "Enter" }));
-    const accounts = await local.call("accounts.list", { machine }, PERSON);
-    expect(
-      accounts.find((one) => one.program === "far-pi")?.accounts,
-    ).toContainEqual(expect.objectContaining({ kind: "tag", name: "night" }));
+    expect(asked).toEqual([{ machine, program: "far-claude", name: "night" }]);
+    await waitFor(() =>
+      expect(view.container.textContent).toContain(
+        "The account night was not added",
+      ),
+    );
   });
 
   test("a linked machine's MCP servers are its own rows, asked of that machine once however often the app draws the page again", async () => {

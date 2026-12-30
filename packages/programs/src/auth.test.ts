@@ -58,6 +58,8 @@ test("a machine where neither program ever signed in lists nothing", async () =>
 
 test("Claude Code has one provider, a folder for each sign-in and keys for the address asked, and is billed by whoever manages it", () => {
   const { auth } = ADAPTERS["claude-code"];
+  if (auth.keys?.address !== "asked") throw new Error("asks for no address");
+  const { endpoint } = auth.keys;
   expect([auth.providers.kind, auth.takes.kind]).toEqual(["one", "home"]);
   expect([
     auth.billing({}),
@@ -68,7 +70,7 @@ test("Claude Code has one provider, a folder for each sign-in and keys for the a
     "https://eu.example.com",
     "https://eu.example.com/v1",
     "nope",
-  ].map((given) => auth.keys!.endpoint(given));
+  ].map((given) => endpoint(given));
   expect(
     endpoints.map((one) => (one.kind === "endpoint" ? one.endpoint : null)),
   ).toEqual([

@@ -64,12 +64,12 @@ Each program signs in its own way. Its adapter states the way in one
 [`ProgramAuth`](../../packages/programs/src/auth.ts), and the rest of Tend
 reads that.
 
-| Program     | Its own sign-ins | More sign-ins | API keys in Tend     |
-| ----------- | ---------------- | ------------- | -------------------- |
-| Claude Code | One              | A folder each | Yes, with an address |
-| Pi          | One per provider | No            | Saved names only     |
-| OpenCode    | One per provider | No            | No                   |
-| Antigravity | One              | No            | No                   |
+| Program     | Its own sign-ins | More sign-ins | API keys in Tend             |
+| ----------- | ---------------- | ------------- | ---------------------------- |
+| Claude Code | One              | A folder each | Yes, with an address         |
+| Pi          | One per provider | No            | Yes, for a provider it lists |
+| OpenCode    | One per provider | No            | No                           |
+| Antigravity | One              | No            | No                           |
 
 For Pi and OpenCode, Tend lists the providers from the models the program
 itself offers. `openai-codex/gpt-6.1-luna` belongs to OpenAI Codex. A
@@ -87,6 +87,17 @@ What a sign-in is can be told from its saved name alone, by
 | A folder name         | One more sign-in to the same program       |
 | `api.…`               | A key Tend holds                           |
 | Any other name        | A name an add-on of yours turns into a key |
+
+**A key for Pi** is for one provider Pi lists. Tend reads the address from
+Pi's own settings and keeps it with the key. A later change of address needs
+the key to be added again. The key reaches Pi through its environment, and an
+add-on takes it out before the agent starts. It wins over a key Pi stored. Pi
+is asked for its models with the key too, so the list matches what the key
+can run. OpenCode 2 ignores a second key for a provider it is already signed
+in to, so Tend offers none there.
+
+A key given the name of an earlier saved name takes its place and its daily
+reset. Until then the saved name still works as before.
 
 A choice, match, ban or role limit saved on the program's own sign-in also
 covers the providers it is signed in to.

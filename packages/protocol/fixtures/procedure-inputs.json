@@ -839,6 +839,7 @@
   "accounts.addKey": {
     "machine": "mac",
     "program": "claude-code",
+    "provider": null,
     "name": "Regional",
     "endpoint": "https://eu.example.com",
     "key": "example"

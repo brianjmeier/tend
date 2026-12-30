@@ -30,6 +30,7 @@ import {
   type SignInUnderWay,
   type SignsIn,
 } from "../../../../../../packages/protocol/src/index";
+import { Select } from "../../../kit/select";
 import { TimeOfDay } from "../../../kit/time-field";
 import { SecretEntry } from "../../../kit/secret-entry";
 import { FIELD } from "../../../kit/field";
@@ -62,6 +63,7 @@ export type AccountCalls = {
     name: string,
     key: string,
     endpoint: string,
+    provider: string | null,
   ) => Promise<Answer | Refused | Waits>;
   readonly providers?: (
     program: ProgramName,
@@ -104,10 +106,11 @@ export type AccountCalls = {
 
 export const accountCalls = (call: Call, machine: string): AccountCalls => ({
   list: () => call("accounts.list", { machine }),
-  addKey: (program, name, key, endpoint) =>
+  addKey: (program, name, key, endpoint, provider) =>
     call("accounts.addKey", {
       machine,
       program,
+      provider,
       name,
       key,
       endpoint,
@@ -211,6 +214,14 @@ const programStanding = (accounts: ListedAccounts): RowStatus | null => {
     ? "signedIn"
     : "unknown";
   return { tone: STATE_TONES[state], words: STATE_WORDS[state] };
+};
+
+const providerOfKey = (
+  { named }: ListedAccounts,
+  tag: string,
+): string | null => {
+  const provider = named.find((one) => one.tag === tag)?.provider;
+  return provider === undefined ? null : providerName(provider);
 };
 
 const UNDER_NAME = "row-inset-5.5";
@@ -827,7 +838,16 @@ function AddKeyForm({
   readonly reread: () => Promise<void>;
   readonly onClose: () => void;
 }) {
-  const usual = "Anthropic API";
+  const asksAddress = accounts.takesKeys?.address === "asked";
+  const choices = accounts.providers.map(({ id }) => ({
+    value: id,
+    label: providerName(id),
+  }));
+  const [provider, setProvider] = useState(
+    asksAddress ? null : (choices[0]?.value ?? null),
+  );
+  const usual =
+    provider === null ? "Anthropic API" : `${providerName(provider)} 2`;
   const [name, setName] = useState("");
   const [endpoint, setEndpoint] = useState("");
   const [why, setWhy] = useState<string | null>(null);
@@ -851,17 +871,30 @@ function AddKeyForm({
             onChange={(e) => setName(e.target.value)}
           />
         </label>
-        <label className={field}>
-          Address
-          <input
-            {...TYPED}
-            className={FIELD}
-            type="url"
-            placeholder="https://api.anthropic.com"
-            value={endpoint}
-            onChange={(e) => setEndpoint(e.target.value)}
-          />
-        </label>
+        {asksAddress ? (
+          <label className={field}>
+            Address
+            <input
+              {...TYPED}
+              className={FIELD}
+              type="url"
+              placeholder="https://api.anthropic.com"
+              value={endpoint}
+              onChange={(e) => setEndpoint(e.target.value)}
+            />
+          </label>
+        ) : (
+          <div className={field}>
+            Provider
+            <Select
+              label="Provider"
+              className={FIELD}
+              value={provider}
+              options={choices}
+              onChoose={setProvider}
+            />
+          </div>
+        )}
       </div>
       {busy ? (
         <span role="status" className="text-meta text-muted">
@@ -879,6 +912,7 @@ function AddKeyForm({
                 name.trim() || usual,
                 key,
                 endpoint.trim(),
+                provider,
               ),
             );
             setBusy(false);
@@ -898,6 +932,7 @@ export type ListedAccounts = ProgramAccounts & {
   readonly retries: readonly RetryOffer[];
   readonly providers: readonly ProgramProvider[];
   readonly takesKeys: KeysTaken | null;
+  readonly named: ProgramProviders["named"];
 };
 
 export function AccountsOf({
@@ -931,10 +966,10 @@ export function AccountsOf({
   };
   const { program, shown, takes } = accounts;
   const rows = accounts.accounts.filter(shownRow(accounts));
-  const addKey =
-    where.kind === "here" && accounts.takesKeys !== null
-      ? calls.addKey
-      : undefined;
+  const takesAKey =
+    accounts.takesKeys?.address === "asked" ||
+    (accounts.takesKeys !== null && accounts.providers.length > 0);
+  const addKey = where.kind === "here" && takesAKey ? calls.addKey : undefined;
   const adds = (what: "account" | "key") => () => {
     setOpen(true);
     setAdding(what);
@@ -950,6 +985,14 @@ export function AccountsOf({
             onSelect: adds("account"),
           } as const,
         ]),
+    ...(takesAKey && where.kind === "away"
+      ? [
+          {
+            kind: "note",
+            label: `Add an API key on ${where.name} itself.`,
+          } as const,
+        ]
+      : []),
     ...(addKey === undefined
       ? []
       : [
@@ -1003,7 +1046,10 @@ export function AccountsOf({
                     <KeyAccount
                       row={row}
                       label={api.label}
-                      facts={[hostOf(api.endpoint) || null]}
+                      facts={[
+                        providerOfKey(accounts, api.tag),
+                        hostOf(api.endpoint) || null,
+                      ]}
                       program={program}
                       spent={
                         row.spent === null ? null : spentWords(row.spent, clock)

@@ -7,14 +7,23 @@ export type SignIns = ReadonlyMap<string, SignedInHow>;
 
 type Reads = Pick<World, "files" | "env">;
 
-type Endpoint =
+export type Endpoint =
   | { readonly kind: "endpoint"; readonly endpoint: string }
   | { readonly kind: "none"; readonly why: string };
 
-export type NamedKeys = {
-  readonly address: "asked" | "known";
-  readonly endpoint: (given: string) => Endpoint;
-};
+export type NamedKeys =
+  | {
+      readonly address: "asked";
+      readonly endpoint: (given: string) => Endpoint;
+    }
+  | {
+      readonly address: "known";
+      readonly endpoint: (world: Reads, provider: string) => Promise<Endpoint>;
+    };
+
+export type ApiKey = { readonly endpoint: string; readonly key: string };
+
+export type ApiConnection = ApiKey & { readonly provider: string | null };
 
 export type ProgramAuth = {
   readonly takes: Takes;

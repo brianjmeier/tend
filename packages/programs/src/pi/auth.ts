@@ -14,15 +14,34 @@ const read = async (
   return folder === null ? null : readJson(world, `${folder}/${file}`);
 };
 
+const configured = async (
+  world: Pick<World, "files" | "env">,
+): Promise<Record<string, unknown>> => {
+  const models = await read(world, "models.json");
+  const providers = isRecord(models) ? models.providers : null;
+  return isRecord(providers) ? providers : {};
+};
+
+const LOOPBACK = ["localhost", "127.0.0.1", "[::1]"];
+
+const keepsKeysPrivate = (address: string): boolean => {
+  if (!URL.canParse(address)) return false;
+  const { protocol, username, password, hostname } = new URL(address);
+  return (
+    !username &&
+    !password &&
+    (protocol === "https:" ||
+      (protocol === "http:" && LOOPBACK.includes(hostname)))
+  );
+};
+
 export const AUTH: ProgramAuth = {
-  takes: { kind: "tag" },
+  takes: { kind: "none" },
   billing: managed,
   providers: {
     kind: "many",
     signIns: async (world) => {
-      const models = await read(world, "models.json");
-      const providers = isRecord(models) ? models.providers : null;
-      const keyed = Object.entries(isRecord(providers) ? providers : {});
+      const keyed = Object.entries(await configured(world));
       return new Map([
         ...keyed.flatMap(([provider, one]): [string, SignedInHow][] =>
           isRecord(one) && typeof one.apiKey === "string"
@@ -36,5 +55,18 @@ export const AUTH: ProgramAuth = {
       ]);
     },
   },
-  keys: null,
+  keys: {
+    address: "known",
+    endpoint: async (world, provider) => {
+      const own = (await configured(world))[provider];
+      if (!isRecord(own) || own.baseUrl === undefined)
+        return { kind: "endpoint", endpoint: "" };
+      return typeof own.baseUrl === "string" && keepsKeysPrivate(own.baseUrl)
+        ? { kind: "endpoint", endpoint: own.baseUrl }
+        : {
+            kind: "none",
+            why: "Pi reaches this provider at an address that is not https.",
+          };
+    },
+  },
 };

@@ -52,6 +52,7 @@ const recordings = async (): Promise<readonly Recording[]> => {
 
 const program = pi(fakeWorld(FAKE_START).world, {
   name: PI,
+  api: async () => null,
   executable: "/opt/pi/bin/pi",
   homes: "/homes",
   spent: NO_SIGNS,

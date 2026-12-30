@@ -177,6 +177,28 @@ describe("a program signed in to several providers", () => {
   });
 });
 
+test("a key held for one provider offers only that provider's models from its own list, and can be locked", () => {
+  const extra = offerOf("litellm/fireworks/us/kimi-k3");
+  const held: CredentialSetup = {
+    account: { program: PI, credential: tagged("api.k1") },
+    resets: [],
+    api: {
+      label: "Team",
+      provider: "litellm",
+      endpoint: "",
+      executable: "/bin/pi",
+    },
+  };
+  const entry = programConnections(PI, MANY, [held], ({ credential }) =>
+    heldBy(credential).kind === "key" ? [...LISTED, extra] : LISTED,
+  ).at(-1)!;
+  expect([
+    entry.billing,
+    entry.lockable,
+    entry.catalog?.filter(entry.serves).map(({ id }) => String(id)),
+  ]).toEqual(["key", true, [kimi.id, extra.id]]);
+});
+
 describe("what was saved before providers were told apart", () => {
   const own = { account: { program: PI, credential: OWN }, instance: null };
   const now = {

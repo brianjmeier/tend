@@ -28,6 +28,7 @@ import {
   modelChoiceWords,
   list,
   pinnedOn,
+  filledSince,
   nullable,
   ProgramName,
   struct,
@@ -358,7 +359,15 @@ const signInSetup = struct(accountFields);
 const namedSetup = struct({ ...accountFields, instance: text });
 const apiSetup = struct({
   ...accountFields,
-  api: struct({ label: text, endpoint: text, executable: text }),
+  api: filledSince(
+    { provider: null },
+    struct({
+      label: text,
+      provider: nullable(text),
+      endpoint: text,
+      executable: text,
+    }),
+  ),
 });
 const credentialSetup = shaped<CredentialSetup>(
   { either: [signInSetup.shape, namedSetup.shape, apiSetup.shape] },

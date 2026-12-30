@@ -958,6 +958,7 @@ const providerBench = async () => {
         account: key,
         resets: [],
         api: {
+          provider: null,
           label: "EU",
           endpoint: "https://eu.example.com",
           executable: "/claude",

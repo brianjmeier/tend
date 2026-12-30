@@ -780,7 +780,6 @@ export type HomeKind = {
 
 export type Takes =
   | { readonly kind: "home"; readonly home: HomeKind }
-  | { readonly kind: "tag" }
   | { readonly kind: "none" };
 
 export type HookSaid = {

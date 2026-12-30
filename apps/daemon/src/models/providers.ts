@@ -156,11 +156,22 @@ export const programConnections = (
       serves: ({ id }) => providerOf(id) === provider,
       servesUnnamedDefault: false,
     })),
-    ...saved.map((setup) => ({
-      ...base(setup),
-      ...EVERYTHING,
-      lockable: !!setup.api,
-    })),
+    ...saved.map((setup) =>
+      setup.api
+        ? {
+            ...base(setup),
+            lockable: true,
+            serves: ({ id }: ModelOffer) =>
+              providerOf(id) === setup.api?.provider,
+            servesUnnamedDefault: false,
+          }
+        : {
+            ...base(setup),
+            ...EVERYTHING,
+            catalog: listed,
+            lockable: false,
+          },
+    ),
   ];
 };
 export const namesADefault =

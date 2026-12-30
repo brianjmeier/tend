@@ -1261,14 +1261,22 @@
     },
     "accounts.addKey": {
       "input": {
-        "struct": {
-          "machine": "text",
-          "program": {
-            "id": "ProgramName"
-          },
-          "name": "text",
-          "key": "text",
-          "endpoint": "text"
+        "filledSince": {
+          "provider": null
+        },
+        "of": {
+          "struct": {
+            "machine": "text",
+            "program": {
+              "id": "ProgramName"
+            },
+            "provider": {
+              "nullable": "text"
+            },
+            "name": "text",
+            "key": "text",
+            "endpoint": "text"
+          }
         }
       },
       "answer": {
@@ -1650,6 +1658,14 @@
                     }
                   }
                 }
+              }
+            }
+          },
+          "named": {
+            "list": {
+              "struct": {
+                "tag": "text",
+                "provider": "text"
               }
             }
           }

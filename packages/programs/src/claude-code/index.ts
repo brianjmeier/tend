@@ -1,3 +1,4 @@
+import type { ApiKey } from "../auth";
 import { ProgramName } from "../../../protocol/src/index";
 import type { SpentSigns } from "../spent";
 import { thrownWords, type World } from "../../../world/src/index";
@@ -24,7 +25,6 @@ import {
   launchArgs,
   launchEnv,
   apiEnvironment,
-  type ApiConnection,
   modelsEnv,
   pluginFiles,
   refusal,
@@ -55,7 +55,7 @@ const CAN: Capabilities = {
 };
 
 export type ClaudeCodeOptions = {
-  readonly api?: (name: CredentialName) => Promise<ApiConnection | null>;
+  readonly api?: (name: CredentialName) => Promise<ApiKey | null>;
   readonly name: ProgramName;
   readonly executable: string;
   readonly homes: string;

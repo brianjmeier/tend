@@ -1,7 +1,6 @@
 import { FileError, type World } from "../../../world/src/index";
 import {
   gated,
-  keyNameOf,
   renderGuidance,
   type Capabilities,
   type HomeKind,
@@ -10,6 +9,7 @@ import {
   type LaunchRefusal,
   type McpServer,
 } from "../index";
+import { heldBy } from "../../../protocol/src/index";
 import { prepareHome } from "../home";
 import { onDaemon, type Daemon, type Vars } from "../environment";
 import { LAST_REPLY_KEY } from "./pace";
@@ -314,8 +314,8 @@ export const launchEnv = (
   daemon: Daemon,
   prepared: Prepared,
 ): Vars => {
-  const key = keyNameOf(plan.route.credential);
-  const tag: Vars = key === null ? [] : [[TAG_VARIABLE, key]];
+  const held = heldBy(plan.route.credential);
+  const tag: Vars = held.kind === "name" ? [[TAG_VARIABLE, held.name]] : [];
   return onDaemon(
     daemon,
     tag,

@@ -51,6 +51,12 @@ const ENTRIES: readonly ProgramEntry[] = [
   },
 ];
 
+const savedByName = (
+  choices: Pick<ReturnType<typeof models>, "addAccount">,
+  name: string,
+) =>
+  choices.addAccount(PI, { kind: "tag", name: CredentialName.spelled(name) });
+
 const bench = async (
   entries: readonly ProgramEntry[],
   adapters = ADAPTERS,
@@ -119,7 +125,7 @@ describe("a machine's accounts", () => {
         program: PI,
         shown: "Pi",
         adapter: "pi",
-        takes: "tag",
+        takes: "none",
         underWay: [],
         signsIn: "none",
         accounts: [{ kind: "own", spent: null }],
@@ -190,9 +196,9 @@ describe("a machine's accounts", () => {
     });
   });
 
-  test("a key is added on Pi with no folder, and its daily reset is set, read back and cleared", async () => {
-    const { fake, accounts: kept } = await bench(ENTRIES);
-    await kept.add(PI, "team");
+  test("a key saved by name for Pi has no folder, and its daily reset is set, read back and cleared", async () => {
+    const { fake, accounts: kept, models: choices } = await bench(ENTRIES);
+    await savedByName(choices, "team");
     expect(await fake.files.kind("/tend/homes/pi/team")).toEqual({
       kind: "missing",
     });
@@ -217,8 +223,8 @@ describe("a machine's accounts", () => {
   });
 
   test("a daily reset with a time that is not HH:MM or a zone that is not one is refused in words", async () => {
-    const { accounts: kept } = await bench(ENTRIES);
-    await kept.add(PI, "team");
+    const { accounts: kept, models: choices } = await bench(ENTRIES);
+    await savedByName(choices, "team");
     const refusals = [
       await kept.schedule(PI, "team", { at: "9am", zone: "UTC" }),
       await kept.schedule(PI, "team", { at: "09:00", zone: "Mars/Olympus" }),
@@ -297,7 +303,7 @@ describe("a machine's accounts", () => {
 
   test("a spent account says the limit it is under, when it frees and the reason, and a signed-out one says so; the machine's own sign-in too", async () => {
     const { models: choices, accounts: kept } = await bench(ENTRIES);
-    await kept.add(PI, "team");
+    await savedByName(choices, "team");
     await choices.mark(
       {
         program: PI,
@@ -583,7 +589,7 @@ describe("a machine's accounts", () => {
 
   test("an account spent with no reset named or declared lists as spent with no reset time given, its guess kept off the list", async () => {
     const { models: choices, accounts: kept } = await bench(ENTRIES);
-    await kept.add(PI, "team");
+    await savedByName(choices, "team");
     await choices.mark(
       {
         program: PI,
@@ -776,6 +782,7 @@ test("a direct API key stays in machine secrets, and a lock cannot silently foll
   let n = 0;
   const store = fakeSecretStore();
   const keys = providerKeys(
+    b.fake.world,
     ADAPTERS,
     store,
     b.models,
@@ -783,6 +790,7 @@ test("a direct API key stays in machine secrets, and a lock cannot silently foll
     () => String(++n).padStart(32, "0"),
   );
   const input = {
+    provider: null,
     program: CLAUDE,
     name: "Regional",
     endpoint: "https://eu.example.com",
@@ -803,6 +811,7 @@ test("a direct API key stays in machine secrets, and a lock cannot silently foll
     JSON.stringify([added, b.models.accounts(), await b.accounts.list()]),
   ).not.toContain(input.key);
   expect(await keys.read(ENTRIES[0]!, tag.name)).toEqual({
+    provider: null,
     endpoint: input.endpoint,
     key: input.key,
   });
@@ -848,4 +857,74 @@ test("each provider Pi is signed in to is listed with what it has used up, and c
     (await kept.accounts.retry(PI, account.credential, codex!.spent!)).kind,
   ).toBe("done");
   expect(kept.accounts.providers(PI).providers[0]?.spent).toBeNull();
+});
+
+const PROXY = "https://proxy.example.com/v1";
+
+const piReaching = async (baseUrl: string) => {
+  const b = await bench(ENTRIES);
+  await write(
+    b.fake,
+    "/Users/person/.pi/agent/models.json",
+    JSON.stringify({ providers: { litellm: { baseUrl, apiKey: "!find" } } }),
+  );
+  let n = 0;
+  const keys = providerKeys(
+    b.fake.world,
+    ADAPTERS,
+    fakeSecretStore(),
+    b.models,
+    () => ENTRIES,
+    () => `k${++n}`,
+  );
+  const add = (name: string, provider: string | null) =>
+    keys.add({
+      program: PI,
+      provider,
+      name,
+      endpoint: "https://elsewhere.example.com",
+      key: "sk-team",
+    });
+  return { ...b, keys, add };
+};
+
+test("a key for Pi goes to the address Pi itself uses for that provider, and names no address for a provider Pi knows by itself", async () => {
+  const b = await piReaching(PROXY);
+  expect((await b.add("Team", "litellm")).kind).toBe("done");
+  expect((await b.add("Codex 2", "openai")).kind).toBe("done");
+  const read = (id: string) =>
+    b.keys.read(ENTRIES[1]!, CredentialName.spelled(id));
+  expect([await read("api.k1"), await read("api.k2")]).toEqual([
+    { provider: "litellm", endpoint: PROXY, key: "sk-team" },
+    { provider: "openai", endpoint: "", key: "sk-team" },
+  ]);
+  expect(b.accounts.providers(PI).named).toEqual([
+    { tag: "api.k1", provider: "litellm" },
+    { tag: "api.k2", provider: "openai" },
+  ]);
+  expect((await b.add("Nobody", null)).kind).toBe("refused");
+  await b.writer.close();
+});
+
+test.each([
+  ["http://proxy.example.com/v1", "refused"],
+  ["https://user:pass@proxy.example.com/v1", "refused"],
+  ["http://127.0.0.1:4000/v1", "done"],
+])("a key is held for %s: %p", async (address, kind) => {
+  const b = await piReaching(address);
+  expect((await b.add("Team", "litellm")).kind).toBe(kind as "done");
+  await b.writer.close();
+});
+
+test("a key given the name of one saved earlier takes its place and its daily reset, and no other key's", async () => {
+  const b = await piReaching(PROXY);
+  await savedByName(b.models, "base");
+  await savedByName(b.models, "backup");
+  await b.accounts.schedule(PI, "base", { at: "00:00", zone: "UTC" });
+  await b.add("base", "litellm");
+  expect(rowsOf(await b.accounts.list(), PI).slice(1)).toMatchObject([
+    { name: "backup", reset: null },
+    { name: "api.k1", reset: { at: "00:00", zone: "UTC" } },
+  ]);
+  await b.writer.close();
 });

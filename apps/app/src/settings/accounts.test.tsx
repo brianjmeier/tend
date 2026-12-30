@@ -1,3 +1,4 @@
+import { chooseOption } from "../../test-support/select";
 import { openMenu, ringOf } from "../../test-support/dom";
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -1517,9 +1518,10 @@ test("a local API key is submitted once and only the label and endpoint return i
     providers: async () => ({
       keys: { address: "asked" },
       providers: [],
+      named: [],
     }),
-    addKey: async (program, name, key, endpoint) => {
-      inputs.push([program, name, key, endpoint].join("|"));
+    addKey: async (...given) => {
+      inputs.push(given.map(String).join("|"));
       return done("added");
     },
   };
@@ -1552,7 +1554,7 @@ test("a local API key is submitted once and only the label and endpoint return i
     fireEvent.click(view.getByRole("button", { name: "Keep" }));
   });
   expect(inputs).toEqual([
-    "claude-code|EU West|example-private|https://eu.example.com",
+    "claude-code|EU West|example-private|https://eu.example.com|null",
   ]);
   expect(view.queryByLabelText("API key value")).toBeNull();
   expect(view.container.textContent).not.toContain("example-private");
@@ -1577,6 +1579,7 @@ test("each provider Pi is signed in to says how and how many models, one at its 
     ],
     providers: async () => ({
       keys: null,
+      named: [],
       providers: [
         { id: "openai-codex", how: "signIn", models: 9, spent },
         { id: "litellm", how: "key", models: 1, spent: null },
@@ -1600,4 +1603,83 @@ test("each provider Pi is signed in to says how and how many models, one at its 
   expect(retried).toEqual([
     [pi!.program, { kind: "tag", name: "signin.openai-codex" }, spent],
   ]);
+});
+
+test("a key for Pi names its provider and asks for no address, and is listed with the provider it is for", async () => {
+  const [, pi] = STARTING;
+  const inputs: unknown[][] = [];
+  const keyed = { program: pi!.program, tag: "api.k1", label: "LiteLLM 2" };
+  const calls: AccountCalls = {
+    ...kept(STARTING, NO_SIGN_IN).calls,
+    list: async () => [
+      {
+        ...pi!,
+        takes: "none",
+        ...(inputs.length === 0
+          ? {}
+          : { keys: [{ ...keyed, endpoint: "https://proxy.example.com/v1" }] }),
+        accounts:
+          inputs.length === 0
+            ? []
+            : [{ kind: "tag", name: "api.k1", reset: null, spent: null }],
+      },
+    ],
+    providers: async () => ({
+      keys: { address: "known" },
+      named:
+        inputs.length === 0 ? [] : [{ tag: "api.k1", provider: "litellm" }],
+      providers: [
+        { id: "openai-codex", how: "signIn", models: 9, spent: null },
+        { id: "litellm", how: "key", models: 40, spent: null },
+      ],
+    }),
+    addKey: async (...given) => {
+      inputs.push(given);
+      return done("added");
+    },
+  };
+  const shownAt = (where: "here" | "away") =>
+    render(
+      <WordsContext.Provider value={WORDS}>
+        <TimersContext.Provider value={manualClock(0)}>
+          <AccountsSection
+            calls={calls}
+            machine="local"
+            on={null}
+            where={
+              where === "here"
+                ? { kind: "here" }
+                : { kind: "away", name: "box" }
+            }
+            now={NOW}
+            viewer={TEST_VIEWER}
+          />
+        </TimersContext.Provider>
+      </WordsContext.Provider>,
+    );
+  const head = () =>
+    program("work-pi").querySelector("[data-program-row]") as HTMLElement;
+  const away = shownAt("away");
+  await waitFor(() => expect(program("work-pi")).not.toBeNull());
+  const menu = await menuOf(head(), "Pi");
+  expect(menu.textContent).toBe("Add an API key on box itself.");
+  away.unmount();
+  const view = shownAt("here");
+  await waitFor(() => expect(program("work-pi")).not.toBeNull());
+  await chosen(head(), "Pi", "Add API key");
+  expect(view.queryByLabelText("Address")).toBeNull();
+  await chooseOption(
+    view.getByRole("combobox", { name: "Provider" }),
+    "LiteLLM",
+  );
+  fireEvent.change(view.getByLabelText("API key value"), {
+    target: { value: "example-private" },
+  });
+  await press(view.getByRole("button", { name: "Keep" }));
+  expect(inputs).toEqual([
+    ["work-pi", "LiteLLM 2", "example-private", "", "litellm"],
+  ]);
+  expect(
+    document.querySelector('[data-account-row="work-pi/api.k1"]')?.textContent,
+  ).toContain("LiteLLM 2Key · LiteLLM · proxy.example.com");
 });

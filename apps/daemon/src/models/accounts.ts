@@ -199,6 +199,15 @@ export const accounts = (options: AccountsOptions): Accounts => {
     const keys = entry === null ? null : adapters[entry.kind].auth.keys;
     return {
       keys: keys === null ? null : { address: keys.address },
+      named: models
+        .accounts()
+        .flatMap(({ account, api }) =>
+          account.program === program &&
+          account.credential.kind !== "own" &&
+          api?.provider
+            ? [{ tag: account.credential.name, provider: api.provider }]
+            : [],
+        ),
       providers: options.signIns(program).flatMap((one) => {
         const account = signInOf(program, one.id);
         return account === null
@@ -274,7 +283,9 @@ export const accounts = (options: AccountsOptions): Accounts => {
     if (takes.kind === "none")
       return refused(
         "invalid",
-        `${program} takes no accounts: it runs on its own sign-in.`,
+        adapters[entry.kind].auth.keys === null
+          ? `${program} takes no accounts: it runs on its own sign-in.`
+          : `${program} takes no accounts. Add an API key instead.`,
       );
     const wrong = nameRefusal(name);
     if (wrong !== null) return refused("invalid", wrong);

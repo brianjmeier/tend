@@ -22,7 +22,6 @@ import { AUTH as PI_AUTH } from "./pi/auth";
 import * as claudeCodeHook from "./claude-code/hook";
 import { KINDS, shownNameOf, type ProgramEntry } from "./entries";
 import type { AdapterKind, HookDoor, Program, CredentialName } from "./index";
-import type { ApiConnection } from "./claude-code/launch";
 import { opencode } from "./opencode/index";
 import * as opencodeHook from "./opencode/hook";
 import { pi } from "./pi/index";
@@ -33,7 +32,7 @@ import {
   type ReadsKnownProjects,
 } from "./project-settings";
 import type { SpentSigns } from "./spent";
-import type { ProgramAuth } from "./auth";
+import type { ApiConnection, ProgramAuth } from "./auth";
 import * as piHook from "./pi/hook";
 
 export { FOUND_BY_SEARCH } from "./claude-code/launch";
@@ -85,8 +84,9 @@ export const ADAPTERS: Adapters = {
     auth: CLAUDE_CODE_AUTH,
   },
   pi: {
-    make: ({ world, homes, spent }, entry) =>
+    make: ({ world, homes, spent, api }, entry) =>
       pi(world, {
+        api: async (name) => (await api?.(entry, name)) ?? null,
         name: entry.name,
         executable: entry.executable,
         homes,

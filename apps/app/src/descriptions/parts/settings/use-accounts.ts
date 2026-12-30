@@ -16,9 +16,14 @@ type Listed = ProgramAccounts & {
   readonly retries: readonly RetryOffer[];
   readonly providers: readonly ProgramProvider[];
   readonly takesKeys: KeysTaken | null;
+  readonly named: ProgramProviders["named"];
 };
 
-const NO_PROVIDERS: ProgramProviders = { keys: null, providers: [] };
+const NO_PROVIDERS: ProgramProviders = {
+  keys: null,
+  providers: [],
+  named: [],
+};
 
 export type Listing =
   | { readonly kind: "reading" }
@@ -85,6 +90,7 @@ export const useAccounts = (
           ...program,
           providers: found[index]?.providers ?? [],
           takesKeys: found[index]?.keys ?? null,
+          named: found[index]?.named ?? [],
           retries: retries.filter((one) => one.program === program.program),
         })),
         timers.now(),

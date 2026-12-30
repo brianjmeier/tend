@@ -27,6 +27,7 @@ import {
 } from "../index";
 import { FREEFORM } from "./asks";
 import { PI, pi } from "./index";
+import type { ApiConnection } from "../auth";
 import { addOn, TAG_VARIABLE } from "./launch";
 import { STATS_COMMAND } from "./translate";
 import { installUnder } from "../../../world/src/install";
@@ -120,6 +121,7 @@ const launchedOn = async (
 ): Promise<Bench> => {
   const launch = await pi(w.world, {
     name: PI,
+    api: async () => null,
     executable: EXECUTABLE,
     homes: "/homes",
     spent: NO_SIGNS,
@@ -652,11 +654,117 @@ describe("Pi launched through the world", () => {
   test("is missing when the program is not there", async () => {
     const launch = await pi(fakeWorld(FAKE_START).world, {
       name: PI,
+      api: async () => null,
       executable: EXECUTABLE,
       homes: "/homes",
       spent: NO_SIGNS,
     }).launch(plan({}), new AbortController().signal);
     expect(launch.kind).toBe("missing");
+  });
+});
+
+describe("a key Tend holds for Pi", () => {
+  const credential = {
+    kind: "tag" as const,
+    name: CredentialName.spelled("api.k1"),
+  };
+  const held = {
+    provider: "litellm",
+    endpoint: "https://proxy.example.com/v1",
+    key: "sk-$held",
+  };
+  const onKey = (w: FakeWorld, api: ApiConnection | null) =>
+    pi(w.world, {
+      api: async () => api,
+      name: PI,
+      executable: EXECUTABLE,
+      homes: "/homes",
+      spent: NO_SIGNS,
+    });
+  const keyed = plan({ route: { ...route("high"), credential } });
+  const signal = () => new AbortController().signal;
+
+  test("reaches Pi only through its environment, at the address it was held for, and is gone before the agent can read it", async () => {
+    const w = fake();
+    const launch = await onKey(w, held).launch(keyed, signal());
+    expect(launch.kind).toBe("running");
+    const ran = w.processes.ran().at(-1)!;
+    expect(ran.args).toContain("/runs/run-1/key.mjs");
+    expect(ran.args.join(" ")).not.toContain(held.key);
+    const source = new TextDecoder().decode(
+      await w.files.read("/runs/run-1/key.mjs"),
+    );
+    expect(source).not.toContain(held.key);
+    const [variable, given] = ran.env.find(([, value]) =>
+      value.includes(held.key),
+    )!;
+    const folder = `${process.env.TMPDIR ?? "/tmp"}/pi-key-${crypto.randomUUID()}`;
+    await Bun.write(`${folder}/key.mjs`, source);
+    const child = Bun.spawnSync(
+      [
+        process.execPath,
+        "-e",
+        `const add = (await import(${JSON.stringify(`${folder}/key.mjs`)})).default
+         const said = []
+         const pi = {
+           registerProvider: (...given) => said.push(given),
+           on: (event, handler) => event === "session_start" && (pi.start = handler),
+         }
+         add(pi); add(pi)
+         await pi.start({}, { modelRegistry: { runtime: { setRuntimeApiKey: async (...given) => said.push(given) } } })
+         console.log(JSON.stringify([said, process.env[${JSON.stringify(variable)}] ?? null]))`,
+      ],
+      { env: { ...process.env, [variable]: given } },
+    );
+    const provider = [
+      "litellm",
+      { baseUrl: held.endpoint, apiKey: "sk-$$held" },
+    ];
+    expect(JSON.parse(child.stdout.toString())).toEqual([
+      [provider, provider, ["litellm", held.key]],
+      null,
+    ]);
+  });
+
+  test("is used when Pi is asked for its models too, so a provider Pi is not signed in to still lists them", async () => {
+    const w = fake();
+    const asked = onKey(w, held).models(signal(), credential);
+    await Promise.resolve();
+    void asked.catch(() => {});
+    const written = new TextDecoder().decode(
+      await w.files.read(`/homes/${PI}/key.mjs`),
+    );
+    expect(written).toContain("registerProvider");
+  });
+
+  test("that is gone refuses the launch and the model list rather than using another key", async () => {
+    const w = fake();
+    const program = onKey(w, null);
+    expect((await program.launch(keyed, signal())).kind).toBe("missing");
+    expect((await program.models(signal(), credential)).kind).toBe(
+      "unavailable",
+    );
+    expect(w.processes.ran()).toEqual([]);
+  });
+
+  test("saved by name alone is still handed over as that name, and a provider Pi is signed in to as nothing", async () => {
+    const tagOn = async (name: string) => {
+      const w = fake();
+      await onKey(w, null).launch(
+        plan({
+          route: {
+            ...route("high"),
+            credential: { kind: "tag", name: CredentialName.spelled(name) },
+          },
+        }),
+        signal(),
+      );
+      return Object.fromEntries(w.processes.ran().at(-1)!.env)[TAG_VARIABLE];
+    };
+    expect([await tagOn("work"), await tagOn("signin.openai-codex")]).toEqual([
+      "work",
+      "the-daemon's-own",
+    ]);
   });
 });
 
@@ -732,6 +840,7 @@ describe("what a launch writes", () => {
       const w = fake();
       const launch = await pi(w.world, {
         name: PI,
+        api: async () => null,
         executable: EXECUTABLE,
         homes: "/homes",
         spent: NO_SIGNS,
@@ -1074,6 +1183,7 @@ describe("words delivered to a running Pi", () => {
     expect(
       pi(fake().world, {
         name: PI,
+        api: async () => null,
         executable: EXECUTABLE,
         homes: "/homes",
         spent: NO_SIGNS,
@@ -1487,6 +1597,7 @@ describe("Pi's dialogs are its own questions (from pi-transport.test.ts)", () =>
 programContract("Pi on the stand-in", () => ({
   program: pi(world, {
     name: PI,
+    api: async () => null,
     executable: STAND_IN,
     homes: "/nonexistent/tend-homes",
     spent: NO_SIGNS,

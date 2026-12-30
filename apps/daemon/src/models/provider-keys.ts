@@ -1,6 +1,7 @@
 import {
   SettingId,
   credentialOf,
+  heldBy,
   type AddKeyOn,
   type Answer,
   type ProgramName,
@@ -9,9 +10,11 @@ import type { Adapters } from "../../../../packages/programs/src/adapters";
 import type { ProgramEntry } from "../../../../packages/programs/src/entries";
 import {
   keyNameOf,
+  type Credential,
   CredentialName,
 } from "../../../../packages/programs/src/index";
 import { refused } from "../../../../packages/tend/src/answers";
+import type { World } from "../../../../packages/world/src/index";
 import type { SecretStore } from "../settings/index";
 import { serially } from "../scope/serial";
 import type { Models } from "./index";
@@ -23,12 +26,21 @@ const keyNamed = (id: string): CredentialName => {
   );
 };
 
+const isNamed = (credential: Credential, label: string): boolean => {
+  const held = heldBy(credential);
+  return held.kind === "name" && held.name === label;
+};
+
 const secretId = (tag: string) => SettingId.spelled("models." + tag);
 
 export function providerKeys(
+  world: Pick<World, "files" | "env">,
   adapters: Adapters,
   store: SecretStore,
-  models: Pick<Models, "accounts" | "addAccount" | "removeAccount">,
+  models: Pick<
+    Models,
+    "accounts" | "addAccount" | "removeAccount" | "schedule"
+  >,
   programs: () => readonly ProgramEntry[],
   id: () => string,
 ) {
@@ -52,7 +64,13 @@ export function providerKeys(
           "invalid",
           "Choose a program on this machine that is on and takes API keys.",
         );
-      const given = keys.endpoint(input.endpoint);
+      const { provider } = input;
+      if ((keys.address === "known") !== (provider !== null))
+        return refused("invalid", "Choose the provider this key is for.");
+      const given =
+        keys.address === "asked"
+          ? keys.endpoint(input.endpoint)
+          : await keys.endpoint(world, provider ?? "");
       if (given.kind === "none") return refused("invalid", given.why);
       const { endpoint } = given;
       const label = input.name.trim();
@@ -78,9 +96,22 @@ export function providerKeys(
         const result = await models.addAccount(
           program,
           { kind: "tag", name },
-          { label, endpoint, executable: entry.executable },
+          { label, provider, endpoint, executable: entry.executable },
         );
         saved = result.kind === "done";
+        const before = models
+          .accounts()
+          .find(
+            ({ account }) =>
+              account.program === program && isNamed(account.credential, label),
+          );
+        if (saved && before) {
+          await models.schedule(
+            { program, credential: { kind: "tag", name } },
+            before.resets,
+          );
+          await models.removeAccount(before.account);
+        }
         return result;
       } finally {
         if (!saved) await store.remove(secret);
@@ -106,10 +137,12 @@ export function providerKeys(
     const { keys } = adapters[entry.kind].auth;
     if (!api || !keys || !entry.on || api.executable !== entry.executable)
       return null;
-    const now = keys.endpoint(api.endpoint);
-    if (now.kind === "none" || now.endpoint !== api.endpoint) return null;
+    if (keys.address === "asked") {
+      const now = keys.endpoint(api.endpoint);
+      if (now.kind === "none" || now.endpoint !== api.endpoint) return null;
+    }
     const key = await store.read(secretId(name)).catch(() => null);
-    return key ? { key, endpoint: api.endpoint } : null;
+    return key ? { key, provider: api.provider, endpoint: api.endpoint } : null;
   };
   return {
     add,

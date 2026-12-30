@@ -12,7 +12,7 @@ import { KINDS } from "./entries";
 const PROGRAM = new TextEncoder().encode("#!/bin/sh\n");
 
 describe("the accounts each adapter's program takes", () => {
-  test("Claude Code takes an account home under its own folder variable, Pi a key, and OpenCode and Antigravity none", () => {
+  test("Claude Code takes an account home under its own folder variable, and Pi, OpenCode and Antigravity none", () => {
     expect(
       KINDS.map((kind) => {
         const takes = ADAPTERS[kind].auth.takes;
@@ -20,7 +20,7 @@ describe("the accounts each adapter's program takes", () => {
       }),
     ).toEqual([
       ["claude-code", "CLAUDE_CONFIG_DIR"],
-      ["pi", "tag"],
+      ["pi", "none"],
       ["opencode", "none"],
       ["antigravity", "none"],
     ]);

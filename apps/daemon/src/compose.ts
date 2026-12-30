@@ -1533,19 +1533,18 @@ const composeIn = async (
     entries: (garden) =>
       programsIn(garden).flatMap((entry) => [
         entry,
-        ...(adapters[entry.kind].auth.providers.kind === "one"
-          ? choices.connections().flatMap(({ account, instance }) =>
-              account.program === entry.name
-                ? [
-                    {
-                      ...entry,
-                      credential: account.credential,
-                      ...(instance ? { instance } : {}),
-                    },
-                  ]
-                : [],
-            )
-          : []),
+        ...choices.connections().flatMap(({ account, instance, api }) =>
+          account.program === entry.name &&
+          (api || adapters[entry.kind].auth.providers.kind === "one")
+            ? [
+                {
+                  ...entry,
+                  credential: account.credential,
+                  ...(instance ? { instance } : {}),
+                },
+              ]
+            : [],
+        ),
       ]),
     ask: async (entry, signal) => {
       const { providers } = adapters[entry.kind].auth;
@@ -1643,11 +1642,7 @@ const composeIn = async (
                   },
               accounts,
               ({ credential }) => {
-                const kept = keptCatalogs.kept(
-                  garden,
-                  entry.name,
-                  providers.kind === "one" ? credential : undefined,
-                );
+                const kept = keptCatalogs.kept(garden, entry.name, credential);
                 if (kept?.failed) return null;
                 if (kept?.listed) return kept.listed.models;
                 return credential.kind === "own" && !named ? [] : null;
@@ -1710,8 +1705,13 @@ const composeIn = async (
       (entry, at) => all.findIndex((one) => one.name === entry.name) === at,
     );
   };
-  const keysHere = providerKeys(adapters, secrets, choices, listedHere, () =>
-    unguessable(world),
+  const keysHere = providerKeys(
+    world,
+    adapters,
+    secrets,
+    choices,
+    listedHere,
+    () => unguessable(world),
   );
   const gardenRunning = (program: ProgramName): TendyId | null =>
     showing
@@ -5063,7 +5063,7 @@ const composeIn = async (
       const answer = await keysHere.add(input);
       if (answer.kind === "done") {
         keptCatalogs.heard();
-        providersHeard();
+        checkLiveProviders();
       }
       return answer;
     }),
