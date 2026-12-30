@@ -98,7 +98,7 @@ import {
 import type { Report } from "../scope/task";
 import { serially } from "../scope/serial";
 import { SETTINGS_ROLE } from "../tendies/kept";
-import { RevisedMap } from "../tendies/revised";
+import { RevisedMap } from "../../../../packages/tend/src/revised";
 import { keptListings } from "./kept-listings";
 import { askedSince, listingRead, type ListingHeld } from "./listing-changes";
 import { rowsReadOf } from "./settings-rows";
