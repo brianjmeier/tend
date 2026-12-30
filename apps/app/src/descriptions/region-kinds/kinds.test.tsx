@@ -38,6 +38,10 @@ import {
   TIDAL_WREN,
   type Scene,
 } from "../../../test-support/boards";
+import {
+  computedStyleOf,
+  DESKTOP_LIGHT,
+} from "../../../test-support/drawn-style";
 import { ListingKept } from "../listing";
 import { PressesIn } from "../presses";
 import { DownloadsShelf, type DownloadsView } from "../../files/downloads";
@@ -385,6 +389,26 @@ describe("the region kinds a garden's regions are drawn by", () => {
       "dusk-otter",
       "pairing",
     ]);
+  });
+
+  test("a garden at work has no dot on its face, where its pose and its words say so; only a garden that waits on you has one", () => {
+    drawn(
+      listing(homeOn(STARTER_HOME), (rows) =>
+        rows.map((row) =>
+          row.id === PAIRING ? { ...row, state: "working" } : row,
+        ),
+      ),
+    );
+
+    expect([
+      gardenLine("pairing")
+        .querySelector("[data-sprite]")!
+        .getAttribute("data-pose"),
+      gardenLine("pairing").querySelector("[data-state]"),
+      gardenLine("billing")
+        .querySelector("[data-state]")!
+        .getAttribute("data-state"),
+    ]).toEqual(["working", null, "needs"]);
   });
 
   test("a Tendy with no words of its own is listed by its name", () => {
@@ -902,6 +926,14 @@ describe("the region kinds a garden's regions are drawn by", () => {
         .querySelector("[data-state]")!
         .getAttribute("data-state"),
     ).toBe("needs");
+    expect(
+      ["tidal-wren", "calm-moth", "dusk-otter"].map((id) =>
+        computedStyleOf(
+          line(id).querySelector("[data-state]")!,
+          DESKTOP_LIGHT,
+        ).get("visibility"),
+      ),
+    ).toEqual([undefined, "hidden", "hidden"]);
     expect(
       within(tendies).queryByRole("button", { name: "Answer" }),
     ).toBeNull();
