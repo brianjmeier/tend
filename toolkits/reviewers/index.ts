@@ -239,6 +239,7 @@ import {
   heldLine,
   HOLD_TAKEN,
   needsYesWords,
+  NOT_EXERCISED,
   NO_REASON,
   noRepositoryWords,
   NOT_A_TENDY,
@@ -3062,6 +3063,22 @@ const hazardsAt = async (
   return saved?.id === hold.id ? saved.hazards : null;
 };
 
+const hazardsShown = async (
+  tend: Tend,
+  { key, kept }: Mine,
+  hold: Hold,
+): Promise<Hazards | null> => {
+  const saved = await hazardsAt(tend, key, hold);
+  if (saved !== null) return saved;
+  const read = await hazardsIn(tend, kept);
+  if (read.kind !== "value") return null;
+  await tend.store.put(partKey("hazards", key), {
+    id: hold.id,
+    hazards: read.value,
+  });
+  return read.value;
+};
+
 const keptForThePerson = async (
   tend: Tend,
   found: Mine,
@@ -3323,12 +3340,18 @@ const waitingComment = async (
   );
 };
 
+const uncheckedRisk = (why: string): Hold["risks"][number] => ({
+  risk: `Nobody checked its findings: ${why}`,
+  prevention: null,
+});
+
 const delivered = async (
   tend: Tend,
   found: Mine,
   view: Facts,
   approves: Hazards | null,
   posting: Posting,
+  unchecked: string | null,
 ): Promise<Answer> => {
   if (approves === null) return posted(tend, found, view, "changes", posting);
   const hold =
@@ -3348,7 +3371,16 @@ const delivered = async (
       }
     : hold;
   if (held !== null)
-    return keptForThePerson(tend, found, view, held, approves, posting);
+    return keptForThePerson(
+      tend,
+      found,
+      view,
+      unchecked === null
+        ? held
+        : { ...held, risks: [...held.risks, uncheckedRisk(unchecked)] },
+      approves,
+      posting,
+    );
   return posted(tend, found, view, "approve", posting);
 };
 
@@ -3439,10 +3471,14 @@ const reviewedOf = async (
     return waitOver(
       tend,
       found,
-      await delivered(tend, found, view.facts, approves.value, {
-        summary: review.value.summary,
-        comments: [],
-      }),
+      await delivered(
+        tend,
+        found,
+        view.facts,
+        approves.value,
+        { summary: review.value.summary, comments: [] },
+        null,
+      ),
     );
   const patches = await patchesFrom(tend, found.kept, review.value.findings);
   if (patches.kind !== "value") return patches;
@@ -3862,6 +3898,7 @@ const postChecked = async (
   tend: Tend,
   mine: Drafted,
   posting: Posting,
+  unchecked: string | null,
 ): Promise<Outcome> => {
   const found = await mineOf(tend);
   if (!isMine(found)) return unposted(tend, mine, found, "tell");
@@ -3890,12 +3927,21 @@ const postChecked = async (
   if (view.kind !== "facts") return unposted(tend, mine, view, "reassign");
   if (approves.kind !== "value")
     return unposted(tend, mine, approves, "reassign");
+  if (approves.value !== null && found.kept.hold?.head !== mine.draft.head) {
+    const refusal =
+      needsYes(approves.value) ??
+      ((await checklist.exercised(tend, found.key, found.review))
+        ? null
+        : refused("invalid", NOT_EXERCISED));
+    if (refusal !== null) return unposted(tend, mine, refusal, "reassign");
+  }
   const sent = await delivered(
     tend,
     found,
     view.facts,
     approves.value,
     posting,
+    unchecked,
   );
   if (sent.kind !== "done") return unposted(tend, mine, sent, "reassign");
   return draftDropped(tend, mine);
@@ -3948,7 +3994,7 @@ const checkedThen = async (
     tend.world.clock.now(),
   );
   if (due.kind === "wait") return null;
-  if (due.kind === "post") return postChecked(tend, mine, due.posting);
+  if (due.kind === "post") return postChecked(tend, mine, due.posting, null);
   if (due.kind === "dropped") return droppedAll(tend, mine, due.reasons);
   const found = await mineOf(tend);
   if (!isMine(found)) return SETTLED;
@@ -3957,6 +4003,12 @@ const checkedThen = async (
     !isAt(found.review, draft.head, draft.round)
   )
     return draftDropped(tend, mine);
+  if (
+    due.kind === "hold" &&
+    draft.verdict === "approve" &&
+    found.kept.hold?.head === draft.head
+  )
+    return postChecked(tend, mine, heldPosting(draft), due.why);
   if (due.kind === "hold")
     return outcomeOf(await heldDraft(tend, found, mine, due.why));
   const started = await assignDraft(tend, mine, draft.findings);
@@ -4017,7 +4069,7 @@ const checkDecision = async (tend: Tend, found: Mine): Promise<Answer> => {
           found.review.round,
           tend.world.clock.now(),
           await explanationOf(tend, found.key, held),
-          await hazardsAt(tend, found.key, held),
+          await hazardsShown(tend, found, held),
           await checklist.evidence(tend, found.key, found.review),
         ),
       );

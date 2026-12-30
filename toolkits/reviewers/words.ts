@@ -81,7 +81,7 @@ export const needsYesWords = (paths: readonly string[]): string =>
   }, which needs the person's yes. Hold it first with \`review-approval.hold\`, by your skill post-or-hold, then leave "approve" again: Tend draws the migration on their card itself`;
 
 export const NOT_EXERCISED =
-  'nothing was posted: an approval needs the changed behavior exercised at this head, as Tend asks of its own changes. Run it, report "Exercise the changed behavior" with `review-approval.progress` at state "done" with what happened, then leave "approve" again. When it cannot run, hold the approval with `review-approval.hold`. When nothing in it runs, report "skipped" and why';
+  'nothing was posted: an approval needs the changed behavior exercised at this head, as Tend asks of its own changes. Run it, report "Exercise the changed behavior" with `review-approval.progress` at state "done" with what happened, then leave "approve" again. When it cannot run, hold the approval with `review-approval.hold`. When nothing in it runs, report state "skipped" and why';
 
 export const NO_REASON =
   'a hold names at least one reason, and nothing was kept: hold only for a reason your skill post-or-hold names, otherwise leave "approve" with `review.post`';

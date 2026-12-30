@@ -34,6 +34,8 @@ import { checkedWords } from "./compatibility";
 
 const PREFIX = "held-approval-";
 const DAY = 24 * 60 * 60 * 1000;
+const UNREAD_FILES =
+  "Tend could not read its files, so it cannot rule out a migration or infrastructure";
 const UNSAVED = "Could not save the question.";
 
 const picture = (facts: Explanation) =>
@@ -55,7 +57,8 @@ export const decisionFor = (
   const sql = files.filter((one) => one.isSql);
   const schema = sql.length === 0 ? null : schemaPicture(sql);
   const others = files.filter((one) => !one.isSql);
-  const isCut = hazards?.whole === false;
+  const unlisted =
+    hazards === null ? UNREAD_FILES : hazards.whole ? null : PAST_THE_LIST;
   const checked =
     facts?.checked ?? "See Full details for the Reviewer’s evidence.";
   const request =
@@ -71,7 +74,7 @@ export const decisionFor = (
     ...schemaSections(schema),
     ...risksSection(held.risks, [
       ...scopeOf(others.length),
-      ...(isCut ? [unlistedRow(PAST_THE_LIST)] : []),
+      ...(unlisted === null ? [] : [unlistedRow(unlisted)]),
     ]),
     ...section(LABELS.checked, [paragraph(checked)]),
     ...section("Why this needs you", [`Stack("row", [${badges.join(", ")}])`]),
@@ -102,7 +105,7 @@ export const decisionFor = (
               ...others.map((one) => `- ${one.path}`),
             ].join("\n"),
           ]),
-      ...(isCut ? [`Deploy risk: ${PAST_THE_LIST}`] : []),
+      ...(unlisted === null ? [] : [`Deploy risk: ${unlisted}`]),
       ...(checklist.length
         ? [`Included with either verdict:\n${checkedWords(checklist)}`]
         : []),

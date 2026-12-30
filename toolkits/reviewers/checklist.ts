@@ -26,7 +26,14 @@ import {
 import { NOT_EXERCISED } from "./words";
 
 export const LIVE = "reviewers.liveProgress";
-export const STATES = ["started", "done", "experiment"] as const;
+export const STATES = [
+  "started",
+  "done",
+  "skipped",
+  "stopped",
+  "not rerun",
+  "experiment",
+] as const;
 export const PROGRESS =
   "Report a check on the pull request assigned to you. Give the full head, step, state and one public line of evidence. Keep findings and verdicts for review.post.";
 export const INPUT = {
@@ -72,6 +79,14 @@ export const checksAt = async (tend: Tend, key: string, at: At) =>
 export const evidence = async (tend: Tend, key: string, at: At) => {
   const current = await checksAt(tend, key, at);
   return current === null ? [] : linesOf(current.run);
+};
+export const exercised = async (
+  tend: Tend,
+  key: string,
+  at: At,
+): Promise<boolean> => {
+  const current = await checksAt(tend, key, at);
+  return current !== null && isExercised(current.run);
 };
 const lost = () =>
   refused("unreachable", "Could not save the review checklist. Try again.");

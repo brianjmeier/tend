@@ -24,7 +24,8 @@ export type Run = {
 };
 export type Update = {
   readonly step: string;
-  readonly state: "started" | "done" | "experiment";
+  readonly state:
+    "started" | "done" | "skipped" | "stopped" | "not rerun" | "experiment";
   readonly line: string;
 };
 
@@ -100,6 +101,36 @@ export const run: Decoder<Run> = {
   },
 };
 
+const EXERCISING = STEPS[1];
+
+const OUTCOME = /^(skipped|stopped|not rerun)\s*[:,—-]\s*/i;
+
+const UNRUN_WORDS =
+  /^(?:skipped|stopped|unchanged|unable|failed to run|no (?:way|need) to run|not[ -](?:re-?)?(?:run|tested|exercised)|(?:i |we )?(?:could|can|did|was|were)(?: ?not|n['’]t) (?:be )?(?:re-?)?(?:run|start|test|exercise)|cannot)\b/i;
+
+const UNRUN =
+  'State "done" is for behavior you ran. Report it again with state "skipped", "stopped" or "not rerun", and why.';
+
+const isUnrun = (line: string): boolean =>
+  UNRUN_WORDS.test(line) && !OUTCOME.test(line);
+
+const ended = (state: string, why: string): string =>
+  capped(
+    `${state.charAt(0).toUpperCase()}${state.slice(1)}: ${why.replace(OUTCOME, "")}`,
+  );
+
+const withStep = (
+  before: Run,
+  name: Name,
+  state: Step["state"],
+  line: string,
+): Run => ({
+  ...before,
+  steps: before.steps.map((step) =>
+    step.name === name ? { name, state, line } : step,
+  ),
+});
+
 export const update = (before: Run, input: Update): Run | string => {
   const name = STEPS.find(
     (step) => step.toLowerCase() === input.step.trim().toLowerCase(),
@@ -109,8 +140,11 @@ export const update = (before: Run, input: Update): Run | string => {
   const said = plain(input.line);
   const why = refusal(said);
   if (why !== null) return why;
-  const line = capped(said);
   const state = input.state;
+  if (state === "skipped" || state === "stopped" || state === "not rerun")
+    return withStep(before, name, "done", ended(state, said));
+  if (state === "done" && name === EXERCISING && isUnrun(said)) return UNRUN;
+  const line = capped(said);
   if (state === "experiment") {
     const steps = before.steps.map((step): Step =>
       step.name === name && step.state === "todo"
@@ -124,12 +158,7 @@ export const update = (before: Run, input: Update): Run | string => {
       ),
     };
   }
-  return {
-    ...before,
-    steps: before.steps.map((step) =>
-      step.name === name ? { name, state, line } : step,
-    ),
-  };
+  return withStep(before, name, state, line);
 };
 
 const NOT_RERUN = /^(?:skipped|not rerun)\s*[:,—-]\s*(.+)$/i;
@@ -188,9 +217,7 @@ export const isExercised = (current: Run): boolean => {
   const { state, line } = current.steps[1]!;
   return (
     state === "done" &&
-    !STOPPED.test(line) &&
-    !UNCHANGED.test(line) &&
-    !/^not rerun/i.test(line)
+    (/^skipped\s*[:,—-]/i.test(line) || !(OUTCOME.test(line) || isUnrun(line)))
   );
 };
 

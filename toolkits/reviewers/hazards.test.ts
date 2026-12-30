@@ -1,11 +1,19 @@
 import { describe, expect, test } from "bun:test";
-import type { Json, Tend } from "tend";
+import { getTendy, type Json, type Tend } from "tend";
 import type { Garden } from "tend/testing";
 
 import { staticNote } from "../../packages/kit/src/index";
 import { ok, status, submittedReview } from "../github/fixtures";
 import {
   checksRun,
+  drafting,
+  judgeAll,
+  KETTLE_FILES,
+  KIM,
+  lastReader,
+  lettersTo,
+  opened,
+  readerStarts,
   COMMENTS,
   EXAMPLE_CHANGE,
   FILES,
@@ -125,6 +133,73 @@ describe("a pull request somebody else opened waits for the person where Tend's 
     ]);
   });
 
+  test("more files than GitHub lists need a hold", async () => {
+    const { g, as } = await reviewerOn();
+    await checksRun(g, as, 1);
+    const page = Array.from({ length: 100 }, (_, at) => ({
+      ...KETTLE_FILES[0]!,
+      filename: `src/kettle-${at}.ts`,
+    }));
+    for (let at = 1; at <= 40; at++)
+      g.world.http.respond(
+        "GET",
+        FILES.replace("&page=1", `&page=${at}`),
+        ok(page),
+      );
+    shownAt(g, 1, "OPEN");
+    accepting(g);
+    expect(refusal(await approve(g, as))).toBe(`invalid: ${needsYesWords([])}`);
+    expect(reviewsSent(g)).toEqual([]);
+  });
+
+  const NIT = "Fine.\nsrc/kettle.ts:1 name the unit.";
+
+  test("an approval with findings meets both rules before its findings are checked", async () => {
+    const { g, as } = await reviewerOn();
+    showing(g, [...KETTLE_FILES, DROPS]);
+    const unrun = await post(g, as, 1, "approve", NIT);
+    await checksRun(g, as, 1);
+    showing(g, [...KETTLE_FILES, DROPS]);
+    const unheld = await post(g, as, 1, "approve", NIT);
+    showing(g, KETTLE_FILES);
+    expect([refusal(unrun), refusal(unheld), readerStarts(g)]).toEqual([
+      `invalid: ${needsYesWords([MIGRATION])}`,
+      `invalid: ${needsYesWords([MIGRATION])}`,
+      [],
+    ]);
+  });
+
+  test("an approval whose files came to need the person while its findings were checked does not post", async () => {
+    const { g, as, reviewer } = await reviewerOn();
+    await checksRun(g, as, 1);
+    filesAt(g);
+    filesAt(g);
+    expect(refusal(await drafting(g, as, "approve", NIT))).toBe("done");
+    await judgeAll(g, ["needs-answer"]);
+    g.choose("pr.hazardPaths", "src/**");
+    filesAt(g);
+    accepting(g);
+    for (let i = 0; i < 2; i++) shownAt(g, 1, "OPEN");
+    await g.advance(CHECKED_MS);
+    await g.acted();
+    expect(reviewsSent(g)).toEqual([]);
+    expect(lettersTo(g, reviewer).join()).toContain("Round 2");
+  });
+
+  test("a hold for an earlier head does not cover the next one", async () => {
+    const { g, as, lookStarting } = await reviewerOn();
+    expect(refusal(await holding(as, RISKS))).toBe("done");
+    await lookStarting([opened(7, 2, KIM)], [opened(7, 2, KIM)]);
+    await checksRun(g, as, 2);
+    g.world.http.respond("GET", FILES, ok([DROPS]));
+    for (let i = 0; i < 3; i++) shownAt(g, 2, "OPEN");
+    accepting(g);
+    expect(refusal(await post(g, as, 2, "approve", "Fine."))).toBe(
+      `invalid: ${needsYesWords([MIGRATION])}`,
+    );
+    expect(reviewsSent(g)).toEqual([]);
+  });
+
   test("files GitHub does not give keep the approval from posting", async () => {
     const { g, as } = await reviewerOn();
     await checksRun(g, as, 1);
@@ -159,6 +234,51 @@ describe("the card for a held approval", () => {
     await g.advance(CHECKED_MS);
     await g.acted();
     expect(g.record().asks.at(-1)?.id).toBe(ask.id);
+  });
+
+  test("is still raised when a policy is longer than a drawing holds", async () => {
+    const long = `create policy p on plots for select to member using (name in (${"'x', ".repeat(30_000)}'x'));`;
+    const { ask, drawn } = await cardFor([added(MIGRATION, long)]);
+    expect(staticNote(drawn).kind).toBe("drawn");
+    expect(drawn).toContain("Policies(");
+    expect(ask.context.length).toBeLessThan(5_000);
+  });
+
+  test("shows a held migration whole when nobody checked the findings", async () => {
+    const { g, as } = await reviewerOn();
+    expect(refusal(await holding(as, RISKS))).toBe("done");
+    for (let i = 0; i < 4; i++)
+      g.world.http.respond("GET", FILES, ok([...KETTLE_FILES, DROPS]));
+    for (let i = 0; i < 6; i++) shownAt(g, 1, "OPEN");
+    g.world.http.respond("POST", COMMENTS, ok({ id: 90, html_url: LINK }));
+    expect(
+      refusal(
+        await post(
+          g,
+          as,
+          1,
+          "approve",
+          "Fine.\nsrc/kettle.ts:1 name the unit.",
+        ),
+      ),
+    ).toBe("done");
+    await g.advance(CHECKED_MS);
+    await g.acted();
+    const reader = lastReader(g);
+    g.roster.put({
+      ...getTendy(g.roster.roster(), reader)!,
+      state: { kind: "held", until: { kind: "checking" } },
+    });
+    for (let i = 0; i < 2; i++) {
+      await g.advance(CHECKED_MS);
+      await g.acted();
+    }
+    const ask = g.record().asks.at(-1)!;
+    const visual = ask.wants.kind === "answer" ? ask.wants.argument : null;
+    if (visual?.kind !== "visual") throw Error("No drawing on the card");
+    expect(visual.statements).toContain("Migration(");
+    expect(visual.statements).toContain("Nobody checked its findings");
+    expect(reviewsSent(g)).toEqual([]);
   });
 
   test("names infrastructure files, which it cannot draw", async () => {
@@ -201,17 +321,16 @@ describe("the card for a held approval", () => {
 });
 
 describe("an approval needs the changed behavior exercised at its head", () => {
-  const reporting = async (line: string | null) => {
+  const reporting = async (state: string, line: string) => {
     const { g, as } = await reviewerOn();
-    if (line !== null) {
-      await checksRun(g, as, 1);
+    for (const step of STEPS.slice(0, -1))
       await as.call("review-approval.progress", {
         head: headOf(g, 7, 1),
-        step: STEPS[1],
-        state: "done",
-        line,
+        step,
+        ...(step === STEPS[1]
+          ? { state, line }
+          : { state: "done", line: "Read it." }),
       });
-    }
     filesAt(g);
     for (let i = 0; i < 3; i++) shownAt(g, 1, "OPEN");
     accepting(g);
@@ -219,24 +338,42 @@ describe("an approval needs the changed behavior exercised at its head", () => {
     return [refusal(answer), reviewsSent(g).length] as const;
   };
 
-  test("with nothing reported it does not post, and names the check", async () => {
-    const [why, sent] = await reporting(null);
+  test.each([
+    ["stopped", "the server would not start"],
+    ["not rerun", "only the docs moved"],
+    ["done", "Stopped: the server would not start"],
+    ["done", "Not rerun: only the docs moved"],
+  ])("reported %s, “%s”, it does not post", async (state, line) => {
+    expect(await reporting(state, line)).toEqual([
+      `invalid: ${NOT_EXERCISED}`,
+      0,
+    ]);
+  });
+
+  test.each([
+    "Stopped because the server would not start",
+    "Stopped. The server would not start",
+    "Could not run it: no database",
+    "Not run",
+    "Not re-run, only docs moved",
+    "Unchanged from the last round",
+    "Unchanged since abc1234",
+  ])("“%s” is not taken as done", async (line) => {
+    const [why, sent] = await reporting("done", line);
     expect(why).toContain(STEPS[1]);
     expect(sent).toBe(0);
   });
 
-  test.each([
-    "Stopped: the server would not start",
-    "Not rerun: only the docs moved",
-    "Unchanged since abc1234",
-  ])("“%s” does not post", async (line) => {
-    expect(await reporting(line)).toEqual([`invalid: ${NOT_EXERCISED}`, 0]);
-  });
-
   test("a change with nothing to run posts once the report says why", async () => {
-    expect(await reporting("Skipped: it only fixes a typo")).toEqual([
+    expect(await reporting("skipped", "it only fixes a typo")).toEqual([
       "done",
       1,
     ]);
+  });
+
+  test("what ran may still say what the change refuses", async () => {
+    expect(
+      await reporting("done", "The kettle no longer starts without water."),
+    ).toEqual(["done", 1]);
   });
 });

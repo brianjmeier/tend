@@ -24,6 +24,11 @@ const DATABASE = "What changes in the database";
 
 const POLICIES = "Policies";
 
+const DRAWN_CHARS = 100_000;
+
+const TOO_LARGE =
+  "This change is too large to draw. Read its SQL on the pull request before you decide.";
+
 const CHECKS = {
   passed: { badge: "Passed", tone: "good", words: "passed on GitHub" },
   skipped: {
@@ -58,10 +63,15 @@ export const schemaOf = (asks: readonly Asking[]): SchemaPicture | null => {
 
 export const schemaSections = (
   schema: SchemaPicture | null,
-): readonly string[] => [
-  ...section(DATABASE, schema?.visual == null ? [] : [schema.visual]),
-  ...section(POLICIES, schema?.policies == null ? [] : [schema.policies]),
-];
+): readonly string[] => {
+  const drawn = [
+    ...section(DATABASE, schema?.visual == null ? [] : [schema.visual]),
+    ...section(POLICIES, schema?.policies == null ? [] : [schema.policies]),
+  ];
+  return drawn.join("").length <= DRAWN_CHARS
+    ? drawn
+    : section(DATABASE, [text(TOO_LARGE)]);
+};
 
 type Weighed = readonly [
   risk: string,
