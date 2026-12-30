@@ -10,6 +10,14 @@ export const serially = <Key = never>() => {
       ? tail
       : Promise.all([tail, ...lanes.values()]).then(settled);
 
+  const quiet = async (): Promise<void> => {
+    let last;
+    do {
+      last = drain();
+      await last;
+    } while (last !== drain());
+  };
+
   const run = <T>(work: () => Promise<T>): Promise<T> => {
     const result = drain().then(work);
     lanes.clear();
@@ -30,6 +38,7 @@ export const serially = <Key = never>() => {
   return Object.assign(run, {
     on,
     drain,
+    quiet,
     pending: (key: Key) => lanes.get(key),
   });
 };

@@ -7201,7 +7201,7 @@ export default defineToolkit({
     await next.dispose();
     expect([reported, exits]).toEqual([
       [
-        "the daemon did not stop within 5 s: the start, serving, the programs it started and its background work had not stopped",
+        "the daemon did not stop within 5 s: the start, serving, the programs it started, its background work and its last writes had not stopped",
       ],
       [1],
     ]);

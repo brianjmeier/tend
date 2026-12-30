@@ -478,16 +478,23 @@ export const runs = (options: RunsOptions): Runs => {
     await Promise.all(left.map(valuesGone));
   });
 
+  const STOPPING: Launched = {
+    kind: "refused",
+    why: "the daemon is stopping",
+  };
+
   const held = async (
     tendy: TendyId,
     work: () => Promise<Launched>,
   ): Promise<Launched> => {
-    if (!scope.accepting)
-      return { kind: "refused", why: "the daemon is stopping" };
+    if (!scope.accepting) return STOPPING;
     const done = Promise.withResolvers<void>();
     trackStart(tendy, done.promise);
     try {
       return await work();
+    } catch (error) {
+      if (!scope.accepting) return STOPPING;
+      throw error;
     } finally {
       done.resolve();
     }

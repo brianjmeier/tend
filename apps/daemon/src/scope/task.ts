@@ -2,6 +2,22 @@ import type { DaemonScope } from "./daemon-runtime";
 
 export type Report = (what: string, error: unknown) => void;
 
+export const whileLive = async <T>(
+  life: AbortSignal,
+  ask: () => Promise<T>,
+  ended: NoInfer<T>,
+): Promise<T> => {
+  if (life.aborted) return ended;
+  const cut = Promise.withResolvers<T>();
+  const stopped = () => cut.resolve(ended);
+  life.addEventListener("abort", stopped, { once: true });
+  try {
+    return await Promise.race([ask(), cut.promise]);
+  } finally {
+    life.removeEventListener("abort", stopped);
+  }
+};
+
 export const ownTask = (
   scope: DaemonScope,
   what: string,

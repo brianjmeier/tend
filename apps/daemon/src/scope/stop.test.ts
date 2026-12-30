@@ -112,7 +112,7 @@ describe("the daemon's stop", () => {
     expect(beforeTheGrace).toEqual([]);
     expect([reported, exits]).toEqual([
       [
-        `the daemon did not stop within 5 s: serving, the programs it started and its background work had not stopped`,
+        `the daemon did not stop within 5 s: serving, the programs it started, its background work and its last writes had not stopped`,
       ],
       [1],
     ]);
@@ -204,7 +204,7 @@ describe("the daemon's stop", () => {
     expect(letGo).toEqual([]);
     expect([reported, exits]).toEqual([
       [
-        "the daemon did not stop within 5 s: the start, serving, the programs it started and its background work had not stopped",
+        "the daemon did not stop within 5 s: the start, serving, the programs it started, its background work and its last writes had not stopped",
       ],
       [1],
     ]);

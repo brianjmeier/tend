@@ -1,6 +1,7 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 
 import {
+  cleanupScratch,
   homeOf,
   LEAP_MS,
   leapedFor,
@@ -26,6 +27,8 @@ import { attaching, base64Of, pickedOf } from "../composer/attachments";
 import { NOWHERE } from "../shell/tabs";
 import { outboxOf, shareKey } from "./outbox";
 import { SEND_PIECE_BYTES } from "./upload";
+
+afterEach(cleanupScratch);
 
 const SHARE = SayId.spelled("share-1");
 const WORDS = SayId.spelled("say-1");

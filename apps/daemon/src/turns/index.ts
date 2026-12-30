@@ -82,7 +82,7 @@ import {
 import { FYI_NOT_WAITING } from "../../../../packages/tend/src/ports";
 import { thrownWords, type World } from "../../../../packages/world/src/index";
 import type { Attached } from "../attached/index";
-import type { Report } from "../scope/task";
+import { whileLive, type Report } from "../scope/task";
 import { accountOf } from "../models/ledger";
 import { assembler, type CallOf, type Moved } from "./assembler";
 import { ownerAdmission, programAdmission } from "./admission";
@@ -1352,20 +1352,10 @@ const owned = ({
   const programError = (error: unknown) =>
     life.aborted ? undefined : noted(error);
 
-  const whileRunning = async <T>(
+  const whileRunning = <T>(
     ask: () => Promise<T>,
     refusal: NoInfer<T>,
-  ): Promise<T> => {
-    if (life.aborted) return refusal;
-    const cut = Promise.withResolvers<T>();
-    const stopped = () => cut.resolve(refusal);
-    life.addEventListener("abort", stopped, { once: true });
-    try {
-      return await Promise.race([ask(), cut.promise]);
-    } finally {
-      life.removeEventListener("abort", stopped);
-    }
-  };
+  ): Promise<T> => whileLive(life, ask, refusal);
 
   const quiet = (): void => {
     if (silence !== null) clock.clearTimeout(silence);
@@ -3692,11 +3682,7 @@ export const conversations = (
     drain: async () => {
       await Promise.all(
         [...owners.values()].map(async (owner) => {
-          let last;
-          do {
-            last = owner.run.drain();
-            await last;
-          } while (last !== owner.run.drain());
+          await owner.run.quiet();
           await owner.drafts.drain();
         }),
       );
