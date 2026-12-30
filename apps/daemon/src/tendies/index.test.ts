@@ -141,7 +141,7 @@ import { createDaemonRuntime } from "../scope/daemon-runtime";
 import { openWriter, type PartKey, type Writer } from "../state/index";
 import { heldWriter, type HeldWriter } from "../test-support/held-writer";
 import { crossesHome } from "./home-copy";
-import { RevisedMap } from "./revised";
+import { RevisedMap } from "../../../../packages/tend/src/revised";
 import { homeGated, homeWritesGate } from "./home-move";
 import { CLOSES, OPENS } from "../turns/hand-off";
 import {

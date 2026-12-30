@@ -269,7 +269,11 @@ import {
   type PartKey,
   type Writer,
 } from "../state/index";
-import { RevisedMap, RevisedSet, revision } from "./revised";
+import {
+  RevisedMap,
+  RevisedSet,
+  revision,
+} from "../../../../packages/tend/src/revised";
 import {
   CONTINUE_WORDS,
   limitsRefusal,
