@@ -26,6 +26,7 @@ import { pickingNothing } from "./files";
 import { screensOf } from "../src/screen/screen";
 import { UNLIT, windowScreenOf } from "../src/screen/window-screen";
 import { memoryNotes } from "./starts";
+import { still } from "./still";
 
 const moss = TendyId.spelled("t-moss");
 const juniper = TendyId.spelled("t-juniper");
@@ -238,6 +239,7 @@ const boardPlaces = async () => {
 
 const ready = async (selector: string) => {
   await find(selector);
+  await document.fonts.ready;
   await frame();
   await frame();
 };
@@ -375,6 +377,7 @@ Object.assign(window, {
     wrote,
     starting,
     bubble,
+    still: (placed: () => string) => still(frame, placed),
   },
 });
 
