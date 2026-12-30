@@ -1492,7 +1492,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     ]);
     expect(said).toEqual([
       "unreachable",
-      expect.stringContaining("locked provider"),
+      expect.stringContaining("locked to a provider on"),
     ]);
   });
 

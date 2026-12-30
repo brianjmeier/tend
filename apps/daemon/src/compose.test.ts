@@ -3327,12 +3327,16 @@ describe("a start is pinned to nothing: the person chooses the programs and pres
       const preset = { role: null, model: "gpt-5.4", effort: null, lock: null };
       for (const value of [
         [preset, preset],
-        [{ ...preset, model: null }],
+        [{ ...preset, model: null, effort: "high" }],
         "bad",
       ])
         expect((await write(daemon, "models.defaults", value))[0]).toBe(
           "refused invalid",
         );
+      const subscriptionsFirst = [{ ...preset, model: null }];
+      expect(
+        (await write(daemon, "models.defaults", subscriptionsFirst))[0],
+      ).toBe("done");
       expect((await write(daemon, "models.ladders", []))[0]).toBe(
         "refused invalid",
       );

@@ -108,7 +108,7 @@ export function modelChoices(p: ModelPorts) {
       custom: p.models.pinned(tendy) !== null,
       temporary: p.models.temporary(tendy),
       ...options,
-      issue: p.issue(tendy),
+      issue: p.models.blocked(tendy, role) ?? p.issue(tendy),
     };
   };
   type Assignment = Extract<PickChange, { kind: "choice" }>;

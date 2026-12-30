@@ -413,6 +413,7 @@ import {
 } from "./home-rule";
 
 const SEND_IT_SOMETHING = "you to send it something";
+const A_PROVIDER = "a provider that can run it";
 
 type Spoken =
   | Saying
@@ -659,6 +660,7 @@ export type Tendies = {
   ): Promise<Answer>;
   wake(tendy: TendyId): Promise<Woken>;
   goesOn(tendy: TendyId): Promise<void>;
+  provided(freed: readonly TendyId[]): void;
   ended(ref: string): boolean;
   known(tendy: TendyId): boolean;
   helps(tendy: TendyId): boolean;
@@ -4397,6 +4399,26 @@ const roster = (
     return spawn.kind === "route" ? spawn.route : null;
   };
 
+  const unprovided = new Set<TendyId>();
+  const provided = (freed: readonly TendyId[]): void => {
+    for (const tendy of new Set([...unprovided, ...freed])) {
+      const entry = live(tendy);
+      if (!isLive(entry) || notBegun(tendy)) unprovided.delete(tendy);
+      else if (
+        asleepAbove(tendy) !== null ||
+        models.providerStart(tendy, entry.role).kind === "refused"
+      )
+        unprovided.add(tendy);
+      else {
+        unprovided.delete(tendy);
+        if (runs.live(tendy) === null)
+          options.background(`going on with ${entry.name}`, async () => {
+            if (await conversations.wordsWaiting(tendy)) await goesOn(tendy);
+          });
+      }
+    }
+  };
+
   const routed = async (
     entry: Live,
   ): Promise<{ readonly kind: "routed"; readonly routes: Routes } | Woken> => {
@@ -4408,8 +4430,11 @@ const roster = (
       models.resumes(entry.id, entry.role, entry.routes.on)
     )
       return { kind: "routed", routes: entry.routes };
-    if (spawn.kind === "refused")
+    if (spawn.kind === "refused") {
+      unprovided.add(entry.id);
       return { kind: "asleep", why: spawn.refusal.why };
+    }
+    unprovided.delete(entry.id);
     if (entry.routes && sameRoute(entry.routes.on, spawn.route))
       return { kind: "routed", routes: entry.routes };
     const routes: Routes = { home: spawn.route, on: spawn.route };
@@ -4681,11 +4706,12 @@ const roster = (
       const woken = await wake(tendy);
       if (woken.kind === "awake") await conversations.of(tendy)?.carry();
       if (woken.kind === "asleep" && runs.accepting() && isLive(live(tendy))) {
+        const waitsFor = unprovided.has(tendy) ? A_PROVIDER : SEND_IT_SOMETHING;
         await conversations.note(
           tendy,
-          `Tend could not start this agent, so what it was told waits until you next send it something: ${woken.why}`,
+          `Tend could not start this agent, so what it was told waits for ${waitsFor}: ${woken.why}`,
         );
-        await conversations.holdsWords(tendy, SEND_IT_SOMETHING);
+        await conversations.holdsWords(tendy, waitsFor);
       }
     }
     if (runs.accepting()) await options.projects.wentOn(tendy);
@@ -7152,6 +7178,17 @@ const roster = (
     goesOnPreparing();
     for (const tendy of options.projects.answered())
       options.background(`going on with ${tendy}`, () => goesOn(tendy));
+    options.background("finding those that wait for a provider", async () => {
+      for (const { id, role } of alive())
+        if (
+          models.providerStart(id, role).kind === "refused" &&
+          !notBegun(id) &&
+          (await conversations.wordsWaiting(id))
+        ) {
+          unprovided.add(id);
+          await conversations.holdsWords(id, A_PROVIDER);
+        }
+    });
     options.background("going on with those that never began", async () => {
       for (const { id } of alive())
         if (
@@ -8274,6 +8311,7 @@ const roster = (
     sayPressed,
     wake,
     goesOn,
+    provided,
     ended: (ref) =>
       tendiesNamed(
         ref,

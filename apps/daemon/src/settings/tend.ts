@@ -394,7 +394,7 @@ export const MODEL_DEFAULTS_SETTING: SettingDecl = {
       if (seen.has(preset.role))
         return "Choose one default per role or garden.";
       seen.add(preset.role);
-      if (!preset.model && (!preset.lock || preset.effort))
+      if (!preset.model && preset.effort)
         return "Choose a model or lock a provider.";
       if (preset.lock && !preset.lock.machine.trim())
         return "Choose a provider on a machine.";

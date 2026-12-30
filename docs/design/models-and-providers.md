@@ -137,9 +137,11 @@ and includes the history with the next message.
 ## Existing installations
 
 On first open, Tend retires saved account orders and pools. Affected
-Tendies, garden presets and reviewers wait on an unavailable provider
-until you choose a replacement or explicitly reset the lock. A ban tied
-to a retired pool applies everywhere until you give it a narrower scope.
+garden presets and reviewers wait until you choose. One model or provider
+chosen at Home frees every garden that was waiting. A choice in one garden
+frees that garden, and a choice for one role frees that role. A Tendy that had
+its own order follows its garden, and waits only while its garden does. The Safety reviewer keeps its own choice. A ban tied to a retired pool
+applies everywhere until you give it a narrower scope.
 Verify regional endpoints before sending work. Programs that manage their
 own routing can supply models, but cannot guarantee a provider lock.
 

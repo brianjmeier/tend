@@ -7413,7 +7413,7 @@ describe("a Tendy that waits for the person's answer about its project", () => {
     setup.hasToSay = false;
     await b.roster.goesOn(tendy);
     expect(JSON.stringify(await b.rows(tendy))).toContain(
-      `Tend could not start this agent, so what it was told waits until you next send it something: ${nameIn(b, tendy)} could not be launched again: stand-in did not start: the program is not installed`,
+      `Tend could not start this agent, so what it was told waits for you to send it something: ${nameIn(b, tendy)} could not be launched again: stand-in did not start: the program is not installed`,
     );
     await b.stop();
     const again = await bench(fake);
@@ -7421,6 +7421,40 @@ describe("a Tendy that waits for the person's answer about its project", () => {
     await until(() => texts(again).length > 0);
     expect(texts(again)[0]).toEndWith("build the shelf");
     await again.stop();
+  });
+
+  test("where no provider could run it, it goes on by itself once one can, and not before", async () => {
+    const setup = { ...OPEN, hasToSay: true, fence: ANYTHING };
+    const b = await bench(fakeWorld(FAKE_START), setup);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    setup.hasToSay = false;
+    setup.fence = { ...ANYTHING, programs: [] };
+    await b.roster.goesOn(tendy);
+    b.roster.provided([]);
+    for (let tries = 0; tries < 20; tries += 1) await settle();
+    expect(texts(b)).toEqual([]);
+    setup.fence = ANYTHING;
+    b.roster.provided([]);
+    await until(() => texts(b).length > 0);
+    expect(texts(b)).toHaveLength(1);
+    expect(texts(b)[0]).toEndWith("build the shelf");
+    expect(JSON.stringify(await b.rows(tendy))).toContain(
+      "what it was told waits for a provider that can run it",
+    );
+    await b.stop();
+  });
+
+  test("freed by a choice made before Tend started again, it goes on, and one with nothing to hear is not started", async () => {
+    const setup = { ...OPEN, hasToSay: true };
+    const b = await bench(fakeWorld(FAKE_START), setup);
+    const root = b.roster.root()!;
+    const tendy = await builderUnder(b, root);
+    setup.hasToSay = false;
+    b.roster.provided([tendy, root]);
+    await until(() => texts(b).length > 0);
+    expect(texts(b)).toEqual(["build the shelf"]);
+    expect(b.program.launches()).toHaveLength(1);
+    await b.stop();
   });
 
   test("goes on by itself where the person answers just as it is started, and stays on record where Tend stops before that", async () => {

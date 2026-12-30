@@ -1,4 +1,4 @@
-import { retireOrders } from "./models/retire";
+import { freedBy, retireOrders, settleWaiting } from "./models/retire";
 import { stampOf } from "../../../packages/world/src/index";
 import { programConnections } from "./models/providers";
 import { modelIssues } from "./models/issues";
@@ -71,6 +71,7 @@ import {
   list,
   MODEL_MATCHES,
   modelDefault,
+  providerDefaults,
   readModelMatches,
   type Answer,
   type Done,
@@ -1388,6 +1389,7 @@ const composeIn = async (
   runtime.scope("runs").own(() => life.abort());
   let drawingTook = 0;
   let pagesNearby: FarPages | null = null;
+  let homeModelsHeard: (() => void) | null = null;
   const farListings = listings({
     writer,
     clock: world.clock,
@@ -1396,7 +1398,10 @@ const composeIn = async (
     touched: () => {
       changes.touch();
       catalogued?.heard();
-      if (!unrouting.signal.aborted) pagesNearby?.heard();
+      if (!unrouting.signal.aborted) {
+        pagesNearby?.heard();
+        homeModelsHeard?.();
+      }
     },
     drawing: () => drawingTook,
     stopping: unrouting.signal,
@@ -1844,11 +1849,67 @@ const composeIn = async (
     routed.reconsider(tendy);
     return true;
   };
+  const defaultsFor = (garden: TendyId, role: RoleId | null) => {
+    const rows = decodeWith(
+      list(modelDefault),
+      valueOf(settings.read(garden, MODEL_DEFAULTS)),
+    );
+    return rows.kind === "decoded" ? providerDefaults(rows.value, role) : null;
+  };
+  const waitingSettled = (doc: ReturnType<typeof writer.doc>) =>
+    settleWaiting(doc, {
+      garden: (garden) => {
+        const at = garden ?? roster.root();
+        return at !== null && defaultsFor(at, null)?.settled === true;
+      },
+      tendy: (tendy) => {
+        const entry = lookup.get(tendy);
+        return (
+          entry !== null &&
+          entry !== undefined &&
+          defaultsFor(standing(entry.id), entry.role)?.waits === false
+        );
+      },
+    });
+  const settleWaitingNow = async (): Promise<readonly TendyId[]> => {
+    const change = waitingSettled(writer.doc());
+    if (change.size === 0) return [];
+    const freed = freedBy(change);
+    const tendies = roster
+      .roster()
+      .entries.filter(({ id }) => freed(id, standing(id)))
+      .map(({ id }) => id);
+    await writer.commit(waitingSettled);
+    changes.touch();
+    return tendies;
+  };
   const checkLiveProviders = () => {
     if (!routed) return;
     for (const run of ran.all())
       if (!run.ended) checkProvider(run.tendy, run.plan.route);
     routed.released();
+    void settleWaitingNow()
+      .then((freed) => {
+        for (const tendy of freed)
+          if (ran.live(tendy) === null) routed?.repinned(tendy);
+        roster.provided(freed);
+      })
+      .catch((error: unknown) =>
+        report("going on with what waited for a model choice", error),
+      );
+  };
+  const homeModels = (): string => {
+    const root = roster.root();
+    return root === null
+      ? ""
+      : JSON.stringify(valueOf(settings.read(root, MODEL_DEFAULTS)));
+  };
+  let homeModelsWere: string | null = null;
+  homeModelsHeard = () => {
+    const now = homeModels();
+    if (now === homeModelsWere) return;
+    homeModelsWere = now;
+    checkLiveProviders();
   };
   const talks = conversations(
     world,
@@ -6367,6 +6428,7 @@ const composeIn = async (
   );
   started = true;
   keptCatalogs.start();
+  checkLiveProviders();
   changes.touch();
   return { kind: "running", socket, credential, swapped: updating.committed() };
 };

@@ -91,18 +91,14 @@ export const publicKeys = (
   );
 
 export function resolveProviders(input: ProviderInputs) {
+  const { entries, role, defaults, matches, restriction, ban, fence, machine } =
+    input;
   const {
-    entries,
-    role,
-    defaults,
-    personal,
-    matches,
-    restriction,
-    ban,
-    fence,
-    machine,
-  } = input;
-  const { inherited, source } = providerDefaults(defaults, role);
+    inherited,
+    source,
+    personal: chosen,
+  } = providerDefaults(defaults, role);
+  const personal = chosen(input.personal);
   const pick = providerSelection(personal, inherited);
 
   const providers = entries
@@ -165,6 +161,7 @@ export function resolveProviders(input: ProviderInputs) {
       }),
     ),
     pick,
+    personal,
     inherited,
     providers,
     routes,

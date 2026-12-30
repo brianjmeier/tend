@@ -1,4 +1,11 @@
-import { decodeWith, list, nullable, text, type Json } from "./decode";
+import {
+  decodeWith,
+  list,
+  nullable,
+  sameJson,
+  text,
+  type Json,
+} from "./decode";
 import {
   ModelId,
   ProgramName,
@@ -232,29 +239,71 @@ export const EMPTY_PROVIDER_CHOICE: ProviderChoice = {
   effort: null,
   lock: null,
 };
+export const AWAITS_A_CHOICE: ProviderChoice = {
+  model: null,
+  effort: null,
+  lock: {
+    machine: "unconfigured",
+    instance: "retired",
+    account: {
+      program: ProgramName.spelled("choose-provider"),
+      credential: { kind: "own" },
+    },
+  },
+};
+
+export const awaitsAChoice = (choice: ProviderChoice | null): boolean =>
+  choice !== null && choice.model === null && standsIn(choice.lock);
+
+const standsIn = (lock: ProviderChoice["lock"]): boolean =>
+  sameJson(lock, AWAITS_A_CHOICE.lock);
+
+export const withoutStandIn = <C extends ProviderChoice>(choice: C): C =>
+  standsIn(choice.lock) && choice.model !== null
+    ? { ...choice, lock: null }
+    : choice;
+
+const chosen = <C extends ProviderChoice>(choice: C, settled: boolean): C =>
+  standsIn(choice.lock) && (settled || choice.model !== null)
+    ? { ...choice, lock: null }
+    : choice;
+
 export const providerSelection = (
   own: ProviderChoice | null,
   base: ProviderChoice,
-): ProviderChoice => ({
-  model: own?.model ?? base.model,
-  effort: own?.model ? own.effort : base.effort,
-  lock: own?.lock ?? base.lock,
-});
+): ProviderChoice => {
+  const model = own?.model ?? base.model;
+  return chosen(
+    {
+      model,
+      effort: own?.model ? own.effort : base.effort,
+      lock: own?.lock ?? base.lock,
+    },
+    false,
+  );
+};
 
 export function providerDefaults(
   defaults: readonly ModelDefault[],
   role: RoleId | null,
 ) {
+  const theirs = defaults.filter((d) => d.role === null || d.role === role);
+  const settled = theirs.some((d) => !awaitsAChoice(d));
   const forScope = (scope: RoleId | null) =>
     defaults
       .filter((d) => d.role === scope)
+      .map((d) => chosen(d, settled))
       .reduceRight<ProviderChoice>(
         (base, item) => providerSelection(item, base),
         EMPTY_PROVIDER_CHOICE,
       );
   const shared = forScope(null);
   const byRole = role ? forScope(role) : null;
+  const waits = !settled && theirs.length > 0;
   return {
+    settled,
+    waits,
+    personal: (own: ProviderChoice | null) => own && chosen(own, !waits),
     inherited: providerSelection(byRole, shared),
     source: byRole?.model
       ? ("role" as const)

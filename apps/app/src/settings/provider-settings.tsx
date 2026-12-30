@@ -4,6 +4,9 @@ import {
   providerId,
   compatibleAlias,
   providerSelection,
+  awaitsAChoice,
+  withoutStandIn,
+  EMPTY_PROVIDER_CHOICE,
   modelIdentity,
   reportedIdentity,
   type ModelDefault,
@@ -47,7 +50,14 @@ export function ModelDefaults({
   const title = (id: RoleId | null) =>
     id === null ? name : (roles.find((r) => r.value === id)?.label ?? id);
   const describe = (row: ModelDefault) => {
-    const locked = row.lock ? providerWords(options, row.lock.account) : null;
+    if (awaitsAChoice(row))
+      return awaitsAChoice(providerSelection(row, inherited)) &&
+        !inherited.model &&
+        !here?.model
+        ? "Work waits until you choose a model"
+        : "";
+    const { lock } = providerSelection(row, EMPTY_PROVIDER_CHOICE);
+    const locked = lock ? providerWords(options, lock.account) : null;
     return [
       row.model
         ? (catalog.find((m) => m.id === row.model)?.name ?? row.model)
@@ -83,7 +93,7 @@ export function ModelDefaults({
             </div>
             <p className={SUB}>
               {row
-                ? describe(row)
+                ? describe(row) || "Program default"
                 : role
                   ? "Uses garden default"
                   : inherited?.model
@@ -113,7 +123,7 @@ export function ModelDefaults({
                         own.flatMap((r) =>
                           r.role !== role
                             ? [r]
-                            : r.lock
+                            : withoutStandIn(r).lock
                               ? [{ ...r, model: null, effort: null }]
                               : [],
                         ),
@@ -137,7 +147,11 @@ export function ModelDefaults({
               save={(next) =>
                 write([
                   ...own.filter((r) => r.role !== role),
-                  ...(next ? [{ ...next, role }] : []),
+                  ...(next
+                    ? [{ ...next, role }]
+                    : awaitsAChoice(row ?? parent)
+                      ? [{ ...EMPTY_PROVIDER_CHOICE, role }]
+                      : []),
                 ])
               }
             />

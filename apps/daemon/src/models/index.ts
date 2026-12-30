@@ -3,6 +3,8 @@ import {
   isModelBanned,
   providerId,
   modelIdentity,
+  awaitsAChoice,
+  placeWordsOf,
   SAFETY_REVIEWER,
   shaped,
   isRecord,
@@ -207,6 +209,9 @@ const pickedRoute = (picked: Picked): Route => ({
   effort: picked.effort,
 });
 
+const AWAITS_A_CHOICE_WORDS =
+  "An update replaced your account order, so work waits until you choose a model. Choose one under Programs and models in Settings. At Home it covers every garden.";
+
 export type Added = Exclude<Credential, { readonly kind: "own" }>;
 
 const missingAccountWords = (program: string, credential: Added): string =>
@@ -218,6 +223,7 @@ export type TurnLimits = {
 };
 
 export type Models = {
+  blocked(tendy: TendyId, role: RoleId): string | null;
   providerStart(tendy: TendyId, role: RoleId): Spawn;
   resumes(tendy: TendyId, role: RoleId, on: Route): boolean;
   recovery(tendy: TendyId, role: RoleId, on: Route): { at: At | null } | null;
@@ -701,7 +707,7 @@ export const models = (options: ModelsOptions): Models => {
           : (accountRestriction(garden, role, account, fence)?.why ?? null),
       ban: banOn(garden),
     });
-    return { ...plan, personal, matches };
+    return { ...plan, matches };
   };
   const unavailable = (plan: ProviderPlan, role: RoleId | null) => {
     const pick =
@@ -715,6 +721,15 @@ export const models = (options: ModelsOptions): Models => {
       plan.providers.every((c) => c.why)
     )
       return reasons[0]!;
+    if (awaitsAChoice(plan.pick) && role !== SAFETY_REVIEWER)
+      return AWAITS_A_CHOICE_WORDS;
+    const lockedOn = plan.pick.lock?.machine;
+    if (
+      lockedOn !== undefined &&
+      lockedOn !== port.machine &&
+      role !== SAFETY_REVIEWER
+    )
+      return `This work is locked to a provider on ${placeWordsOf(lockedOn)}, and this Tendy runs on ${words.here()}. No other provider will be used. ${plan.personal?.lock ? "Change it in this Tendy's model picker" : "Change it under Programs and models in Settings"}.`;
     if (plan.pick.lock)
       return role === SAFETY_REVIEWER
         ? `The locked provider cannot run ${pick} on this machine. No other provider will be used. Choose a provider and model for the reviewer under Safety and permissions in Settings, or connect or turn on a provider for this machine under Programs and models in Settings.`
@@ -749,6 +764,10 @@ export const models = (options: ModelsOptions): Models => {
   };
   const planOf = (tendy: TendyId, role: RoleId) =>
     planFor(gardenOf(tendy), role, activePin(tendy)?.on ?? null);
+  const blocked: Models["blocked"] = (tendy, role) => {
+    const plan = planOf(tendy, role);
+    return plan.routes.length ? null : unavailable(plan, role);
+  };
   const providerStart: Models["providerStart"] = (tendy, role) =>
     startProvider(planOf(tendy, role), role, tendy);
   const choicesFor: Models["options"] = (garden, tendy, role) => {
@@ -944,7 +963,8 @@ export const models = (options: ModelsOptions): Models => {
     if ((!on.model && !on.lock) || (!on.model && on.effort))
       return refused("invalid", "Choose a model or lock a provider.");
     const plan = planFor(gardenOf(tendy), role, on);
-    const allowed = allowedChoice(tendy);
+    const kept = allowedChoice(tendy);
+    const allowed = kept && planFor(gardenOf(tendy), role, kept).personal;
     if (by.kind === "tendy" && allowed?.model && allowed.model !== on.model)
       return refused(
         "denied",
@@ -1313,6 +1333,7 @@ export const models = (options: ModelsOptions): Models => {
     resolveSpawn,
     choiceForRoute,
     providerStart,
+    blocked,
     resumes: (tendy, role, on) =>
       planOf(tendy, role).routes.some((route) => sameRoute(route, on)),
     recovery: (tendy, role, on) =>

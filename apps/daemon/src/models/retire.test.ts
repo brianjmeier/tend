@@ -1,5 +1,12 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import {
+  AWAITS_A_CHOICE,
+  ModelId,
+  ProgramName,
+  RoleId,
+  SAFETY_REVIEWER,
+  type ModelDefault,
+  type ProviderChoice,
   decodeWith,
   modelDefault,
   providerChoice,
@@ -8,8 +15,9 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { partKey } from "../runtime/stores";
 import type { Doc, PartKey } from "../state/index";
-import { retireOrders } from "./retire";
-import { resolveProviders } from "./providers";
+import { retireOrders, settleWaiting } from "./retire";
+import { UNSAID } from "../../../../packages/programs/src/models";
+import { programConnections, resolveProviders } from "./providers";
 import { ANYTHING } from "./routing";
 
 test("opening pre-provider state requires a new choice, never broadens a restriction or silently removes Safety", () => {
@@ -304,4 +312,164 @@ test("a ladder that omits an enabled program or added account stays locked until
       "models.defaults"
     ],
   ).toMatchObject([{ role: null, lock: { machine: "unconfigured" } }]);
+});
+
+describe("after an update leaves work waiting for a choice", () => {
+  const claude = ProgramName.spelled("claude-code");
+  const pi = ProgramName.spelled("pi");
+  const listed = (id: string) => ({
+    ...UNSAID,
+    id: ModelId.spelled(id),
+    name: id,
+    efforts: [],
+    defaultEffort: null,
+    preferred: true,
+  });
+  const row = (
+    model: string | null,
+    lock: ProviderChoice["lock"] = null,
+    role: RoleId | null = null,
+  ): ModelDefault => ({
+    role,
+    model: model === null ? null : ModelId.spelled(model),
+    effort: null,
+    lock,
+  });
+  const waiting: ModelDefault = { ...AWAITS_A_CHOICE, role: null };
+  const runs = (
+    defaults: readonly ModelDefault[],
+    personal: ProviderChoice | null = null,
+    role: RoleId | null = null,
+  ) =>
+    resolveProviders({
+      machine: "mac",
+      role,
+      defaults,
+      personal,
+      matches: [],
+      entries: [
+        ...programConnections(claude, "subscription", [], () => [
+          listed("claude-opus-5-6"),
+        ]),
+        ...programConnections(pi, "managed", [], () => [
+          listed("openai-codex/gpt-6.1-sol"),
+        ]),
+      ],
+      restriction: () => null,
+      ban: () => null,
+      fence: ANYTHING,
+    }).routes.map(({ program, model }) => [program, model]);
+  const sol = "openai-codex/gpt-6.1-sol";
+  const onPi = [[pi, ModelId.spelled(sol)]] as never;
+
+  test("nothing runs in a garden that waits, nor on a Tendy in it, until the person chooses", () => {
+    expect([
+      runs([waiting]),
+      runs([waiting, waiting]),
+      runs([waiting], AWAITS_A_CHOICE),
+    ]).toEqual([[], [], []]);
+  });
+
+  test("a Tendy follows its garden where only the Tendy was left waiting, as once Home's own was removed", () => {
+    const reviewer = { ...waiting, role: SAFETY_REVIEWER };
+    expect(runs([], AWAITS_A_CHOICE)).toHaveLength(2);
+    expect(runs([reviewer], AWAITS_A_CHOICE)).toHaveLength(2);
+  });
+
+  test("a model chosen where work was waiting runs, on any program", () => {
+    expect(runs([{ ...waiting, model: ModelId.spelled(sol) }])).toEqual(onPi);
+    expect(
+      runs([waiting], { ...AWAITS_A_CHOICE, model: ModelId.spelled(sol) }),
+    ).toEqual(onPi);
+  });
+
+  test("one model chosen at Home runs every garden and Tendy that was waiting", () => {
+    expect(runs([waiting, row(sol)])).toEqual(onPi);
+    expect(runs([waiting, row(sol)], AWAITS_A_CHOICE)).toEqual(onPi);
+    expect(runs([row(sol)], AWAITS_A_CHOICE)).toEqual(onPi);
+  });
+
+  test("Subscriptions first chosen at Home lets them all run their programs' defaults", () => {
+    expect(runs([waiting, row(null)], AWAITS_A_CHOICE)).toHaveLength(2);
+  });
+
+  test("a model chosen for one role leaves the other roles waiting", () => {
+    const builder = RoleId.spelled("builder");
+    const defaults = [waiting, row(sol, null, builder)];
+    expect(runs(defaults, null, builder)).toEqual(onPi);
+    expect(runs(defaults, null, RoleId.spelled("reader"))).toEqual([]);
+  });
+
+  test("a lock the person set still holds, and waits when its provider is gone", () => {
+    const locked = (program: ProgramName) => ({
+      machine: "mac",
+      instance: null,
+      account: { program, credential: { kind: "own" as const } },
+    });
+    expect(runs([waiting, row(null, locked(claude))])).toEqual([
+      [claude, null],
+    ] as never);
+    expect(runs([row(sol, locked(ProgramName.spelled("gone")))])).toEqual([]);
+  });
+});
+
+test("once a choice settles it, only what waited is cleared, and only where it is settled", () => {
+  const row = { ...AWAITS_A_CHOICE, role: null };
+  const kept = { role: "builder", model: "opus", effort: null, lock: null };
+  const pinned = (on: Json) => ({
+    pin: { on, by: { kind: "person" }, at: "2026-12-29T12:00:00.000Z" },
+    over: null,
+    turn: null,
+    retry: null,
+    landing: null,
+  });
+  const waits = pinned({ kind: "choice", ...AWAITS_A_CHOICE });
+  const onStandIn = { ...AWAITS_A_CHOICE, model: "opus" };
+  const chosen = pinned({
+    kind: "choice",
+    model: "opus",
+    effort: null,
+    lock: null,
+  });
+  const parts = new Map<PartKey, Json>([
+    [partKey(["settings", "home"]), { "gate.reviewer": AWAITS_A_CHOICE }],
+    [
+      partKey(["settings", "gardens", "t-elm"]),
+      { "models.defaults": [row, kept], other: 1 },
+    ],
+    [partKey(["settings", "gardens", "t-oak"]), { "models.defaults": [row] }],
+    [partKey(["models", "tendies", "t-ash"]), waits],
+    [partKey(["models", "tendies", "t-ivy"]), waits],
+    [partKey(["models", "tendies", "t-fir"]), chosen],
+    [
+      partKey(["models", "tendies", "t-yew"]),
+      pinned({ kind: "choice", ...onStandIn }),
+    ],
+    [
+      partKey(["settings", "gardens", "t-bay"]),
+      { "models.defaults": [{ role: null, ...onStandIn }] },
+    ],
+  ]);
+  const doc: Doc = {
+    revision: 1,
+    keys: () => [...parts.keys()],
+    part: (key) => parts.get(key) ?? null,
+  };
+  expect(
+    Object.fromEntries(
+      settleWaiting(doc, {
+        garden: (garden) => garden === "t-elm",
+        tendy: (tendy) => tendy !== "t-ivy",
+      }),
+    ),
+  ).toEqual({
+    "settings/gardens/t-elm": { "models.defaults": [kept], other: 1 },
+    "models/tendies/t-ash": { ...waits, pin: null },
+    "models/tendies/t-yew": chosen,
+    "settings/gardens/t-bay": {
+      "models.defaults": [
+        { role: null, model: "opus", effort: null, lock: null },
+      ],
+    },
+  });
 });

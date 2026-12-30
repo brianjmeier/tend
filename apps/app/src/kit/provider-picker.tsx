@@ -3,6 +3,8 @@ import {
   groupModels,
   connectionOffer,
   providerSelection,
+  awaitsAChoice,
+  withoutStandIn,
   EMPTY_PROVIDER_CHOICE as EMPTY,
   providerId,
   sameModelAccount,
@@ -74,6 +76,9 @@ function makerFor(row: ModelGroup) {
   if (/^gemini-/i.test(row.id)) return "Google";
   return row.id.includes("/") ? row.id.split("/")[0] : "";
 }
+const standsAside = (choice: ProviderChoice): ProviderChoice =>
+  awaitsAChoice(choice) ? EMPTY : withoutStandIn(choice);
+
 export type ApplyChoice = (
   value: ProviderChoice | null,
 ) => Promise<Notice | null>;
@@ -96,7 +101,7 @@ export function ProviderPicker({
   readonly initialEffort?: boolean;
 }) {
   const info = options.providers;
-  const defaults = info.defaults;
+  const defaults = standsAside(info.defaults);
   const [draft, setDraft] = useState<{
     before: ProviderChoice | null;
     next: ProviderChoice;
@@ -107,7 +112,10 @@ export function ProviderPicker({
   const [busy, setBusy] = useState(false);
   const [notice, say] = useState<Notice | null>(null);
   const pick = draft?.next ?? value ?? EMPTY;
-  const { model, effort, lock } = providerSelection(pick, defaults);
+  const { model, effort, lock } = providerSelection(
+    standsAside(pick),
+    defaults,
+  );
   const rows = useMemo(() => catalogRows(options), [options]);
   const selected = rows.find((r) => r.id === model);
   const filtered = rows.filter((row) =>
@@ -159,7 +167,7 @@ export function ProviderPicker({
     say(null);
     setDraft({
       before: draft ? draft.before : value,
-      next: { ...pick, ...part },
+      next: { ...standsAside(pick), ...part },
     });
   };
   async function submit() {
@@ -417,6 +425,8 @@ export function ProviderPicker({
               </span>
             ) : locked ? (
               "Waiting for " + locked.name
+            ) : awaitsAChoice(providerSelection(pick, info.defaults)) ? (
+              "Work waits until you choose a model"
             ) : (
               "No provider available for this choice."
             )}
