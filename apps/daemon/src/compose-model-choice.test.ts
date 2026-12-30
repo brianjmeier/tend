@@ -1580,3 +1580,52 @@ test("agents an update left on their own lock run again after a restart where Ho
     await live.stop();
   }
 });
+
+test("words that wait for a model go through by themselves after a restart, once a program lists it again", async () => {
+  const { daemon } = await homeCallerOn(
+    await realRolesCode(),
+    fakeSecretStore(),
+  );
+  let live: Restarting = daemon;
+  try {
+    await offeredModels(daemon, daemon.builder, releases);
+    const tendy = await startUnder(daemon, "builder", daemon.home);
+    expect(
+      await rpcAnswer(daemon, "settings.write", daemon.app, {
+        tendy: daemon.home,
+        id: "models.defaults",
+        path: [],
+        value: [{ role: null, model: releases[0]!, effort: null, lock: null }],
+      }),
+    ).toMatchObject({ kind: "done" });
+    await offeredModels(daemon, tendy, ["something-else"]);
+    const words = "Tidy the shed";
+    await rpcAnswer(daemon, "tendies.say", daemon.app, {
+      tendy,
+      words,
+      id: sayOf(words),
+      goes: "now",
+      files: [],
+      pointed: [],
+    });
+    const heard = () =>
+      live.program.deliveries().some(({ text }) => text.includes(words));
+    await daemon.stop();
+    live = await daemon.restart();
+    const issue = async () => {
+      const read = await rpcAnswer(live, "tendy.options", live.app, {
+        of: { kind: "tendy", tendy },
+      });
+      return read.kind === "done" && isRecord(read.done.options)
+        ? read.done.options.issue
+        : read;
+    };
+    await offeredModels(live, tendy, ["something-else"]);
+    expect(await issue()).not.toBeNull();
+    expect(heard()).toBe(false);
+    await offeredModels(live, tendy, releases);
+    expect(await until(async () => heard(), Boolean)).toBe(true);
+  } finally {
+    await live.stop();
+  }
+});

@@ -5,6 +5,8 @@ import {
   Effort,
   ModelId,
   ProgramName,
+  providerId,
+  separateFrom,
   type ModelOptions,
   type ProviderChoice,
   AWAITS_A_CHOICE,
@@ -338,4 +340,76 @@ test("Use default on a model chosen while work waited leaves nothing waiting", a
     fireEvent.click(view.getByRole("button", { name: "Use default" }));
   });
   expect(writes).toEqual([[]]);
+});
+
+test("a release a locked key lists in one region can be chosen, and an older saved name shows as its model", async () => {
+  const regional = {
+    ...models[0]!,
+    id: ModelId.spelled("gateway/anthropic/us/claude-opus-5-6"),
+  };
+  const [subscription, metered] = opts.providers.connections;
+  const options: ModelOptions = {
+    ...opts,
+    providers: {
+      ...opts.providers,
+      defaults: { model: null, effort: null, lock: null },
+      connections: [subscription!, { ...metered!, offers: [regional] }],
+    },
+    available: [
+      opts.available[0]!,
+      { ...opts.available[1]!, models: [regional.id] },
+    ],
+  };
+  const { view, writes, press } = open(
+    { model: null, effort: null, lock },
+    options,
+  );
+  const row = view
+    .getAllByRole("button", { name: /Claude Opus 5.6/ })
+    .find((one) => one.textContent?.includes("Anthropic"))!;
+  expect(row.hasAttribute("disabled")).toBe(false);
+  fireEvent.click(row);
+  await press("Save");
+  expect(writes).toEqual([{ model: opus, effort: null, lock }]);
+  cleanup();
+  const older = open(
+    {
+      model: separateFrom(providerId(opts.machine, subscription!), models[0]!),
+      effort: null,
+      lock: null,
+    },
+    opts,
+  ).view;
+  expect(
+    older
+      .getByRole("button", { name: /^Claude Opus 5.6/ })
+      .getAttribute("aria-pressed"),
+  ).toBe("true");
+});
+
+test("Subscriptions first at Home is saved as a choice even when Home had none", async () => {
+  const writes: ModelDefault[][] = [];
+  const view = render(
+    <ModelDefaults
+      options={opts}
+      roles={[]}
+      name="Home"
+      held={false}
+      own={[]}
+      write={async (rows) => {
+        writes.push([...rows]);
+        return null;
+      }}
+    />,
+    { wrapper: Timed },
+  );
+  fireEvent.click(view.getByRole("button", { name: "Change model for Home" }));
+  fireEvent.click(view.getByRole("button", { name: /^Provider/ }));
+  fireEvent.click(view.getByRole("button", { name: /Subscriptions first/ }));
+  await act(async () => {
+    fireEvent.click(view.getByRole("button", { name: "Save" }));
+  });
+  expect(writes).toEqual([
+    [{ role: null, model: null, effort: null, lock: null }],
+  ]);
 });

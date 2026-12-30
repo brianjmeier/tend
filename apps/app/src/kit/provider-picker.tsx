@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import {
   groupModels,
+  groupOf,
   connectionOffer,
   providerSelection,
   awaitsAChoice,
@@ -13,6 +14,7 @@ import {
   type ModelOptions,
   type MapCard,
   type ModelGroup,
+  type ModelId,
   type ProviderLock,
   type ModelAccount,
 } from "../../../../packages/protocol/src/index";
@@ -117,7 +119,7 @@ export function ProviderPicker({
     defaults,
   );
   const rows = useMemo(() => catalogRows(options), [options]);
-  const selected = rows.find((r) => r.id === model);
+  const selected = groupOf(rows, model, info.matches);
   const filtered = rows.filter((row) =>
     [row.name, row.id, makerFor(row), ...row.offers.map((o) => o.offer.id)]
       .join(" ")
@@ -134,17 +136,17 @@ export function ProviderPicker({
     l.machine === options.machine &&
     sameModelAccount(a, l.account) &&
     connectionFor(a)?.instance === l.instance;
-  const can = (live: ModelAccount, row: ModelGroup, level = effort) => {
+  const can = (live: ModelAccount, wanted: ModelId, level = effort) => {
     const connection = connectionFor(live.account);
-    return (
-      !!connection &&
-      row.offers.some(
-        ({ provider, offer }) =>
-          providerId(options.machine, connection) === provider &&
-          live.models.includes(offer.id) &&
-          (!level || offer.efforts.includes(level)),
-      )
-    );
+    const offered =
+      connection &&
+      connectionOffer(
+        connection,
+        options.machine,
+        { model: wanted, effort: level, lock: null },
+        info.matches,
+      );
+    return !!offered?.model && live.models.includes(offered.model);
   };
   const next =
     !draft && !scope
@@ -203,7 +205,7 @@ export function ProviderPicker({
           ? "Home default"
           : "From garden");
   const standard =
-    rows.find((r) => r.id === defaults.model)?.name ?? defaults.model;
+    groupOf(rows, defaults.model, info.matches)?.name ?? defaults.model;
   const effortRow = selected?.efforts.length ? (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <span className="text-ui font-medium">Effort</span>
@@ -265,7 +267,7 @@ export function ProviderPicker({
           {options.available.map((live) => {
             const item = providerWords(options, live.account);
             const current = !!pick.lock && meets(live.account, pick.lock);
-            const missing = !!model && (!selected || !can(live, selected));
+            const missing = !!model && !can(live, model);
             return (
               <button
                 key={providerId(options.machine, {
@@ -327,7 +329,7 @@ export function ProviderPicker({
           )}
           <div role="group" aria-label="Model" className="min-w-0">
             {visible.slice(0, limit).map((row) => {
-              const active = row.id === model;
+              const active = row === selected;
               const distinct = row.id.startsWith("separate.")
                 ? info.connections.find(
                     (c) =>
@@ -336,7 +338,8 @@ export function ProviderPicker({
                   )
                 : null;
               const usable = options.available.some(
-                (a) => (!lock || meets(a.account, lock)) && can(a, row, null),
+                (a) =>
+                  (!lock || meets(a.account, lock)) && can(a, row.id, null),
               );
               return (
                 <button

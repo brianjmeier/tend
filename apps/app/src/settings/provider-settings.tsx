@@ -13,6 +13,8 @@ import {
   type ModelMatch,
   type ModelOptions,
   type RoleId,
+  groupOf,
+  type ModelId,
 } from "../../../../packages/protocol/src/index";
 import { FIELD } from "../kit/field";
 import {
@@ -47,6 +49,8 @@ export function ModelDefaults({
   const [editing, edit] = useState<RoleId | null | undefined>();
   const [notice, say] = useState<Notice | null>(null);
   const catalog = catalogRows(options);
+  const nameOf = (model: ModelId) =>
+    groupOf(catalog, model, options.providers.matches)?.name ?? model;
   const title = (id: RoleId | null) =>
     id === null ? name : (roles.find((r) => r.value === id)?.label ?? id);
   const describe = (row: ModelDefault) => {
@@ -59,9 +63,7 @@ export function ModelDefaults({
     const { lock } = providerSelection(row, EMPTY_PROVIDER_CHOICE);
     const locked = lock ? providerWords(options, lock.account) : null;
     return [
-      row.model
-        ? (catalog.find((m) => m.id === row.model)?.name ?? row.model)
-        : null,
+      row.model ? nameOf(row.model) : null,
       row.effort,
       locked ? "Locked to " + locked.name : null,
     ]
@@ -97,9 +99,7 @@ export function ModelDefaults({
                 : role
                   ? "Uses garden default"
                   : inherited?.model
-                    ? "From parent · " +
-                      (catalog.find((r) => r.id === inherited.model)?.name ??
-                        inherited.model)
+                    ? "From parent · " + nameOf(inherited.model)
                     : "Program default"}
             </p>
           </div>
@@ -149,7 +149,7 @@ export function ModelDefaults({
                   ...own.filter((r) => r.role !== role),
                   ...(next
                     ? [{ ...next, role }]
-                    : awaitsAChoice(row ?? parent)
+                    : role === null || awaitsAChoice(row ?? parent)
                       ? [{ ...EMPTY_PROVIDER_CHOICE, role }]
                       : []),
                 ])

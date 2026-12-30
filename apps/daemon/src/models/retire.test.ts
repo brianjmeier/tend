@@ -521,7 +521,11 @@ test("a saved program default is cleared to no model, and a lock beside it stays
       }),
     ),
   ).toEqual({
-    "settings/home": {},
+    "settings/home": {
+      "models.defaults": [
+        { role: null, model: null, effort: null, lock: null },
+      ],
+    },
     "models/tendies/t-ash": { pin: null },
     "models/tendies/t-ivy": pin({
       kind: "choice",

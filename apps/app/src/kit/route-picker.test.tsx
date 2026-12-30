@@ -144,3 +144,23 @@ test("effort commands cannot borrow an offer from another provider or freeze an 
       ?.choose(high),
   ).toEqual({ model, effort: high, lock: null });
 });
+test("changing effort while a chosen release runs on a regional listing keeps the release", () => {
+  const [own] = options.providers.connections;
+  const regional = ModelId.spelled("gateway/anthropic/us/claude-opus-4-6");
+  const controls = modelControls({
+    ...read,
+    options: {
+      ...options,
+      providers: {
+        ...options.providers,
+        defaults: { model, effort: null, lock: null },
+        connections: [
+          { ...own!, offers: [{ ...own!.offers[0]!, id: regional }] },
+        ],
+      },
+    },
+  });
+  const effort = controls.effort({ ...current, model: regional }, regional);
+  expect(effort?.stale).toBe(false);
+  expect(effort?.choose(high)).toEqual({ model, effort: high, lock: null });
+});

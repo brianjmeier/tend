@@ -1547,7 +1547,7 @@ const composeIn = async (
       ]),
     ask: (entry, signal) =>
       programOf(adapters, made, entry).models(signal, entry.credential),
-    updated: () => routed?.released(),
+    updated: () => providersHeard(),
     report,
   });
   catalogued = keptCatalogs;
@@ -1723,7 +1723,7 @@ const composeIn = async (
             ),
           );
         if (garden) await keptCatalogs.again(garden.id, account.program);
-        following.released();
+        providersHeard();
       },
       removeAccount: async (account) => {
         const removed = await choices.removeAccount(account);
@@ -1891,6 +1891,10 @@ const composeIn = async (
     if (!routed) return;
     for (const run of ran.all())
       if (!run.ended) checkProvider(run.tendy, run.plan.route);
+    providersHeard();
+  };
+  const providersHeard = () => {
+    if (!routed) return;
     routed.released();
     void settleWaitingNow()
       .then((freed) => {
@@ -5021,7 +5025,7 @@ const composeIn = async (
       const answer = await keysHere.add(input);
       if (answer.kind === "done") {
         keptCatalogs.heard();
-        following.released();
+        providersHeard();
       }
       return answer;
     }),

@@ -2,6 +2,7 @@ import {
   connectionOffer,
   providerSelection,
   providerDefaults,
+  answersTo,
   modelIdentity,
   providerId,
   isProgramDefault,
@@ -132,14 +133,12 @@ export function resolveProviders(input: ProviderInputs) {
       const id = providerId(machine, { account, instance });
       const offers = why
         ? []
-        : listed.filter(
-            (m) =>
-              !blocked({ ...account, model: m.id, effort: null }) &&
-              !blocked({
-                ...account,
-                model: modelIdentity(account.program, m, matches, id),
-                effort: null,
-              }),
+        : listed.filter((m) =>
+            [
+              m.id,
+              modelIdentity(account.program, m, matches, id),
+              ...answersTo(account.program, m, matches, id),
+            ].every((model) => !blocked({ ...account, model, effort: null })),
           );
       const preferred = listed.find((m) => m.preferred);
       const defaultAllowed =

@@ -271,10 +271,8 @@ const cleared = (
     if (read.kind === "refused") return [row];
     if (awaitsAChoice(read.value)) return settled() ? [] : [row];
     const { value } = read;
-    if (value.model !== null && isDefault(value.model)) {
-      const plain = { ...withoutStandIn(value), model: null, effort: null };
-      return plain.lock ? [plain] : [];
-    }
+    if (value.model !== null && isDefault(value.model))
+      return [{ ...withoutStandIn(value), model: null, effort: null }];
     return [withoutStandIn(value) === value ? row : { ...value, lock: null }];
   });
   return left.length === rows.length &&

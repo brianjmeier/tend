@@ -69,7 +69,7 @@ const claudeId = (family: string, major: string, minor?: string): ModelId =>
 
 export function releaseId(id: ModelId): ModelId {
   const anthropic =
-    /^(?:(?:[^/]+\/)*anthropic\/)?claude-(opus|sonnet|haiku|fable)-(\d{1,2})(?:[.-](\d{1,2}))?$/i.exec(
+    /^(?:(?:[^/]+\/)*anthropic\/)?claude-(opus|sonnet|haiku|fable)-(\d{1,2})(?:[.-](\d+))?$/i.exec(
       id,
     );
   if (anthropic) return claudeId(anthropic[1]!, anthropic[2]!, anthropic[3]);
@@ -78,14 +78,19 @@ export function releaseId(id: ModelId): ModelId {
   return openai ? ModelId.spelled(openai[1]!.toLowerCase()) : id;
 }
 
-const releaseServed = (id: ModelId): ModelId => {
-  const path = id.split("/");
-  const model = path.pop()!;
-  const maker = path.find((part) => /^(?:anthropic|openai)$/i.test(part));
-  return maker === undefined
-    ? id
-    : releaseId(ModelId.spelled(`${maker}/${model}`));
-};
+const REGION =
+  /^(?:global|us|eu|uk|apac|(?:us|eu|ap|ca|sa|me|af|asia|europe)-[a-z]+-?\d+)$/i;
+
+const releaseServed = (id: ModelId): ModelId =>
+  releaseId(
+    ModelId.spelled(
+      id.replace(
+        /((?:^|\/)(?:anthropic|openai)\/)([^/]+)\/(?=[^/]+$)/i,
+        (path, maker: string, region: string) =>
+          REGION.test(region) ? maker : path,
+      ),
+    ),
+  );
 
 export function reportedIdentity(m: ModelOffer): ModelId {
   const alias =
@@ -102,7 +107,12 @@ export const isProgramDefault = (m: ModelOffer): boolean =>
 
 export function compatibleAlias(offer: ModelOffer, target: ModelId): boolean {
   const identity = reportedIdentity(offer);
-  if (identity === target || releaseServed(offer.id) === target) return true;
+  if (
+    identity === target ||
+    identity === releaseServed(target) ||
+    releaseServed(offer.id) === target
+  )
+    return true;
   if (
     identity !== offer.id ||
     /\d+[.-]\d+|\d{8}|\[|:latest|^(?:default|latest)$/.test(identity)
@@ -118,15 +128,23 @@ export function compatibleAlias(offer: ModelOffer, target: ModelId): boolean {
   );
 }
 
+const reviewOf = (
+  program: ProgramName,
+  m: ModelOffer,
+  matches: readonly ModelMatch[],
+  provider: string,
+): ModelMatch | undefined =>
+  matches.find(
+    (r) => r.provider === provider && r.program === program && r.id === m.id,
+  );
+
 export function modelIdentity(
   program: ProgramName,
   m: ModelOffer,
   matches: readonly ModelMatch[] = [],
   provider: string = program,
 ): ModelId {
-  const review = matches.find(
-    (r) => r.provider === provider && r.program === program && r.id === m.id,
-  );
+  const review = reviewOf(program, m, matches, provider);
   const pending = () =>
     ModelId.spelled("review." + markOf([provider, m.id, matchEvidence(m)]));
   if (review && review.evidence !== matchEvidence(m)) return pending();
@@ -204,6 +222,38 @@ export function groupModels(
   return [...rows.values()];
 }
 
+export function answersTo(
+  program: ProgramName,
+  m: ModelOffer,
+  matches: readonly ModelMatch[],
+  provider: string,
+): readonly ModelId[] {
+  const identity = modelIdentity(program, m, matches, provider);
+  if (identity.startsWith("review.")) return [];
+  if (reviewOf(program, m, matches, provider)) return [identity];
+  const served = releaseServed(m.id);
+  return [
+    identity,
+    separateFrom(provider, m),
+    ...(served === m.id ? [] : [served]),
+  ];
+}
+
+export const groupOf = (
+  groups: readonly ModelGroup[],
+  model: ModelId | null,
+  matches: readonly ModelMatch[],
+): ModelGroup | null =>
+  groups.find((group) => group.id === model) ??
+  groups.find((group) =>
+    group.offers.some(
+      ({ program, provider, offer }) =>
+        model !== null &&
+        answersTo(program, offer, matches, provider).includes(model),
+    ),
+  ) ??
+  null;
+
 export function exactOffer(
   program: ProgramName,
   offers: readonly ModelOffer[],
@@ -212,20 +262,13 @@ export function exactOffer(
   matches: readonly ModelMatch[] = [],
   provider: string = program,
 ): ModelOffer | null {
-  if (model.startsWith("review.")) return null;
-  const able = offers.filter((m) => !effort || m.efforts.includes(effort));
-  const match = (m: ModelOffer) =>
-    modelIdentity(program, m, matches, provider) === model;
-  const keptApart = (m: ModelOffer) =>
-    matches.some(
-      (r) => r.provider === provider && r.program === program && r.id === m.id,
-    );
+  const answering = offers
+    .filter((m) => !effort || m.efforts.includes(effort))
+    .map((m) => ({ m, names: answersTo(program, m, matches, provider) }))
+    .filter(({ names }) => names.includes(model));
+  const same = answering.filter(({ names }) => names[0] === model);
   return (
-    able.find((m) => m.id === model && match(m)) ??
-    able.find(match) ??
-    able.find((m) => separateFrom(provider, m) === model) ??
-    able.find((m) => releaseServed(m.id) === model && !keptApart(m)) ??
-    null
+    (same.find(({ m }) => m.id === model) ?? same[0] ?? answering[0])?.m ?? null
   );
 }
 
@@ -278,29 +321,24 @@ export const awaitsAChoice = (choice: ProviderChoice | null): boolean =>
 const standsIn = (lock: ProviderChoice["lock"]): boolean =>
   sameJson(lock, AWAITS_A_CHOICE.lock);
 
-export const withoutStandIn = <C extends ProviderChoice>(choice: C): C =>
-  standsIn(choice.lock) && choice.model !== null
-    ? { ...choice, lock: null }
-    : choice;
-
 const chosen = <C extends ProviderChoice>(choice: C, settled: boolean): C =>
   standsIn(choice.lock) && (settled || choice.model !== null)
     ? { ...choice, lock: null }
     : choice;
+
+export const withoutStandIn = <C extends ProviderChoice>(choice: C): C =>
+  chosen(choice, false);
 
 export const providerSelection = (
   own: ProviderChoice | null,
   base: ProviderChoice,
 ): ProviderChoice => {
   const model = own?.model ?? base.model;
-  return chosen(
-    {
-      model,
-      effort: own?.model ? own.effort : base.effort,
-      lock: own?.lock ?? base.lock,
-    },
-    false,
-  );
+  return withoutStandIn({
+    model,
+    effort: own?.model ? own.effort : base.effort,
+    lock: own?.lock ?? base.lock,
+  });
 };
 
 export function providerDefaults(

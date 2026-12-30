@@ -2,6 +2,7 @@ import type { Read } from "../serve/index";
 import {
   decodeWith,
   modelOptions,
+  isProgramDefault,
   modelIdentity,
   providerId,
   matchEvidence,
@@ -40,14 +41,16 @@ export function offeredPrograms(machine: string, reply: Read<Answer>) {
         accounts: connections.map((c) => c.account.credential),
         models: connections.flatMap((connection) => {
           const provider = providerId(machine, connection);
-          return connection.offers.map((m) => ({
-            id: modelIdentity(entry.name, m, providers.matches, provider),
-            name: m.name,
-            efforts: m.efforts,
-            provider,
-            offer: m.id,
-            evidence: matchEvidence(m),
-          }));
+          return connection.offers
+            .filter((m) => !isProgramDefault(m))
+            .map((m) => ({
+              id: modelIdentity(entry.name, m, providers.matches, provider),
+              name: m.name,
+              efforts: m.efforts,
+              provider,
+              offer: m.id,
+              evidence: matchEvidence(m),
+            }));
         }),
       };
     }),

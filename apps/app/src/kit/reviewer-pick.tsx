@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   EMPTY_PROVIDER_CHOICE,
   type ProviderChoice,
+  groupOf,
 } from "../../../../packages/protocol/src/index";
 import { fromPress } from "./dropdown";
 import {
@@ -46,8 +47,8 @@ export function ReviewerPick({
   const label =
     options && chosen
       ? [
-          catalogRows(options).find((c) => c.id === chosen.model)?.name ??
-            chosen.model,
+          groupOf(catalogRows(options), chosen.model, options.providers.matches)
+            ?.name ?? chosen.model,
           chosen.effort,
           chosen.lock ? providerWords(options, chosen.lock.account).name : null,
         ]

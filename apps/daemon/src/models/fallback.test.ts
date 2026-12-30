@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   Effort,
   groupModels,
+  groupOf,
   matchEvidence,
   ModelId,
   ProgramName,
@@ -63,9 +64,11 @@ const entries = [
   ...programConnections(CLAUDE, "subscription", [work], () => claudeModels),
   ...programConnections(PI, "managed", [], () => piModels),
 ];
+type Inputs = Parameters<typeof resolveProviders>[0];
 const plan = (
   choice: Partial<ProviderChoice>,
-  matches: Parameters<typeof resolveProviders>[0]["matches"] = [],
+  matches: Inputs["matches"] = [],
+  given: Partial<Inputs> = {},
 ) =>
   resolveProviders({
     machine: "mac",
@@ -79,6 +82,7 @@ const plan = (
     restriction: () => null,
     ban: () => null,
     fence: ANYTHING,
+    ...given,
   });
 const order = (...of: Parameters<typeof plan>) =>
   plan(...of).routes.map(({ program, credential, model }) => [
@@ -143,7 +147,76 @@ describe("falling back from Claude Code to Pi", () => {
       evidence: matchEvidence(piModels[1]!),
       model: null,
     };
-    expect(order({ model: opus }, [apart])).toHaveLength(2);
+    for (const rule of [apart, { ...apart, evidence: "before it changed" }])
+      expect(order({ model: opus }, [rule])).toHaveLength(2);
+  });
+
+  const ownPi = providerId("mac", {
+    account: { program: PI, credential: { kind: "own" } },
+    instance: null,
+  });
+  const onPi = (...models: ModelOffer[]) => ({
+    entries: programConnections(PI, "managed", [], () => models),
+  });
+  const chosen = (id: string) => ({ model: ModelId.spelled(id) });
+
+  test("a dated release runs on a gateway that lists it, plainly or in one region", () => {
+    const dated = "claude-opus-4-20250514";
+    for (const path of ["anthropic/", "gateway/anthropic/eu/"])
+      expect(
+        order(chosen(dated), [], onPi(listed(path + dated, "Opus 4"))),
+      ).toEqual([["pi", "own", path + dated]] as never);
+  });
+
+  test("a listing that waits for review, or whose path names no region, is not used for the release", () => {
+    for (const id of [
+      "gateway/anthropic/prod/claude-opus-5-5",
+      "gateway/anthropic/ft/claude-opus-5-5",
+      "gateway/anthropic/us/mine/claude-opus-5-5",
+    ])
+      expect(order({ model: opus }, [], onPi(listed(id, "Opus 5.5")))).toEqual(
+        [],
+      );
+  });
+
+  test("a match made by hand to a gateway's listing keeps both sign-ins after the program names its release", () => {
+    const alias = claudeModels[1]!;
+    const regional = "gateway/anthropic/us/claude-opus-5-6";
+    const matched = {
+      program: CLAUDE,
+      provider: providerId("mac", {
+        account: { program: CLAUDE, credential: { kind: "own" } },
+        instance: null,
+      }),
+      id: alias.id,
+      evidence: matchEvidence(alias),
+      model: ModelId.spelled(regional),
+    };
+    expect(
+      order(chosen(regional), [matched], {
+        entries: [
+          ...programConnections(CLAUDE, "subscription", [], () => [alias]),
+          ...onPi(listed(regional, "Opus 5.6")).entries,
+        ],
+      }),
+    ).toEqual([
+      ["claude-code", "own", "opus"],
+      ["pi", "own", regional],
+    ] as never);
+  });
+
+  test("a ban holds under every name its model can be chosen by", () => {
+    const model = piModels[1]!;
+    for (const banned of [viaPi, opus, separateFrom(ownPi, model)])
+      expect(
+        order({ model: opus }, [], {
+          ...onPi(model),
+          ban: (route) =>
+            route.model === banned
+              ? { kind: "banned", why: "Not this one" }
+              : null,
+        } as Partial<Inputs>),
+      ).toEqual([]);
   });
 
   test("a program's default saved from one account's list means each program's own default", () => {
@@ -154,6 +227,19 @@ describe("falling back from Claude Code to Pi", () => {
     expect(order({ model: saved, effort: HIGH })).toEqual(order({}));
     expect(order({})).toHaveLength(3);
   });
+});
+
+test("a choice saved under an older name finds the row it now belongs to", () => {
+  const provider = "mac";
+  const groups = groupModels([
+    { program: CLAUDE, provider, models: claudeModels },
+    { program: PI, models: piModels },
+  ]);
+  const sonnet = claudeModels[3]!;
+  const row = (model: ModelId) => groupOf(groups, model, [])?.id ?? null;
+  expect(row(separateFrom(provider, sonnet))).toBe(sonnet.id);
+  expect(row(opus)).toBe(opus);
+  expect(row(ModelId.spelled("claude-opus-4-1"))).toBeNull();
 });
 
 test("the newest models are offered by their release, and a program's default is not offered as a model", () => {

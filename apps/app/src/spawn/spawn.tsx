@@ -12,6 +12,7 @@ import {
   type ProviderChoice,
   type RoleId,
   type StartWorks,
+  groupOf,
 } from "../../../../packages/protocol/src/index";
 import {
   NEW_TENDY,
@@ -352,8 +353,11 @@ export function SpawnComposer({
   const words =
     options && effective?.model
       ? [
-          catalogRows(options).find((row) => row.id === effective.model)
-            ?.name ?? effective.model,
+          groupOf(
+            catalogRows(options),
+            effective.model,
+            options.providers.matches,
+          )?.name ?? effective.model,
           effective.effort,
         ]
           .filter(Boolean)
