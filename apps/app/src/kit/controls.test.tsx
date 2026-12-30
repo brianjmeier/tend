@@ -3,10 +3,12 @@ import "../../test-support/dom";
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { Timed } from "../../test-support/descriptions/seen";
+import { computedStyleOf, DESKTOP_LIGHT } from "../../test-support/drawn-style";
 import { NumberField } from "./number-field";
 import { pressClass, StateDot } from "./primitives";
 import { Segmented } from "./segmented";
 import { Switch } from "./switch";
+import { WAITS } from "./waits";
 import { GlyphPress, glyphPressClass } from "./glyph-press";
 
 afterEach(cleanup);
@@ -133,6 +135,24 @@ describe("the state dot", () => {
       dot.className.includes("border-waits"),
       dot.className.includes("amber"),
     ]).toEqual([true, true, false]);
+  });
+
+  test("only a dot that needs you is drawn: work and rest leave its place empty, and the waiting dot wears all of the one look for what waits on you, its fill in forced colours too", () => {
+    const drawn = (["working", "resting", "needs"] as const).map((state) => {
+      const view = render(<StateDot state={state} size={8} className="" />);
+      const dot = view.container.querySelector(`[data-state=${state}]`)!;
+      const seen = [
+        computedStyleOf(dot, DESKTOP_LIGHT).get("visibility") ?? "visible",
+        dot.className.includes(WAITS.dot),
+      ];
+      view.unmount();
+      return seen;
+    });
+    expect(drawn).toEqual([
+      ["hidden", false],
+      ["hidden", false],
+      ["visible", true],
+    ]);
   });
 });
 

@@ -53,10 +53,10 @@ const DISABLED = "disabled:cursor-default disabled:opacity-40";
 
 export type DotState = "working" | "needs" | "resting";
 
-const SILENT = "border-transparent bg-transparent";
+export const SILENT = "invisible";
 
 const DOT_LOOK: Readonly<Record<DotState, string>> = {
-  working: "border-green bg-green",
+  working: SILENT,
   needs: WAITS.dot,
   resting: SILENT,
 };
@@ -80,7 +80,6 @@ export function StateDot({
     <span
       aria-hidden="true"
       data-state={state}
-      data-silent={DOT_LOOK[state] === SILENT ? "" : undefined}
       className={cx(
         "inline-block flex-none rounded-full border-[1.5px]",
         DOT_LOOK[state],

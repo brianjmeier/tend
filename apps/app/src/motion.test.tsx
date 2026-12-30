@@ -12,6 +12,7 @@ import { Fold } from "./kit/fold";
 import { Switch } from "./kit/switch";
 import { POPUP } from "./kit/menu";
 import { pressClass } from "./kit/primitives";
+import { WAITS } from "./kit/waits";
 import { SURFACE } from "./descriptions/parts/overlay/covering";
 import {
   bedAsking,
@@ -387,12 +388,16 @@ describe("the sidebar's sprout", () => {
         },
       )
     )
-      .build(["leaf"])
+      .build(["leaf", ...WAITS.dot.split(" ")])
       .replaceAll(/\s+/g, " ");
-    const forced = sheet.slice(sheet.indexOf("@media (forced-colors: active)"));
+    const forced = sheet.slice(
+      sheet.indexOf(
+        '@media (forced-colors: active) { & > [data-part="sprout"]',
+      ),
+    );
     expect([
-      /^@media \(forced-colors: active\) \{ &?\.?[^{]*> \[data-mark="waits"\] \{ forced-color-adjust: none; background-color: Highlight; \}/.test(
-        forced,
+      /@media \(forced-colors: active\) \{[^@]*\\\[Highlight\\\] \{ background-color: Highlight; \}[^@]*-none \{ forced-color-adjust: none; \}/.test(
+        sheet,
       ),
       /^@media \(forced-colors: active\) \{[^@]*> \[data-part="sprout"\] \{ forced-color-adjust: none; \}/.test(
         forced,

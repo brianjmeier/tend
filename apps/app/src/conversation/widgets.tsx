@@ -6,7 +6,7 @@ import type {
 } from "../../../../packages/protocol/src/index";
 import { cx, Icon } from "../kit/icons";
 import { CAUTION_MARK } from "../kit/waits";
-import { FOCUS_RING, Press } from "../kit/primitives";
+import { FOCUS_RING, Press, SILENT } from "../kit/primitives";
 
 export type LineState =
   "working" | "settled" | "queued" | "returned" | "broken" | "warns";
@@ -92,10 +92,10 @@ export const readWidgetHeading = (lines: readonly string[]): WidgetReading => {
 };
 
 const DOT_LOOK: Readonly<Record<LineState, string>> = {
-  working: "rounded-full border-[1.5px] border-green bg-green",
+  working: SILENT,
   settled: "rounded-full border-[1.5px] border-line-strong bg-line-strong",
   queued: "rounded-full border-[1.5px] border-green bg-transparent",
-  returned: "rounded-full border-[1.5px] border-transparent bg-transparent",
+  returned: SILENT,
   broken: "rounded-full border-[1.5px] border-red bg-red",
   warns: CAUTION_MARK,
 };

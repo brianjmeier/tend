@@ -842,13 +842,13 @@ function GardenLine(props: LineProps) {
             pose={POSE_OF[pressing]}
             ahead={null}
           />
-          {pressing === "idle" ? null : (
+          {pressing === "needs" ? (
             <StateDot
-              state={ROW_STATE[pressing]}
+              state="needs"
               size={6}
               className="absolute -right-[2px] top-0"
             />
-          )}
+          ) : null}
         </span>
         <span className="ml-[6px] min-w-0 flex-1 [overflow-wrap:anywhere] text-ui font-medium text-ink">
           <NameInPlace
