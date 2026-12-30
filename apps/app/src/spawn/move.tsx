@@ -1,3 +1,4 @@
+import { Select } from "../kit/select";
 import { useState } from "react";
 import type { Acts, TendyRowHead } from "../../../../packages/view/src/index";
 import { Icon } from "../kit/icons";
@@ -41,21 +42,17 @@ export function MoveGarden({
         }
       }}
     >
-      <label className="flex min-w-0 flex-[1_1_9rem] flex-col gap-1">
+      <div className="flex min-w-0 flex-[1_1_9rem] flex-col gap-1">
         Garden
-        <select
+        <Select
           autoFocus
+          label="Garden"
           className={FIELD}
           value={chosen}
-          onChange={(event) => setChosen(event.target.value)}
-        >
-          {row.moves.parents.map(({ value, label }) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
+          options={row.moves.parents}
+          onChoose={setChosen}
+        />
+      </div>
       <label className="flex min-w-0 flex-[2_1_12rem] flex-col gap-1">
         Why
         <input

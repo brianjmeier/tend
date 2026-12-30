@@ -1374,6 +1374,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "settings.changeOn": machine("devbox"),
   "accounts.list": machine("mac"),
   "accounts.add": machine("mac"),
+  "accounts.providers": machine("mac"),
   "accounts.addKey": machine("mac"),
   "accounts.remove": machine("mac"),
   "accounts.retryable": machine("mac"),

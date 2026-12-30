@@ -105,7 +105,10 @@ const pickOf = (program: Program, on: boolean): PickEntry => ({
 const HOMES = "/Users/you/Library/Application Support/dev.tend/homes";
 
 const ACCOUNTS: Readonly<
-  Record<string, Pick<ProgramAccounts, "takes" | "signsIn" | "accounts">>
+  Record<
+    string,
+    Pick<ProgramAccounts, "keys" | "takes" | "signsIn" | "accounts">
+  >
 > = {
   "claude-code": {
     takes: "home",
@@ -122,6 +125,14 @@ const ACCOUNTS: Readonly<
     ],
   },
   pi: {
+    keys: [
+      {
+        program: ProgramName.spelled("pi"),
+        tag: "deepseek",
+        label: "deepseek",
+        endpoint: "https://proxy.example.com/v1",
+      },
+    ],
     takes: "tag",
     signsIn: "none",
     accounts: [
@@ -242,6 +253,7 @@ export const BRING: Scene = {
       "machines.hosts": () => answered([]),
       "downloads.list": () => answered([]),
       "palette.history": () => answered(NO_PALETTE_HISTORY),
+      "accounts.providers": () => answered({ keys: null, providers: [] }),
       "accounts.list": () =>
         answered(
           added().map(({ program }) => ({

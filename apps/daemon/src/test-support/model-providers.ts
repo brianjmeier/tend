@@ -14,7 +14,7 @@ export const providersOn = (
     programs.flatMap((name) =>
       programConnections(
         ProgramName.spelled(name),
-        "subscription",
+        { kind: "one", billing: "subscription" },
         accounts,
         () => [],
       ),

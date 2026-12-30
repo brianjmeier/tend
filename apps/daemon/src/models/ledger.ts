@@ -1,6 +1,8 @@
 import {
   accountQuota,
+  programHolds,
   retryableQuota,
+  SIGNED_OUT_WINDOW,
   spendingLimit,
   type AccountSpent,
   type At,
@@ -64,6 +66,7 @@ export type CredentialSetup = {
   readonly resets: readonly Reset[];
   readonly api?: {
     readonly label: string;
+    readonly provider: string | null;
     readonly endpoint: string;
     readonly executable: string;
   };
@@ -137,10 +140,20 @@ export const withMark = (
   mark,
 ];
 
-export const freeAt = (ledger: Ledger, account: Account): Free | null => {
-  const held = ledger.marks.filter((mark) =>
-    sameAccount(mark.account, account),
+export const marksHolding = (
+  marks: readonly Mark[],
+  account: Account,
+): readonly Mark[] =>
+  marks.filter(
+    (mark) =>
+      sameAccount(mark.account, account) ||
+      (mark.account.program === account.program &&
+        mark.account.credential.kind === "own" &&
+        programHolds(account.credential)),
   );
+
+export const freeAt = (ledger: Ledger, account: Account): Free | null => {
+  const held = marksHolding(ledger.marks, account);
   const ends = held.flatMap((mark) =>
     mark.until === null ? [] : [{ at: msOf(mark.until), end: mark.end }],
   );
@@ -219,7 +232,7 @@ const declaredEnd = (
   return resetOn(dayOf(last) + DAY_MS);
 };
 
-export const SIGNED_OUT = WindowName.spelled("signed_out");
+export const SIGNED_OUT = WindowName.spelled(SIGNED_OUT_WINDOW);
 const RATE_LIMITED = WindowName.spelled("rate_limited");
 const SPEND_LIMIT = WindowName.spelled("spend_limit");
 
@@ -234,15 +247,7 @@ export const endedBy =
   (mark: Mark): boolean => {
     if (!sameAccount(mark.account, account)) return false;
     if (evidence === "signedIn") return mark.window === SIGNED_OUT;
-    if (mark.until === null || spendingLimit(mark.window, mark.reason))
-      return false;
-    if (evidence === "answered")
-      return (
-        (mark.end === "guessed" && mark.window === "usage") ||
-        accountQuota(mark.window) ||
-        mark.window === RATE_LIMITED
-      );
-    if (evidence.kind === "retry") {
+    if (typeof evidence === "object" && evidence.kind === "retry") {
       const { spent } = evidence;
       return (
         retryableQuota(mark) &&
@@ -251,6 +256,14 @@ export const endedBy =
         mark.reason === spent.reason
       );
     }
+    if (mark.until === null || spendingLimit(mark.window, mark.reason))
+      return false;
+    if (evidence === "answered")
+      return (
+        (mark.end === "guessed" && mark.window === "usage") ||
+        accountQuota(mark.window) ||
+        mark.window === RATE_LIMITED
+      );
     return (
       evidence.window === mark.window &&
       (mark.end === "guessed" || !olderReset(evidence.resets, mark.until))

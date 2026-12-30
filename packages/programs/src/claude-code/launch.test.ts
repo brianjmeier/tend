@@ -537,7 +537,7 @@ describe("the environment of a launch", () => {
 describe("a plan the adapter refuses", () => {
   const can = { ...NONE, fork: true, blockingHook: true };
 
-  test("carries no hook, a hook or a server not named by absolute path, a key tag, or folders that overlap; an account home it takes", () => {
+  test("carries no hook, a hook or a server not named by absolute path, a key, or folders that overlap; an account home it takes", () => {
     expect(refusal(can, plan({ hook: null }))?.kind).toBe("invalid");
     expect(
       refusal(can, plan({ hook: { ...HOOK, command: "bun" } }))?.kind,

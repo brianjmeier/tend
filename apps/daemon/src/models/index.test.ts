@@ -199,7 +199,7 @@ describe("marks and resets", () => {
     ]);
   });
 
-  test("a key tag is added as a key tag, and a removed account is gone with its marks, after a restart", async () => {
+  test("a key is added as a key, and a removed account is gone with its marks, after a restart", async () => {
     const { models, restart } = await bench({
       ...standard(),
       credentials: setupOf(),
@@ -621,7 +621,7 @@ describe("the spent limit a Tendy's conversation shows", () => {
     });
   });
 
-  test("a limit whose end Tend guessed frees at no time and is held with no end known", async () => {
+  test("a limit whose end Tend guessed frees at no time and is held with no reset time given", async () => {
     const { models } = await bench(standard());
     const one = { program: CLAUDE, credential: home("one") };
     await models().mark(one, spentAt(null));
@@ -635,7 +635,7 @@ describe("the spent limit a Tendy's conversation shows", () => {
     ]);
   });
 
-  test("a limit with no known end frees at no time and is held with no end known, and an own sign-in is named by its program", async () => {
+  test("a limit with no known end frees at no time and is held with no reset time given, and an own sign-in is named by its program", async () => {
     const { models } = await bench(standard());
     const own = { program: CLAUDE, credential: { kind: "own" } as Credential };
     const spend: ModelRefusal = { kind: "spend-limit" };
@@ -823,8 +823,18 @@ test.each([
     setup.providers = {
       machine: "local",
       entries: (_, accounts) => [
-        ...programConnections(CLAUDE, "subscription", accounts, () => []),
-        ...programConnections(PI, "managed", accounts, () => []),
+        ...programConnections(
+          CLAUDE,
+          { kind: "one", billing: "subscription" },
+          accounts,
+          () => [],
+        ),
+        ...programConnections(
+          PI,
+          { kind: "one", billing: "managed" },
+          accounts,
+          () => [],
+        ),
       ],
       defaults: () => [],
       matches: () => [],
@@ -948,6 +958,7 @@ const providerBench = async () => {
         account: key,
         resets: [],
         api: {
+          provider: null,
           label: "EU",
           endpoint: "https://eu.example.com",
           executable: "/claude",
@@ -957,7 +968,12 @@ const providerBench = async () => {
     providers: {
       machine: "local",
       entries: (_, accounts) =>
-        programConnections(CLAUDE, "subscription", accounts, () => [offer]),
+        programConnections(
+          CLAUDE,
+          { kind: "one", billing: "subscription" },
+          accounts,
+          () => [offer],
+        ),
       defaults: () => [{ role: null, model, effort: null, lock: null }],
       matches: () => [],
     },
@@ -1139,4 +1155,59 @@ test("work that waits after an update says one choice frees it, and a lock on an
     "This work is locked to a provider on devbox, and this Tendy runs on birchwood. No other provider will be used. Change it under Programs and models in Settings.",
   );
   await b.writer().close();
+});
+
+test("only steering the same unlocked program default survives learning its sign-in mid-turn", async () => {
+  const id = tendy("builder-1");
+  const defaults: ModelDefault[] = [];
+  const offers = [
+    {
+      ...UNSAID,
+      id: ModelId.spelled("acme/large"),
+      name: "Large",
+      preferred: true,
+      efforts: [],
+      defaultEffort: null,
+    },
+  ];
+  const { models } = await bench({
+    ...standard(),
+    credentials: [],
+    providers: {
+      machine: "local",
+      defaults: () => defaults,
+      matches: () => [],
+      entries: () =>
+        programConnections(
+          PI,
+          { kind: "many", how: () => "unknown" },
+          [],
+          () => offers,
+        ),
+    },
+  });
+  const m = models();
+  const previous = route(PI, { kind: "own" }, null);
+  const current = routeOf(m.providerStart(id, BUILDER));
+  expect(current.credential).toEqual(tag("signin.acme"));
+  const steer = (on: Route) => m.canDeliver(id, BUILDER, on, true);
+  expect(steer(previous)).toBe(true);
+  expect(m.canDeliver(id, BUILDER, previous, false)).toBe(false);
+  expect(steer(route(PI, tag("signin.other"), null))).toBe(false);
+  expect(steer(route(PI, tag("api.other"), null))).toBe(false);
+  expect(steer(route(CLAUDE, { kind: "own" }, null))).toBe(false);
+  defaults.push({
+    role: null,
+    model: null,
+    effort: null,
+    lock: {
+      machine: "local",
+      account: accountOf(current),
+      instance: null,
+    },
+  });
+  expect(steer(previous)).toBe(false);
+  expect(steer(current)).toBe(true);
+  await m.mark(accountOf(current), { kind: "signed-out" });
+  expect(steer(current)).toBe(false);
 });

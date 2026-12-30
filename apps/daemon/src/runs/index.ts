@@ -7,7 +7,6 @@ import type {
   Skill,
   TendyId,
 } from "../../../../packages/protocol/src/index";
-import { sameCredential } from "../../../../packages/protocol/src/index";
 import {
   programOf,
   type Adapters,
@@ -22,6 +21,7 @@ import {
 } from "../../../../packages/programs/src/entries";
 import {
   gated,
+  keepsConversation,
   programToolsRefusal,
   sameRoute,
   type Capabilities,
@@ -560,9 +560,7 @@ export const runs = (options: RunsOptions): Runs => {
         : continuing(
             was.token === null ||
               handover.kind === "provider" ||
-              ((was.plan.route.credential.kind === "tag" ||
-                to.credential.kind === "tag") &&
-                !sameCredential(was.plan.route.credential, to.credential))
+              !keepsConversation(was.plan.route, to)
               ? null
               : {
                   token: was.token,

@@ -10,25 +10,18 @@ import type { Files, World } from "../../world/src/index";
 import type { Judge } from "./acp/hook";
 import { antigravity } from "./antigravity/index";
 import * as antigravityHook from "./antigravity/hook";
-import { TAKES as ANTIGRAVITY_TAKES } from "./antigravity/launch";
+import { AUTH as ANTIGRAVITY_AUTH } from "./antigravity/auth";
 import { WHO as ANTIGRAVITY } from "./antigravity/models";
 import { claudeCode } from "./claude-code/index";
-import { TAKES as CLAUDE_CODE_TAKES } from "./claude-code/launch";
+import { AUTH as CLAUDE_CODE_AUTH } from "./claude-code/auth";
 import { WHO as CLAUDE_CODE } from "./claude-code/models";
 import { WHO as OPENCODE } from "./opencode/models";
 import { WHO as PI } from "./pi/models";
-import { TAKES as OPENCODE_TAKES } from "./opencode/launch";
-import { TAKES as PI_TAKES } from "./pi/launch";
+import { AUTH as OPENCODE_AUTH } from "./opencode/auth";
+import { AUTH as PI_AUTH } from "./pi/auth";
 import * as claudeCodeHook from "./claude-code/hook";
 import { KINDS, shownNameOf, type ProgramEntry } from "./entries";
-import type {
-  AdapterKind,
-  HookDoor,
-  Program,
-  Takes,
-  CredentialName,
-} from "./index";
-import type { ApiConnection } from "./claude-code/launch";
+import type { AdapterKind, HookDoor, Program, CredentialName } from "./index";
 import { opencode } from "./opencode/index";
 import * as opencodeHook from "./opencode/hook";
 import { pi } from "./pi/index";
@@ -39,18 +32,16 @@ import {
   type ReadsKnownProjects,
 } from "./project-settings";
 import type { SpentSigns } from "./spent";
+import type { HeldKey, ProgramAuth } from "./auth";
 import * as piHook from "./pi/hook";
 
-export {
-  FOUND_BY_SEARCH,
-  externallyManaged as claudeExternallyManaged,
-} from "./claude-code/launch";
+export { FOUND_BY_SEARCH } from "./claude-code/launch";
 
 export type Made = {
   readonly api?: (
     entry: ProgramEntry,
     name: CredentialName,
-  ) => Promise<ApiConnection | null>;
+  ) => Promise<HeldKey>;
   readonly world: World;
   readonly homes: string;
   readonly spent: SpentSigns;
@@ -65,7 +56,7 @@ export type Adapter = {
   readonly door: HookDoor;
   readonly command: string;
   readonly called: string;
-  readonly takes: Takes;
+  readonly auth: ProgramAuth;
 };
 
 export type Adapters = Readonly<Record<AdapterKind, Adapter>>;
@@ -74,7 +65,12 @@ export const ADAPTERS: Adapters = {
   "claude-code": {
     make: ({ world, homes, spent, api }, entry) =>
       claudeCode(world, {
-        api: api ? (name) => api(entry, name) : undefined,
+        api: api
+          ? async (name) => {
+              const held = await api(entry, name);
+              return held === "unusable" ? null : held;
+            }
+          : undefined,
         name: entry.name,
         executable: entry.executable,
         homes,
@@ -90,11 +86,12 @@ export const ADAPTERS: Adapters = {
     knownProjects: claudeKnownProjects,
     command: "claude",
     called: CLAUDE_CODE,
-    takes: CLAUDE_CODE_TAKES,
+    auth: CLAUDE_CODE_AUTH,
   },
   pi: {
-    make: ({ world, homes, spent }, entry) =>
+    make: ({ world, homes, spent, api }, entry) =>
       pi(world, {
+        api: async (name) => (await api?.(entry, name)) ?? null,
         name: entry.name,
         executable: entry.executable,
         homes,
@@ -110,7 +107,7 @@ export const ADAPTERS: Adapters = {
     knownProjects: knowsNoProjects,
     command: "pi",
     called: PI,
-    takes: PI_TAKES,
+    auth: PI_AUTH,
   },
   opencode: {
     make: ({ world, judge }, entry) =>
@@ -129,7 +126,7 @@ export const ADAPTERS: Adapters = {
     knownProjects: knowsNoProjects,
     command: "opencode",
     called: OPENCODE,
-    takes: OPENCODE_TAKES,
+    auth: OPENCODE_AUTH,
   },
   antigravity: {
     make: ({ world, homes, judge }, entry) =>
@@ -149,7 +146,7 @@ export const ADAPTERS: Adapters = {
     knownProjects: knowsNoProjects,
     command: "agy",
     called: ANTIGRAVITY,
-    takes: ANTIGRAVITY_TAKES,
+    auth: ANTIGRAVITY_AUTH,
   },
 };
 
@@ -164,6 +161,14 @@ export const programOf = (
   made: Made,
   entry: ProgramEntry,
 ): Program => adapters[entry.kind].make(made, entry);
+
+export const authOf = (
+  adapters: Adapters,
+  kind: string,
+): ProgramAuth | null => {
+  const known = KINDS.find((one) => one === kind) ?? null;
+  return known === null ? null : adapters[known].auth;
+};
 
 export const doorOf = (adapters: Adapters, kind: string): HookDoor | null => {
   const known = KINDS.find((one) => one === kind) ?? null;

@@ -204,6 +204,7 @@ const listing = async (
             account,
             instance: null,
             lockable: true,
+            serves: () => true,
             billing:
               account.credential.kind === "tag"
                 ? ("key" as const)

@@ -1,3 +1,4 @@
+import { chooseOption } from "../../../../test-support/select";
 import "../../../../test-support/dom";
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -312,12 +313,12 @@ describe("Region of a drawing, a press drawn in it", () => {
       press("Merge", "pr.merge", { pr: 42 }, ["method"]);
     const { container, redrawn } = pressedWith(drawn(), script);
     await waitFor(() =>
-      expect(container.querySelector("select")).not.toBeNull(),
+      expect(container.querySelector("[role=combobox]")).not.toBeNull(),
     );
     redrawn(drawn());
     redrawn(drawn());
     await waitFor(() =>
-      expect(container.querySelector("select")).not.toBeNull(),
+      expect(container.querySelector("[role=combobox]")).not.toBeNull(),
     );
     expect(asked).toHaveLength(1);
   });
@@ -388,11 +389,12 @@ describe("Region of a drawing, a press drawn in it", () => {
       script,
     );
     await waitFor(() =>
-      expect(container.querySelector("select")).not.toBeNull(),
+      expect(container.querySelector("[role=combobox]")).not.toBeNull(),
     );
-    fireEvent.change(container.querySelector("select")!, {
-      target: { value: "rebase" },
-    });
+    await chooseOption(
+      container.querySelector<HTMLElement>("[role=combobox]")!,
+      "rebase",
+    );
     fireEvent.change(container.querySelector("input[aria-label=note]")!, {
       target: { value: "after review" },
     });
@@ -444,7 +446,7 @@ describe("Region of a drawing, a press drawn in it", () => {
       script,
     );
     await waitFor(() =>
-      expect(container.querySelector("select")).not.toBeNull(),
+      expect(container.querySelector("[role=combobox]")).not.toBeNull(),
     );
     const ringOf = (field: Element) => [
       field.tagName,
@@ -454,11 +456,11 @@ describe("Region of a drawing, a press drawn in it", () => {
     expect(
       [
         ...container.querySelectorAll(
-          "[data-press] select, [data-press] input, [data-press] textarea",
+          "[data-press] [role=combobox], [data-press] input:not([aria-hidden]), [data-press] textarea",
         ),
       ].map(ringOf),
     ).toEqual([
-      ["SELECT", [], false],
+      ["BUTTON", [], false],
       ["INPUT", [], false],
       ["TEXTAREA", [], false],
     ]);

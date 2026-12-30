@@ -10,7 +10,7 @@ test("setup does not lock a program-managed Claude sign-in", () => {
     },
   ];
   for (const billing of ["managed", "subscription"] as const) {
-    const made = firstHome(found, "claude-code", () => billing);
+    const made = firstHome(found, "claude-code", billing);
     if (made.kind !== "ready") throw Error(made.why);
     expect(made.home.settings["gate.reviewer"]).toMatchObject({
       lock:

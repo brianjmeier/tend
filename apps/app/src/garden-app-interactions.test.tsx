@@ -1,3 +1,4 @@
+import { chooseOption } from "../test-support/select";
 import "../test-support/dom";
 import { afterEach, describe, expect, test } from "bun:test";
 import { WINDOW_REACH } from "./kit/offered";
@@ -4155,14 +4156,15 @@ describe("a press on a garden's board reaches the daemon through the page", () =
       script: pressScript,
     });
     await waitFor(() =>
-      expect(headed("Plan").querySelector("select")).not.toBeNull(),
+      expect(headed("Plan").querySelector("[role=combobox]")).not.toBeNull(),
     );
     expect(callsTo(client, "boards.fields")).toEqual([
       { board: { kind: "tendy", tendy: MOSS }, tool: "pr.merge" },
     ]);
-    fireEvent.change(headed("Plan").querySelector("select")!, {
-      target: { value: "rebase" },
-    });
+    await chooseOption(
+      headed("Plan").querySelector<HTMLElement>("[role=combobox]")!,
+      "rebase",
+    );
     await act(async () => fireEvent.click(planButton("Merge")));
     await waitFor(() =>
       expect(callsTo(client, "boards.press")).toEqual([

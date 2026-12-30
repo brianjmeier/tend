@@ -159,6 +159,7 @@ const ran = async (): Promise<Seen> => {
       (answer) =>
         answer.kind !== "refused" || answer.refusal.why !== COMPACTING,
     );
+    expect(steered).toMatchObject({ kind: "done" });
     const rows = await until(
       `${tendy}'s answer to the steered message`,
       async () =>

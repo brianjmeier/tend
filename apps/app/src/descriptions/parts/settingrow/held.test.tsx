@@ -454,7 +454,7 @@ const presetSetting = (): ListedSetting => ({
   ...presetsFixture([]),
   setting: {
     id: DEFAULTS_ID,
-    label: "Model presets",
+    label: "Default models",
     path: [],
     value: [],
     control: {
@@ -509,6 +509,10 @@ test("a proposed garden default is displayed without an account order or a direc
   const row = await heldRow(view, DEFAULTS_ID);
   expect(row.textContent).toContain("gpt-5.4");
   expect(row.textContent).toContain("high");
+  await act(async () => {
+    fireEvent.click(within(row).getByRole("button", { name: "Use default" }));
+  });
+  expect(row.textContent).not.toContain("gpt-5.4");
   expect(client.calls.filter((c) => c.name === "settings.change")).toHaveLength(
     0,
   );
@@ -644,9 +648,7 @@ test("Safety proposed as reviewing where no reviewer is chosen offers the pick, 
   await act(async () =>
     fireEvent.click(within(picker).getByRole("button", { name: /Fern Large/ })),
   );
-  await act(async () =>
-    fireEvent.click(within(picker).getByRole("button", { name: "Save" })),
-  );
+  await act(async () => {});
   await waitFor(() =>
     expect(
       row.textContent?.includes("A reviewer is chosen on the settings page"),
@@ -976,7 +978,7 @@ test("a long rule proposed for a garden whose settings cannot be read is drawn t
   ]);
 });
 
-test("Model presets proposed for an unreadable garden show the complete choice and its effect", async () => {
+test("Default models proposed for an unreadable garden show the complete choice and its effect", async () => {
   const pool = { role: null, model: "gpt-5.4", effort: null, lock: null };
   const { view } = onBoard(
     unread(settingsFixture("home")),
@@ -987,7 +989,7 @@ test("Model presets proposed for an unreadable garden show the complete choice a
         value: [pool],
         now: "a value only the settings page shows",
         says: {
-          label: "Model presets",
+          label: "Default models",
           to: null,
           effect: "the garden default changes",
           critical: { why: "it spends your seats", runs: "never" },
@@ -1006,7 +1008,7 @@ test("Model presets proposed for an unreadable garden show the complete choice a
     await coverAfterSave(view),
   ]).toEqual([
     "The garden default changes",
-    ["Change Model presets in Moss?", "It spends your seats."],
+    ["Change Default models in Moss?", "It spends your seats."],
   ]);
 });
 
@@ -1455,7 +1457,7 @@ test("a critical row on a card says why it asks first, under the row, for a sett
   ]);
 });
 
-test("a proposed command whose daemon says nothing of a review, since the same proposal changes Safety or Model presets, has no review promised by the settings listed here, under its row or on Save's cover", async () => {
+test("a proposed command whose daemon says nothing of a review, since the same proposal changes Safety or Default models, has no review promised by the settings listed here, under its row or on Save's cover", async () => {
   const { view } = onBoard(
     daemon(settingsFixture("home"), [
       ...settingsFixture(MOSS),
@@ -1742,7 +1744,7 @@ test("a row that takes what a garden above not heard from holds says so in place
   ]);
 });
 
-test("Model presets set to take what a garden above not heard from holds say so beside what the change does", async () => {
+test("Default models set to take what a garden above not heard from holds say so beside what the change does", async () => {
   const presets: ListedSetting = {
     ...DEFAULTS,
     chosen: true,
@@ -1761,7 +1763,7 @@ test("Model presets set to take what a garden above not heard from holds say so 
         value: null,
         now: "x",
         says: {
-          label: "Model presets",
+          label: "Default models",
           to: null,
           effect: "the preset changes",
           critical: null,

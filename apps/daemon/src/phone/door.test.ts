@@ -690,9 +690,9 @@ test("a phone's change of Home's Safety passes the door with the words typed for
   expect([answers, door.served]).toEqual([
     [
       [200, { kind: "done" }],
-      refused(onTheComputer("Model presets")),
+      refused(onTheComputer("Default models")),
       refused(NOT_HOME_FROM_A_PHONE),
-      refused(onTheComputer("Model presets")),
+      refused(onTheComputer("Default models")),
       refused(undeclaredFromAPhone("made.up")),
     ],
     [

@@ -755,11 +755,12 @@ describe("what the new Tendy runs on", () => {
     const menu = within(
       await view.findByRole("dialog", { name: "What the new Tendy runs on" }),
     );
-    fireEvent.click(menu.getByRole("button", { name: /Opus X/ }));
-    fireEvent.click(menu.getByRole("button", { name: "high" }));
-    await act(async () =>
-      fireEvent.click(menu.getByRole("button", { name: "Save" })),
+    await act(
+      async () =>
+        void fireEvent.click(menu.getByRole("button", { name: /Opus X/ })),
     );
+    fireEvent.click(menu.getByRole("button", { name: "high" }));
+    await act(async () => {});
     expect(opener.textContent).toContain("Opus X");
     await typed(dialog(), "Tidy the README");
     await act(async () => fireEvent.click(spawnPress(dialog())));
@@ -805,9 +806,7 @@ describe("what the new Tendy runs on", () => {
       await view.findByRole("dialog", { name: "What the new Tendy runs on" }),
     );
     fireEvent.click(menu.getByRole("button", { name: /Opus X/ }));
-    await act(async () =>
-      fireEvent.click(menu.getByRole("button", { name: "Save" })),
-    );
+    await act(async () => {});
     await act(async () =>
       fireEvent.click(
         within(dialog()).getByRole("button", { name: /This machine/ }),

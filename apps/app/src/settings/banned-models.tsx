@@ -1,8 +1,11 @@
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import {
   banJson,
   banScopeWords,
+  heldBy,
+  keyName,
+  type KeyInfo,
   credentialWords,
   decodeWith,
   EVERYWHERE_BAN,
@@ -16,7 +19,7 @@ import {
   type PickedCredential,
   type PickEntry,
 } from "../../../../packages/protocol/src/index";
-import { FIELD } from "../kit/field";
+import { SuggestField } from "../kit/suggest-field";
 import { GlyphPress } from "../kit/glyph-press";
 import { Press } from "../kit/primitives";
 import type { Notice } from "../kit/refusal";
@@ -82,8 +85,30 @@ const readBans = (
   return { rows, own };
 };
 
+const labelOf = (
+  keys: readonly KeyInfo[],
+  program: ProgramName,
+  credential: PickedCredential,
+): string | null => {
+  const held = heldBy(credential);
+  return held.kind === "key"
+    ? (keys.find(
+        (key) => key.program === program && key.tag === keyName(held.id),
+      )?.label ?? null)
+    : null;
+};
+
+const scopeWords = (keys: readonly KeyInfo[], on: BanScope): string => {
+  const label =
+    on.kind === "account" ? labelOf(keys, on.program, on.credential) : null;
+  return on.kind === "account" && label !== null
+    ? `on ${on.program} (${label})`
+    : banScopeWords(on);
+};
+
 const accountsIn = (
   entries: readonly PickEntry[],
+  keys: readonly KeyInfo[],
 ): readonly {
   readonly key: string;
   readonly label: string;
@@ -99,7 +124,7 @@ const accountsIn = (
       ];
       return creds.map((credential) => ({
         key: `${entry.name}:${credential.kind}:${credential.kind === "own" ? "" : credential.name}`,
-        label: `${entry.shown} · ${credentialWords(credential)}`,
+        label: `${entry.shown} · ${labelOf(keys, entry.name, credential) ?? credentialWords(credential)}`,
         program: entry.name,
         credential,
       }));
@@ -113,7 +138,10 @@ export function BannedModelsEditor({
 }: BannedModelsProps): ReactNode {
   const offered = allPicks(picks);
   const entries = offered.kind === "read" ? offered.pickable.entries : [];
-  const allAccounts = accountsIn(entries);
+  const keys = [...picks.values()].flatMap((one) =>
+    one.kind === "read" ? one.options.providers.keys : [],
+  );
+  const allAccounts = accountsIn(entries, keys);
   const suggestedModels = [
     ...new Set(
       entries.flatMap((entry) =>
@@ -123,7 +151,6 @@ export function BannedModelsEditor({
   ];
   const { rows, own } = readBans(items);
 
-  const listId = useId();
   const [adding, setAdding] = useState(false);
   const [pattern, setPattern] = useState("");
   const [scopeKind, setScopeKind] = useState<BanScope["kind"]>("everywhere");
@@ -213,12 +240,7 @@ export function BannedModelsEditor({
 
   return (
     <div data-banned-models="" className="flex flex-col gap-2 py-2 row-inset">
-      {rows.length === 0 ? (
-        <p className="m-0 text-meta text-muted">
-          No models banned. Ban a model everywhere or for specific defaults,
-          programs or accounts.
-        </p>
-      ) : (
+      {rows.length === 0 ? null : (
         <ul
           aria-label="Banned models"
           className="m-0 flex list-none flex-col gap-1 p-0"
@@ -231,7 +253,7 @@ export function BannedModelsEditor({
               <span className="min-w-0 flex-1 text-ui text-ink">
                 <code className="font-mono text-ui">{row.ban.model}</code>{" "}
                 <span className="rounded-chip bg-turn px-2 py-0.5 text-meta text-muted">
-                  {banScopeWords(row.ban.on)}
+                  {scopeWords(keys, row.ban.on)}
                 </span>
               </span>
               {row.keptAbove === null ? null : (
@@ -257,6 +279,9 @@ export function BannedModelsEditor({
 
       <Note notice={notice} />
 
+      {readOnly && rows.length === 0 ? (
+        <p className="m-0 text-row-title text-ink">No model is banned.</p>
+      ) : null}
       {readOnly ? null : adding ? (
         <div
           role="group"
@@ -268,25 +293,14 @@ export function BannedModelsEditor({
             cancel();
           }}
         >
-          <input
-            type="text"
-            autoFocus
-            list={listId}
-            aria-label="Model or pattern"
+          <SuggestField
+            label="Model or pattern"
             placeholder="Model id or pattern (e.g. glm-*, opus)"
-            className={FIELD}
             value={pattern}
-            onChange={(event) => setPattern(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.nativeEvent.isComposing)
-                void submit();
-            }}
+            suggestions={suggestedModels}
+            onType={setPattern}
+            onEnter={() => void submit()}
           />
-          <datalist id={listId}>
-            {suggestedModels.map((id) => (
-              <option key={id} value={id} />
-            ))}
-          </datalist>
           <Segmented
             label="Ban scope"
             value={scopeKind}
@@ -346,7 +360,10 @@ export function BannedModelsEditor({
           </div>
         </div>
       ) : (
-        <div>
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <p className="m-0 min-w-0 flex-1 text-row-title text-ink">
+            {rows.length === 0 ? "No model is banned." : null}
+          </p>
           <Press kind="quiet" icon="plus" onClick={() => setAdding(true)}>
             Add banned model
           </Press>

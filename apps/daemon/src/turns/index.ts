@@ -26,6 +26,8 @@ import {
   type DraftHeld,
   type Goes,
   PERSON,
+  heldBy,
+  signInWords,
   type Hand,
   type Json,
   type FileFacts,
@@ -206,7 +208,11 @@ export type HeldWhy =
   | "paced";
 
 export type Holding = {
-  readonly providerChanged?: (tendy: TendyId, route: Route) => boolean;
+  readonly providerChanged?: (
+    tendy: TendyId,
+    route: Route,
+    steering: boolean,
+  ) => boolean;
   readonly reminded: (tendy: TendyId, round: number) => boolean;
   readonly forking: (tendy: TendyId) => boolean;
   readonly signedOut: (on: Route) => boolean;
@@ -980,16 +986,15 @@ const credentialWords = (
   { program, credential }: Route,
   names: RouteNames,
 ): string => {
-  if (credential.kind === "tag") {
-    const label = names.keyLabel?.(program, credential.name);
-    if (label) return "the API key " + label;
-  }
-  if (credential.kind === "own") return "its own sign-in";
-  return `${credential.kind === "home" ? "the account" : "the key"} ${credential.name}`;
+  const held = heldBy(credential);
+  if (held.kind === "program") return "its own sign-in";
+  const label =
+    held.kind === "key" ? names.keyLabel?.(program, held.id) : undefined;
+  return label ? `the API key ${label}` : signInWords(credential);
 };
 
 export type RouteNames = {
-  readonly keyLabel?: (program: ProgramName, tag: string) => string | null;
+  readonly keyLabel?: (program: ProgramName, id: string) => string | null;
   readonly program: (program: ProgramName) => string;
   readonly model: (program: ProgramName, model: ModelId) => string;
 };
@@ -1776,7 +1781,8 @@ const owned = ({
     }
     if (stops !== stoppedThrough) return { kind: "busy" };
     if (ready?.kind === "refused") return ready;
-    if (holding.providerChanged?.(tendy, on)) return { kind: "busy" };
+    if (holding.providerChanged?.(tendy, on, mode === "steer"))
+      return { kind: "busy" };
     const delivery: ProgramDelivery = {
       text,
       mode,

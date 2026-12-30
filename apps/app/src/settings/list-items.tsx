@@ -342,6 +342,16 @@ export function ListRows({
   );
 }
 
+export type RowsFrame =
+  | { readonly kind: "card" }
+  | {
+      readonly kind: "groups";
+      readonly around: (
+        items: readonly ListItem[],
+        rows: ReactNode,
+      ) => ReactNode;
+    };
+
 export type SaveOwn = (own: readonly Json[]) => Promise<Notice | null>;
 
 export type AddableRow = {
@@ -370,6 +380,7 @@ export function AddableRows({
   addLabel,
   emptyWords,
   groupOf,
+  frame,
   row,
   adding,
 }: {
@@ -380,6 +391,7 @@ export function AddableRows({
   readonly addLabel: string;
   readonly emptyWords: string;
   readonly groupOf: (item: ListItem) => string;
+  readonly frame: RowsFrame;
   readonly row: (shown: AddableRow) => ReactNode;
   readonly adding: (entry: Adding) => ReactNode;
 }) {
@@ -405,54 +417,69 @@ export function AddableRows({
     if (told === null) close();
     return told;
   };
+  const add = open ? null : (
+    <Opener name="add">
+      <Press kind="quiet" icon="plus" onClick={() => openKept.set(true)}>
+        {addLabel}
+      </Press>
+    </Opener>
+  );
+  const divided = groups.length > 1 || frame.kind === "groups";
+  const drawn = groups.map((group) => {
+    const members = items.flatMap((item, index) =>
+      groupOf(item) === group ? [{ item, index }] : [],
+    );
+    const rows = members.map(({ item, index }) => (
+      <Fragment key={`${index}-${textOf(item.value, "name")}`}>
+        {row({
+          item,
+          at: isHere(item.from, at.here) ? index : null,
+          own,
+          save,
+          remove: (own) =>
+            void state.write(setting, { kind: "value", value: [...own] }),
+        })}
+      </Fragment>
+    ));
+    return (
+      <Fragment key={`group-${group}`}>
+        {divided ? (
+          <li data-group="">
+            <CardDivider name={group} />
+          </li>
+        ) : null}
+        {frame.kind === "groups"
+          ? frame.around(
+              members.map(({ item }) => item),
+              rows,
+            )
+          : rows}
+      </Fragment>
+    );
+  });
   return (
     <div ref={root} data-setting={setting.id}>
-      <Records
-        name={setting.label}
-        mark={null}
-        head={
-          open ? null : (
-            <Opener name="add">
-              <Press
-                kind="quiet"
-                icon="plus"
-                onClick={() => openKept.set(true)}
-              >
-                {addLabel}
-              </Press>
-            </Opener>
-          )
-        }
-        rows={groups.flatMap((group) => [
-          ...(groups.length > 1
-            ? [
-                <li key={`group-${group}`} data-group="">
-                  <CardDivider name={group} />
-                </li>,
-              ]
-            : []),
-          ...items.flatMap((item, index) =>
-            groupOf(item) === group
-              ? [
-                  <Fragment key={`${index}-${textOf(item.value, "name")}`}>
-                    {row({
-                      item,
-                      at: isHere(item.from, at.here) ? index : null,
-                      own,
-                      save,
-                      remove: (own) =>
-                        void state.write(setting, {
-                          kind: "value",
-                          value: [...own],
-                        }),
-                    })}
-                  </Fragment>,
-                ]
-              : [],
-          ),
-        ])}
-        empty={emptyWords}
-      />
+      {frame.kind === "card" ? (
+        <Records
+          name={setting.label}
+          mark={null}
+          head={add}
+          rows={drawn}
+          empty={emptyWords}
+        />
+      ) : (
+        <>
+          <ul aria-label={setting.label} className="m-0 list-none p-0">
+            {drawn}
+          </ul>
+          {items.length === 0 ? (
+            <p className="m-0 pt-3 text-meta text-muted row-inset">
+              {emptyWords}
+            </p>
+          ) : null}
+          {add === null ? null : <div className="py-3 row-inset">{add}</div>}
+        </>
+      )}
       {open
         ? adding({
             starts: list.starts,

@@ -1,3 +1,5 @@
+import { markOf } from "./marked";
+import type { PickedCredential } from "./picks";
 import { describe, expect, test } from "bun:test";
 import {
   canonicalModel,
@@ -310,6 +312,7 @@ describe("a bare family name", () => {
 
 import {
   groupModels,
+  providerId,
   exactOffer,
   modelIdentity,
   matchEvidence,
@@ -418,9 +421,102 @@ test("ambiguous model aliases are scoped to the provider while awaiting review",
 test("local deployment names cannot stand in for a release on another provider", () => {
   const program = ProgramName.spelled("claude-code");
   for (const id of ["auto", "default", "east/blue", "internal"]) {
-    const model = offer(id, "Provider model");
+    const model = { ...offer(id, "Provider model"), route: null };
     const a = modelIdentity(program, model, [], "a");
     expect(a).not.toBe(modelIdentity(program, model, [], "b"));
     expect(exactOffer(program, [model], a, null, [], "b")).toBeNull();
   }
+});
+
+describe("a model Pi reaches through a gateway", () => {
+  const program = ProgramName.spelled("pi");
+  const listedBy = (credential: PickedCredential): string =>
+    providerId("mac", { account: { program, credential }, instance: null });
+  const own = listedBy({ kind: "own" });
+  const signedIn = listedBy({ kind: "tag", name: "signin.litellm" });
+  const base = listedBy({ kind: "tag", name: "base" });
+  const backup = listedBy({ kind: "tag", name: "backup" });
+  const elsewhere = providerId("devbox", {
+    account: { program, credential: { kind: "own" } },
+    instance: null,
+  });
+  const routed = (id: string, name = "Kimi K3") => ({
+    ...offer(id, name),
+    route: id.slice(0, id.lastIndexOf("/")),
+  });
+  const global = routed("litellm/fireworks/global/kimi-k3");
+  const us = routed("litellm/fireworks/us/kimi-k3");
+  const savedFrom = (listing: string) =>
+    ModelId.spelled(
+      "separate." + markOf([listing, global.id, matchEvidence(global)]),
+    );
+
+  test("is one model on every key and every machine, and regions stay apart", () => {
+    const rows = groupModels(
+      [signedIn, base, backup, elsewhere].map((provider) => ({
+        program,
+        provider,
+        models: [global, us],
+      })),
+    );
+    expect(rows.map(({ id, offers }) => [String(id), offers.length])).toEqual([
+      [global.id, 4],
+      [us.id, 4],
+    ]);
+    expect(
+      exactOffer(program, [us, global], global.id, null, [], elsewhere)?.id,
+    ).toBe(global.id);
+  });
+
+  test("chosen earlier runs on a key added since, and chosen under one key alone runs there", () => {
+    const runs = (saved: ModelId, listing: string) =>
+      exactOffer(program, [us, global], saved, null, [], listing)?.id ?? null;
+    expect(
+      [signedIn, base, backup].map((listing) => runs(savedFrom(own), listing)),
+    ).toEqual([global.id, global.id, global.id]);
+    expect([
+      runs(savedFrom(base), base),
+      runs(savedFrom(base), backup),
+    ]).toEqual([global.id, null]);
+  });
+
+  test.each([null, ModelId.spelled("kimi-k3")])(
+    "chosen earlier still runs after a match is reviewed as %p",
+    (model) => {
+      const matches = [
+        {
+          program,
+          provider: own,
+          id: global.id,
+          evidence: matchEvidence(global),
+          model,
+        },
+      ];
+      expect(
+        exactOffer(program, [global], savedFrom(own), null, matches, signedIn)
+          ?.id,
+      ).toBe(global.id);
+    },
+  );
+
+  test("with a version stays one model per region, and joins its release where no region is named", () => {
+    const opus = (path: string) =>
+      String(
+        modelIdentity(
+          program,
+          routed(`${path}/claude-opus-5-5`, "Opus"),
+          [],
+          own,
+        ),
+      );
+    expect([
+      opus("litellm/bedrock/eu/anthropic"),
+      opus("litellm/vertex_ai/global/anthropic"),
+      opus("openrouter/anthropic"),
+    ]).toEqual([
+      "litellm/bedrock/eu/anthropic/claude-opus-5-5",
+      "litellm/vertex_ai/global/anthropic/claude-opus-5-5",
+      "claude-opus-5-5",
+    ]);
+  });
 });

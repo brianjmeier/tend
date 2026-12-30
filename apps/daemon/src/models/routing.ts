@@ -1,8 +1,9 @@
-import type {
-  ModelBan,
-  ModelId,
-  ModelOffer,
-  ProgramName,
+import {
+  holderOf,
+  providerOf,
+  type ModelBan,
+  type ModelOffer,
+  type ProgramName,
 } from "../../../../packages/protocol/src/index";
 import type {
   Credential,
@@ -27,13 +28,8 @@ export const ANYTHING: Fence = { programs: null, kinds: [], denyProviders: [] };
 
 const KIND_WORDS: Readonly<Record<CredentialKind, string>> = {
   home: "an account home",
-  tag: "a key tag",
+  tag: "a key",
   own: "its own sign-in",
-};
-
-const providerOf = (model: ModelId): string | null => {
-  const slash = model.indexOf("/");
-  return slash < 0 ? null : model.slice(0, slash);
 };
 
 type Fenced =
@@ -47,7 +43,7 @@ export const fencedBy = (fence: Fence, route: Route): Fenced | null => {
   const kinds =
     fence.kinds.find((fenced) => fenced.program === route.program)?.kinds ??
     null;
-  if (kinds !== null && !kinds.includes(route.credential.kind))
+  if (kinds !== null && !kinds.includes(holderOf(route.credential).kind))
     return { kind: "credential" };
   const provider = route.model === null ? null : providerOf(route.model);
   if (provider !== null && fence.denyProviders.includes(provider))
@@ -63,7 +59,7 @@ const fencedWords = (
   if (fenced.kind === "program")
     return `the program ${shown(route.program)} is outside its fence`;
   if (fenced.kind === "credential")
-    return `${shown(route.program)} on ${KIND_WORDS[route.credential.kind]} is outside its fence`;
+    return `${shown(route.program)} on ${KIND_WORDS[holderOf(route.credential).kind]} is outside its fence`;
   return `the provider ${fenced.provider} is outside its fence`;
 };
 

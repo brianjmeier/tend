@@ -25,7 +25,7 @@ type Prepared =
 export const firstHome = (
   found: readonly ProgramFound[],
   adapter: string,
-  billingFor: (adapter: string) => "subscription" | "managed",
+  billing: "subscription" | "managed",
 ): Prepared => {
   const entry = found.find((one) => one.adapter === adapter);
   if (entry?.kind !== "found")
@@ -42,7 +42,7 @@ export const firstHome = (
       model: null,
       effort: null,
       lock:
-        billingFor(adapter) === "subscription"
+        billing === "subscription"
           ? {
               machine: DIALING_MACHINE,
               account: {

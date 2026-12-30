@@ -115,7 +115,7 @@ export const MCP_SIGN_IN_QUESTION =
 
 const LOOPBACK: readonly string[] = ["localhost", "127.0.0.1", "[::1]"];
 
-export const opensAsSignIn = (address: string): boolean => {
+export const keepsSecretsPrivate = (address: string): boolean => {
   const url = URL.parse(address);
   if (url === null || url.username !== "" || url.password !== "") return false;
   return (

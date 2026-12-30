@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 
 import {
   isRecord,
@@ -30,13 +37,13 @@ import { ItemEntry, NO_EXTRA, NOTHING_FIXED, useReadings } from "./item-entry";
 import { textOf, type MachinePicks } from "./machine-picks";
 import { Note } from "./note";
 import { RecordLine } from "../kit/records";
-import { MenuButton } from "../kit/menu";
+import { MenuButton, menuGroups } from "../kit/menu";
 import type { Mark } from "../kit/source-mark";
 import { LABEL, MARK } from "./row";
 import { useKept } from "./kept-entry";
-
-export const countWords = (count: number): string =>
-  count === 1 ? "1 model" : `${count} models`;
+import { AccountsHere, MachineFrame, type ProgramParts } from "./accounts-here";
+import { Status } from "../kit/status";
+import { countWords, ProgramTitle } from "./program-title";
 
 const stateWords = (
   picks: Picks | undefined,
@@ -117,33 +124,55 @@ function ProgramRow({
         ),
       );
   };
-  return (
+  const withParts = useContext(AccountsHere).get(name) ?? null;
+  const executable = textOf(item.value, "executable");
+  const label = (
+    <span className="flex min-w-0 items-center gap-2">
+      <ProgramMark kind={kind} size={14} />
+      <span data-row-label="" className={LABEL}>
+        {shown ?? READING_NAME}
+      </span>
+    </span>
+  );
+  const models = (
+    <span
+      role="status"
+      title={state.checked}
+      className={state.failed ? "text-red" : ""}
+    >
+      {state.words}
+    </span>
+  );
+  const drawn = (parts: ProgramParts | null): ReactNode => (
     <RecordLine
       busy={false}
       marks={{ "data-program": name }}
       title={
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex min-w-0 items-center gap-2">
-            <ProgramMark kind={kind} size={14} />
-            <span data-row-label="" className={LABEL}>
-              {shown ?? READING_NAME}
-            </span>
-          </span>
-          <span
-            data-row-sub=""
-            className="flex min-w-0 flex-wrap items-baseline gap-x-3 pl-[22px] text-meta font-normal text-muted wrap-anywhere"
-          >
-            {shown === called ? null : <span>{called}</span>}
-            <span>{textOf(item.value, "executable")}</span>
+        parts === null ? (
+          <span className="flex min-w-0 flex-1 flex-col">
+            {label}
             <span
-              role="status"
-              title={state.checked}
-              className={state.failed ? "text-red" : ""}
+              data-row-sub=""
+              className="flex min-w-0 flex-wrap items-baseline gap-x-3 pl-[22px] text-meta font-normal text-muted wrap-anywhere"
             >
-              {state.words}
+              {shown === called ? null : <span>{called}</span>}
+              <span>{executable}</span>
+              {models}
             </span>
           </span>
-        </span>
+        ) : (
+          <ProgramTitle
+            open={parts.open}
+            list={parts.list}
+            onOpen={parts.onOpen}
+            label={label}
+            sub={
+              <>
+                {parts.names} · {models}
+              </>
+            }
+          />
+        )
       }
       from={at === null ? words : null}
       facts={
@@ -152,18 +181,26 @@ function ProgramRow({
       ends={
         at === null ? null : (
           <>
+            {on && parts?.standing ? (
+              <Status tone={parts.standing.tone} words={parts.standing.words} />
+            ) : null}
             <MenuButton
-              items={[
-                {
-                  kind: "danger",
-                  label: "Remove",
-                  icon: "trash",
-                  onSelect: () =>
-                    remove(own.filter((_, index) => index !== at)),
-                },
-              ]}
+              items={menuGroups(
+                parts === null
+                  ? []
+                  : [{ kind: "note", label: executable }, ...parts.items],
+                [
+                  {
+                    kind: "danger",
+                    label: "Remove",
+                    icon: "trash",
+                    onSelect: () =>
+                      remove(own.filter((_, index) => index !== at)),
+                  },
+                ],
+              )}
               label={`Change ${shown ?? "this program"}`}
-              width={180}
+              width={parts === null ? 180 : 260}
               disabled={false}
             />
             <Switch
@@ -175,14 +212,20 @@ function ProgramRow({
         )
       }
       under={
-        notice === null ? null : (
-          <div className="flex min-w-0 flex-col gap-1 pl-[22px]">
-            <Note notice={notice} />
-          </div>
+        notice === null && !parts?.body ? null : (
+          <>
+            {notice === null ? null : (
+              <div className="flex min-w-0 flex-col gap-1 pl-[22px]">
+                <Note notice={notice} />
+              </div>
+            )}
+            {parts?.body}
+          </>
         )
       }
     />
   );
+  return withParts === null ? drawn(null) : withParts(drawn);
 }
 
 const offerWords = (offer: ProgramOffer): string =>
@@ -349,6 +392,7 @@ export function ProgramRows({
     state.edits.get(listed.setting.id),
     rowAt.here,
   ).map((item) => item.value);
+  const Frame = useContext(MachineFrame);
   return (
     <AddableRows
       listed={listed}
@@ -359,6 +403,21 @@ export function ProgramRows({
       emptyWords="No program is added yet."
       groupOf={(item) =>
         machineHeadingOf(machineName(rowAt, textOf(item.value, "machine")))
+      }
+      frame={
+        Frame === null
+          ? { kind: "card" }
+          : {
+              kind: "groups",
+              around: (items, rows) => (
+                <Frame
+                  machine={textOf(items[0]!.value, "machine")}
+                  programs={items.map((item) => textOf(item.value, "name"))}
+                >
+                  {rows}
+                </Frame>
+              ),
+            }
       }
       row={({ item, at, own, save, remove }) => (
         <ProgramRow

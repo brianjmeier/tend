@@ -51,7 +51,7 @@ const core = [
     WORK,
     "users",
     "models",
-    "Choose a model, its backups and the accounts to try in order.",
+    "Choose the models your Tendies use and who provides them.",
     true,
   ),
   topic(

@@ -326,7 +326,10 @@ function SafetyStep({
           picks={picks}
           host={host}
           chosen={chosen}
-          onChoose={setChosen}
+          onChoose={async (picked) => {
+            setChosen(picked);
+            return null;
+          }}
         />
         <div className="flex flex-col items-start gap-2">
           <button

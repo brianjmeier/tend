@@ -1,3 +1,4 @@
+import { chooseOption, optionsIn } from "../../test-support/select";
 import "../../test-support/dom";
 
 import { afterEach, expect, test } from "bun:test";
@@ -342,14 +343,18 @@ test("a Backyard with nothing to show is offered in Settings only while it keeps
       );
     };
     const picker = () =>
-      document.querySelector<HTMLSelectElement>('select[aria-label="Garden"]');
-    const offered = () =>
-      [...(picker()?.options ?? [])].map((one) => one.textContent);
+      document.querySelector<HTMLElement>(
+        '[role=combobox][aria-label="Garden"]',
+      );
+    const offered = async () => {
+      const found = picker();
+      return found === null ? [] : optionsIn(found);
+    };
     expect(await rowsOn(data)).toContain("Backyard");
-    expect(offered()).toContain("Backyard");
+    expect(await offered()).toContain("Backyard");
 
     expect(await rowsOn(left)).not.toContain("Backyard");
-    expect(offered()).not.toContain("Backyard");
+    expect(await offered()).not.toContain("Backyard");
     expect(await rowsOn(alone)).toEqual([]);
     expect([
       picker(),
@@ -361,7 +366,7 @@ test("a Backyard with nothing to show is offered in Settings only while it keeps
     await within(shown()).findByRole("region", {
       name: "Settings for Backyard",
     });
-    expect(picker()!.selectedOptions[0]!.textContent).toBe("Backyard");
+    expect(picker()!.textContent).toBe("Backyard");
 
     await done("settings.write", {
       tendy: yard,
@@ -556,14 +561,10 @@ test("a timed approval saves an explicit UTC instant, never an empty or past dat
   const { here, saved, stop } = await landing();
   try {
     const label = "When landing needs my approval";
-    const menu = here.getByRole<HTMLSelectElement>("combobox", { name: label });
-    expect(menu.value).toBe("never");
-    expect(
-      within(menu)
-        .getAllByRole("option")
-        .map((item) => item.textContent),
-    ).toEqual(["Never", "Always", "Until"]);
-    fireEvent.change(menu, { target: { value: "until" } });
+    const menu = here.getByRole("combobox", { name: label });
+    expect(menu.textContent).toBe("Never");
+    expect(await optionsIn(menu)).toEqual(["Never", "Always", "Until"]);
+    await chooseOption(menu, "Until");
     const picker = here.getByLabelText<HTMLInputElement>("End time (UTC)");
     expect(picker.type).toBe("datetime-local");
     const save = () =>
@@ -588,11 +589,9 @@ test("a timed approval saves an explicit UTC instant, never an empty or past dat
       "2030-05-15T09:45:31",
     );
     for (const value of ["always", "never"]) {
-      await act(
-        async () =>
-          void fireEvent.change(here.getByRole("combobox", { name: label }), {
-            target: { value },
-          }),
+      await chooseOption(
+        here.getByRole("combobox", { name: label }),
+        value === "always" ? "Always" : "Never",
       );
       await answerPolicy("Change");
       await waitFor(async () =>
@@ -660,10 +659,10 @@ test("existing approval times retain seconds and the picker can be cancelled wit
   const { here, saved, stop } = await landing();
   try {
     const menu = () =>
-      here.getByRole<HTMLSelectElement>("combobox", {
+      here.getByRole("combobox", {
         name: "When landing needs my approval",
       });
-    fireEvent.change(menu(), { target: { value: "until" } });
+    await chooseOption(menu(), "Until");
     const picker = () =>
       here.getByLabelText<HTMLInputElement>("End time (UTC)");
     fireEvent.change(picker(), { target: { value: "2030-05-15T19:12:49" } });

@@ -358,13 +358,13 @@ describe("a route picked from what the programs offer, on one real daemon with b
       "done",
       {
         kind: "choice",
-        model: expect.stringMatching(/^separate\./),
+        model: "stand-in/thinker",
         lock: null,
         effort: null,
       } as never,
       {
         program: "pi" as never,
-        credential: { kind: "own" },
+        credential: { kind: "tag", name: "signin.stand-in" },
         model: "stand-in/thinker",
         modelShown: "Stand-in Thinker",
         effort: null,
@@ -377,7 +377,7 @@ describe("a route picked from what the programs offer, on one real daemon with b
     ).toEqual([
       "person",
       "agent",
-      `${MOVED} | Its pin changed, so this conversation moved to Pi on its own sign-in (Stand-in Thinker).`,
+      `${MOVED} | Its pin changed, so this conversation moved to Pi on its sign-in to stand-in (Stand-in Thinker).`,
       "person",
       "agent",
     ]);
@@ -395,7 +395,7 @@ describe("a route picked from what the programs offer, on one real daemon with b
       "done",
       {
         program: "pi" as never,
-        credential: { kind: "own" },
+        credential: { kind: "tag", name: "signin.stand-in" },
         model: "stand-in/deep",
         modelShown: "Stand-in Deep",
         effort: "high",
@@ -407,7 +407,7 @@ describe("a route picked from what the programs offer, on one real daemon with b
         .map(spoken)
         .at(-1),
     ).toBe(
-      "Its pin changed, so this conversation moved to Pi on its own sign-in (Stand-in Deep · high).",
+      "Its pin changed, so this conversation moved to Pi on its sign-in to stand-in (Stand-in Deep · high).",
     );
     expect(
       tunedRows

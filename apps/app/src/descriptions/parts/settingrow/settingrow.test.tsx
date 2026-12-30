@@ -22,6 +22,7 @@ import {
   answered,
   failed,
   fakeClient,
+  waiting,
   type Frame,
 } from "../../../../../../packages/client/src/fake";
 import { PROGRAMS_LIST } from "../../../../../../packages/programs/src/entries";
@@ -249,7 +250,7 @@ const HELD: readonly ListedSetting[] = [
   ]),
   heldAtHome(
     "models.defaults",
-    "Model presets",
+    "Default models",
     { ...SAYS, titledBy: "role" },
     [],
   ),
@@ -585,3 +586,95 @@ test("two listeners removed one after the other while the first is still saving 
     expect((kept as { id: string }[]).map((one) => one.id)).toEqual(["three"]),
   );
 });
+
+test.each(["saved", "refused", "waiting"] as const)(
+  "a slow model change that is %s leaves the picker in step with Settings",
+  async (outcome) => {
+    let kept: Json = [];
+    const program = {
+      ...connectedProgram,
+      models: {
+        failed: null,
+        listed: {
+          at: "2026-01-01T00:00:00Z",
+          models: ["Sonnet", "Opus"].map((name) => ({
+            id: `claude-${name.toLowerCase()}-5-5`,
+            name,
+            efforts: ["high"],
+            preferred: false,
+            route: null,
+            defaultEffort: null,
+            price: null,
+            context: null,
+            output: null,
+            reasoning: null,
+            images: null,
+          })),
+        },
+      },
+    };
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: {
+        "settings.list": () =>
+          answered([
+            heldAtHome(
+              "models.defaults",
+              "Default models",
+              { ...SAYS, titledBy: "role" },
+              kept,
+            ),
+          ]),
+        "tendy.options": () => providerReply({ entries: [program] }),
+        "settings.change": ({ changes }) => {
+          const [change] = changes;
+          if (!change || !("was" in change) || !sameJson(change.was, kept))
+            return failed(400, "invalid", "The choice changed");
+          if (outcome === "waiting") return waiting("save", "other computer");
+          if (
+            outcome === "refused" &&
+            JSON.stringify(change.value).includes("sonnet")
+          )
+            return failed(400, "invalid", "Sonnet is unavailable");
+          kept = change.value;
+          return answered({ kind: "done", done: { changed: true } });
+        },
+      },
+    });
+    const view = await drawnOpen(
+      'root = Stack("stack", [SettingRow("home", "models.defaults")])',
+      client.call,
+      { window: 1024, row: 720 },
+    );
+    const press = async (name: RegExp) => {
+      const button = view.getByRole("button", { name });
+      await act(async () => void fireEvent.click(button));
+    };
+    await view.findByRole("button", { name: /^Change model for/ });
+    await press(/^Change model for/);
+    const release = client.holds();
+    await press(/^Sonnet/);
+    if (outcome === "saved") {
+      await press(/^Provider/);
+      await press(/^Pi/);
+    }
+    if (outcome === "refused") await press(/^Opus/);
+    await act(async () => release());
+    if (outcome === "waiting") {
+      expect(
+        view
+          .getByRole("button", { name: /^Sonnet/ })
+          .getAttribute("aria-pressed"),
+      ).toBe("false");
+      expect(view.getAllByText(/other computer/)).toHaveLength(1);
+    } else {
+      expect(kept).toMatchObject([
+        outcome === "saved"
+          ? { model: "claude-sonnet-5-5", lock: { account: { program: "pi" } } }
+          : { model: "claude-opus-5-5", lock: null },
+      ]);
+    }
+  },
+);

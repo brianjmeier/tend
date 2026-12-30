@@ -1,5 +1,8 @@
 import {
+  accountNamed,
   groupModels,
+  type KeyInfo,
+  type MapCard,
   groupOf,
   providerId,
   connectionOffer,
@@ -19,6 +22,22 @@ import type { Tendies } from "../tendies/index";
 
 type Select = Extract<PickChange, { kind: "select" }>;
 
+const namesOf = (
+  { program, credential }: MapCard,
+  keys: readonly KeyInfo[],
+): readonly string[] =>
+  credential.kind === "own"
+    ? ["own"]
+    : [
+        credential.name,
+        accountNamed(credential) ?? "",
+        ...keys.flatMap((key) =>
+          key.program === program && key.tag === credential.name
+            ? [key.label]
+            : [],
+        ),
+      ];
+
 export function selection(change: Select, options: ModelOptions) {
   const { model, account, program, effort } = change;
   if (!model && !program && !account && !effort) return null;
@@ -27,11 +46,7 @@ export function selection(change: Select, options: ModelOptions) {
   const eligible = view.connections.filter((c) => {
     const a = c.account;
     if (program && a.program !== program) return false;
-    if (
-      account &&
-      (a.credential.kind === "own" ? "own" : a.credential.name) !== account
-    )
-      return false;
+    if (account && !namesOf(a, view.keys).includes(account)) return false;
     if ((account || program) && !c.lockable) return false;
     return options.available.some((l) => same(l.account, a) && !l.reason);
   });

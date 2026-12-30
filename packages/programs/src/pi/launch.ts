@@ -1,4 +1,5 @@
 import { FileError, type World } from "../../../world/src/index";
+import { written } from "./written";
 import {
   gated,
   renderGuidance,
@@ -8,7 +9,6 @@ import {
   type LaunchPlan,
   type LaunchRefusal,
   type McpServer,
-  type Takes,
 } from "../index";
 import { prepareHome } from "../home";
 import { onDaemon, type Daemon, type Vars } from "../environment";
@@ -25,8 +25,6 @@ export const HOME: HomeKind = {
   signIn: null,
   signedIn: { file: "auth.json", elsewhere: null },
 };
-
-export const TAKES: Takes = { kind: "tag" };
 
 export const TAG_VARIABLE = "LITELLM_KEY_TAG";
 
@@ -186,21 +184,6 @@ export const addOn = (
   ].join("\n");
 };
 
-const written = async (
-  world: World,
-  path: string,
-  text: string,
-): Promise<LaunchRefusal | null> => {
-  try {
-    await world.files.writeAtomic(path, new TextEncoder().encode(text));
-    return null;
-  } catch (error) {
-    if (error instanceof FileError)
-      return missing(`Pi's launch could not write ${path}: ${error.message}`);
-    throw error;
-  }
-};
-
 const cleared = async (
   world: World,
   folder: string,
@@ -316,13 +299,8 @@ export const launchEnv = (
   daemon: Daemon,
   prepared: Prepared,
 ): Vars => {
-  const tag: Vars =
-    plan.route.credential.kind === "tag"
-      ? [[TAG_VARIABLE, plan.route.credential.name]]
-      : [];
   return onDaemon(
     daemon,
-    tag,
     prepared.home,
     Object.entries(plan.mcp.env),
     Object.entries(plan.hook?.env ?? {}),

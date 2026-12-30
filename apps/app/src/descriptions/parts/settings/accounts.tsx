@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import type {
   Call,
@@ -17,29 +17,40 @@ import {
   type DailyReset,
   type ProgramAccounts,
   type ProgramName,
+  type ProgramProvider,
+  type ProgramProviders,
+  type KeysTaken,
+  signInName,
+  SIGNED_OUT_WINDOW,
+  type PickedCredential,
+  providerName,
   type SignInAccount,
   type SignInStanding,
   type SignInStarted,
   type SignInUnderWay,
   type SignsIn,
 } from "../../../../../../packages/protocol/src/index";
+import { Select } from "../../../kit/select";
 import { TimeOfDay } from "../../../kit/time-field";
 import { SecretEntry } from "../../../kit/secret-entry";
 import { FIELD } from "../../../kit/field";
 import { cx } from "../../../kit/icons";
-import { FOCUS_RING, Press, ROW_PRESS, TYPED } from "../../../kit/primitives";
+import { FOCUS_RING, Press, TYPED } from "../../../kit/primitives";
 import { ComboboxFace, type HeldPress } from "./combobox-face";
 import { IN_THE_WINDOW, OverlaysIn } from "../../place";
 import { savedNoticeOf } from "../../../outcome";
 import { instantWords, type ViewerClock } from "../../../transcript/turn-time";
 import { LeadLine, Note } from "../../../settings/note";
-import { ROW_LINE, SUB } from "../../../settings/row";
+import { ROW_LINE } from "../../../settings/row";
 import { StatusRow, type RowStatus } from "../../../settings/status-row";
 import { RowLabel, subLine } from "../../../settings/row-label";
 import { ProgramMark } from "../../../kit/program-mark";
+import { countWords, ProgramTitle } from "../../../settings/program-title";
+import { hostOf } from "../../../../../../packages/view/src/phone-line";
 import type { StatusTone } from "../../../kit/status";
 import { MenuButton, menuGroups, type MenuItem } from "../../../kit/menu";
 import { useAccounts } from "./use-accounts";
+import type { ProgramParts } from "../../../settings/accounts-here";
 import {
   SignInPanel,
   SignInPress,
@@ -49,12 +60,16 @@ import {
 import { GlyphPress } from "../../../kit/glyph-press";
 
 export type AccountCalls = {
-  readonly addKey?: (
+  readonly addKey: (
     program: ProgramName,
     name: string,
     key: string,
     endpoint: string,
+    provider: string | null,
   ) => Promise<Answer | Refused | Waits>;
+  readonly providers: (
+    program: ProgramName,
+  ) => Promise<ProgramProviders | Refused | Waits>;
   readonly list: () => Promise<readonly ProgramAccounts[] | Refused | Waits>;
   readonly add: (
     program: ProgramName,
@@ -67,7 +82,7 @@ export type AccountCalls = {
   readonly retryable: () => Promise<readonly RetryOffer[] | Refused | Waits>;
   readonly retry: (
     program: ProgramName,
-    account: SignInAccount,
+    account: PickedCredential,
     spent: QuotaSnapshot,
   ) => Promise<Answer | Refused | Waits>;
   readonly schedule: (
@@ -93,8 +108,16 @@ export type AccountCalls = {
 
 export const accountCalls = (call: Call, machine: string): AccountCalls => ({
   list: () => call("accounts.list", { machine }),
-  addKey: (program, name, key, endpoint) =>
-    call("accounts.addKey", { machine, program, name, key, endpoint }),
+  addKey: (program, name, key, endpoint, provider) =>
+    call("accounts.addKey", {
+      machine,
+      program,
+      provider,
+      name,
+      key,
+      endpoint,
+    }),
+  providers: (program) => call("accounts.providers", { machine, program }),
   add: (program, name) => call("accounts.add", { machine, program, name }),
   remove: (program, name) =>
     call("accounts.remove", { machine, program, name }),
@@ -110,8 +133,6 @@ export const accountCalls = (call: Call, machine: string): AccountCalls => ({
   signInStatus: (key) => call("accounts.signIn.status", { machine, key }),
   cancelSignIn: (key) => call("accounts.signIn.cancel", { machine, key }),
 });
-
-const SIGNED_OUT = "signed_out";
 
 const STATE_WORDS = {
   signedIn: "signed in",
@@ -131,16 +152,16 @@ export const spentWords = (
   spent: AccountSpent,
   clock: Clock,
 ): string | null => {
-  if (spent.window === SIGNED_OUT) return null;
+  if (spent.window === SIGNED_OUT_WINDOW) return null;
   const frees =
     spent.until === null
-      ? "no end known"
+      ? "no reset time given"
       : `frees at ${instantWords(Date.parse(spent.until), clock.now, clock.viewer)}`;
   return [limitKindWords(spent.window, spent.reason), frees].join(" · ");
 };
 
 const spentStatus = (spent: AccountSpent): RowStatus =>
-  spent.window === SIGNED_OUT
+  spent.window === SIGNED_OUT_WINDOW
     ? { tone: STATE_TONES.signedOut, words: STATE_WORDS.signedOut }
     : { tone: "warn", words: spent.reason ?? "limit reached" };
 
@@ -157,11 +178,18 @@ const holdsAny = (row: AccountRow): boolean =>
 const limitedWords = (count: number): string =>
   count === 1 ? "1 at its limit" : `${count} at their limit`;
 
-const troubleStanding = (rows: readonly AccountRow[]): RowStatus | null => {
-  const troubles = rows.flatMap(troubleOf);
+const troubleStanding = (accounts: ListedAccounts): RowStatus | null => {
+  const rows = accounts.accounts;
+  const troubles = [
+    ...rows.flatMap(troubleOf),
+    ...accounts.providers.flatMap(({ spent }) =>
+      spent === null ? [] : [spentStatus(spent)],
+    ),
+  ];
   const [first] = troubles;
   if (first === undefined) return null;
-  if (rows.filter(holdsAny).length === 1) return first;
+  if (rows.filter(holdsAny).length + accounts.providers.length <= 1)
+    return first;
   const signedOut = troubles.filter((one) => one.tone === "waits").length;
   return signedOut > 0
     ? {
@@ -171,28 +199,37 @@ const troubleStanding = (rows: readonly AccountRow[]): RowStatus | null => {
     : { tone: "warn", words: limitedWords(troubles.length) };
 };
 
-const programStanding = (rows: readonly AccountRow[]): RowStatus | null => {
-  const trouble = troubleStanding(rows);
+const HOW_WORDS: Readonly<Record<ProgramProvider["how"], string | null>> = {
+  signIn: "Signed in",
+  key: "API key",
+  unknown: null,
+};
+
+const programStanding = (accounts: ListedAccounts): RowStatus | null => {
+  const trouble = troubleStanding(accounts);
   if (trouble !== null) return trouble;
-  if (rows.some((row) => row.kind === "home" && row.state === "signedIn"))
-    return { tone: STATE_TONES.signedIn, words: STATE_WORDS.signedIn };
-  if (rows.some((row) => row.kind === "home"))
-    return { tone: STATE_TONES.unknown, words: STATE_WORDS.unknown };
-  return rows.some((row) => row.kind === "tag")
-    ? { tone: "fine", words: "ready" }
-    : null;
+  const homes = accounts.accounts.filter((row) => row.kind === "home");
+  if (homes.length === 0) return null;
+  const state = homes.some((row) => row.state === "signedIn")
+    ? "signedIn"
+    : "unknown";
+  return { tone: STATE_TONES[state], words: STATE_WORDS[state] };
 };
 
 const UNDER_NAME = "row-inset-5.5";
 
 const OWN_ONLY = "Runs on the machine's own sign-in";
 
-const namesOf = (accounts: ProgramAccounts): string => {
-  const names = accounts.accounts.flatMap((row) =>
+const namesOf = (accounts: ListedAccounts): string => {
+  const named = accounts.accounts.flatMap((row) =>
     row.kind === "own"
       ? []
       : [accounts.keys?.find((k) => k.tag === row.name)?.label ?? row.name],
   );
+  const names = [
+    ...accounts.providers.map(({ id }) => providerName(id)),
+    ...named,
+  ];
   return names.length === 0 ? OWN_ONLY : names.join(" · ");
 };
 
@@ -388,7 +425,7 @@ function AddForm({
 type Signable = Exclude<AccountRow, { readonly kind: "tag" }>;
 
 const signedOutBy = (spent: AccountSpent | null): boolean =>
-  spent !== null && spent.window === SIGNED_OUT;
+  spent !== null && spent.window === SIGNED_OUT_WINDOW;
 
 const offersSignIn = (row: Signable): boolean =>
   row.kind === "own"
@@ -453,7 +490,7 @@ function Account({
   act,
   reread,
 }: {
-  readonly row: AccountRow;
+  readonly row: Signable;
   readonly program: ProgramName;
   readonly signs: Signs;
   readonly clock: Clock;
@@ -462,16 +499,6 @@ function Account({
   readonly reread: () => Promise<void>;
 }) {
   const spent = row.spent === null ? null : spentWords(row.spent, clock);
-  if (row.kind === "tag")
-    return (
-      <TagAccount
-        row={row}
-        program={program}
-        spent={spent}
-        calls={calls}
-        act={act}
-      />
-    );
   const underWay =
     signs.underWay.find((one) =>
       sameSignIn(one.account, signInAccountOf(row)),
@@ -487,6 +514,14 @@ function Account({
       act={act}
       reread={reread}
     />
+  );
+}
+
+function TryAgain({ onPress }: { readonly onPress: () => void }) {
+  return (
+    <Press kind="quiet" icon="retry" onClick={onPress}>
+      Try again now
+    </Press>
   );
 }
 
@@ -534,22 +569,15 @@ function SignableAccount({
       spent.until === row.spent.until &&
       spent.reason === row.spent.reason,
   )?.spent;
-  const retry: MenuItem[] =
-    held !== undefined
-      ? [
-          {
-            kind: "glyph",
-            label: "Retry account",
-            icon: "retry",
-            onSelect: () => void act(() => calls.retry(program, account, held)),
-          },
-        ]
-      : [];
   const mayBeOut = offersSignIn(row);
   const resting = signing.kind === "idle" || signing.kind === "refused";
   const press =
     signs.signsIn === "here" && mayBeOut && resting ? (
       <SignInPress onPress={() => void begin()} />
+    ) : held !== undefined ? (
+      <TryAgain
+        onPress={() => void act(() => calls.retry(program, account, held))}
+      />
     ) : null;
   const updateFirst =
     signs.signsIn === "afterUpdate" && mayBeOut ? (
@@ -579,30 +607,20 @@ function SignableAccount({
         title={<RowLabel label={OWN_SIGN_IN_WORDS} sub={spent} />}
         status={standing(row.spent, null)}
         press={press}
-        more={
-          retry.length ? (
-            <More name={OWN_SIGN_IN_WORDS} items={[retry]} />
-          ) : null
-        }
+        more={null}
         under={under}
       />
     );
   return (
     <StatusRow
       marks={{ "data-account-row": `${program}/${row.name}` }}
-      title={
-        <RowLabel
-          label={row.name}
-          sub={subLine([CREDENTIAL_WORDS.home, spent])}
-        />
-      }
+      title={<RowLabel label={row.name} sub={subLine(["Account", spent])} />}
       status={standing(row.spent, row.state)}
       press={press}
       more={
         <More
           name={row.name}
           items={[
-            retry,
             [{ kind: "note", label: row.home }],
             [removeItem(() => void act(() => calls.remove(program, row.name)))],
           ]}
@@ -613,13 +631,19 @@ function SignableAccount({
   );
 }
 
-function TagAccount({
+function KeyAccount({
   row,
+  label,
+  again,
+  facts,
   program,
   spent,
   calls,
   act,
 }: {
+  readonly label: string;
+  readonly again: QuotaSnapshot | null;
+  readonly facts: readonly (string | null)[];
   readonly row: Extract<AccountRow, { readonly kind: "tag" }>;
   readonly program: ProgramName;
   readonly spent: string | null;
@@ -636,15 +660,25 @@ function TagAccount({
       marks={{ "data-account-row": `${program}/${row.name}` }}
       title={
         <RowLabel
-          label={row.name}
-          sub={subLine([CREDENTIAL_WORDS.tag, resetLine(row.reset), spent])}
+          label={label}
+          sub={subLine(["Key", ...facts, resetLine(row.reset), spent])}
         />
       }
       status={standing(row.spent, null)}
-      press={null}
+      press={
+        again === null ? null : (
+          <TryAgain
+            onPress={() =>
+              void act(() =>
+                calls.retry(program, { kind: "tag", name: row.name }, again),
+              )
+            }
+          />
+        )
+      }
       more={
         <More
-          name={row.name}
+          name={label}
           items={[
             [
               {
@@ -661,13 +695,48 @@ function TagAccount({
       under={
         scheduling ? (
           <Schedule
-            name={row.name}
+            name={label}
             reset={row.reset}
             onSave={(reset) => void scheduled(reset)}
             onCancel={() => setScheduling(false)}
           />
         ) : null
       }
+    />
+  );
+}
+
+function ProviderSignIn({
+  one,
+  program,
+  clock,
+  onRetry,
+}: {
+  readonly one: ProgramProvider;
+  readonly program: ProgramName;
+  readonly clock: Clock;
+  readonly onRetry: (spent: QuotaSnapshot) => void;
+}) {
+  const { id, how, models, spent } = one;
+  return (
+    <StatusRow
+      marks={{ "data-account-row": `${program}/${id}` }}
+      title={
+        <RowLabel
+          label={providerName(id)}
+          sub={subLine([
+            HOW_WORDS[how],
+            countWords(models),
+            spent === null ? null : spentWords(spent, clock),
+          ])}
+        />
+      }
+      status={standing(spent, null)}
+      press={
+        spent !== null ? <TryAgain onPress={() => onRetry(spent)} /> : null
+      }
+      more={null}
+      under={null}
     />
   );
 }
@@ -682,53 +751,35 @@ const shownRow =
 function ProgramHead({
   accounts,
   on,
-  open,
-  list,
-  onOpen,
-  items,
+  parts: { names, standing, open, list, onOpen, items },
 }: {
-  readonly accounts: ProgramAccounts;
+  readonly accounts: ListedAccounts;
   readonly on: string | null;
-  readonly open: boolean | null;
-  readonly list: string;
-  readonly onOpen: () => void;
-  readonly items: readonly MenuItem[];
+  readonly parts: ProgramParts;
 }) {
-  const head = (
-    <>
-      <span className="flex min-w-0 items-center gap-2">
-        <ProgramMark kind={accounts.adapter} size={14} />
-        <span data-row-label="" className="min-w-0 break-words font-semibold">
-          {accounts.shown}
-        </span>
-      </span>
-      <span
-        data-row-sub=""
-        className={cx(SUB, "pl-[22px] [overflow-wrap:anywhere]")}
-      >
-        {subLine([namesOf(accounts), on === null ? null : `on ${on}`])}
-      </span>
-    </>
-  );
   return (
     <StatusRow
       marks={{ "data-program-row": accounts.program }}
       title={
-        open === null ? (
-          <span className="flex min-w-0 flex-1 flex-col">{head}</span>
-        ) : (
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls={list}
-            className={cx(ROW_PRESS, "-my-1 flex min-w-0 flex-1 flex-col")}
-            onClick={onOpen}
-          >
-            {head}
-          </button>
-        )
+        <ProgramTitle
+          open={open}
+          list={list}
+          onOpen={onOpen}
+          label={
+            <span className="flex min-w-0 items-center gap-2">
+              <ProgramMark kind={accounts.adapter} size={14} />
+              <span
+                data-row-label=""
+                className="min-w-0 break-words font-semibold"
+              >
+                {accounts.shown}
+              </span>
+            </span>
+          }
+          sub={subLine([names, on === null ? null : `on ${on}`])}
+        />
       }
-      status={programStanding(accounts.accounts)}
+      status={standing}
       under={null}
       press={null}
       more={
@@ -740,122 +791,133 @@ function ProgramHead({
   );
 }
 
-function AddKey({
-  program,
+function AddKeyForm({
+  accounts,
   add,
   reread,
+  onClose,
 }: {
-  readonly program: ProgramName;
-  readonly add: NonNullable<AccountCalls["addKey"]>;
+  readonly accounts: ListedAccounts;
+  readonly add: AccountCalls["addKey"];
   readonly reread: () => Promise<void>;
+  readonly onClose: () => void;
 }) {
-  const [editing, setEditing] = useState(false);
+  const asked =
+    accounts.takesKeys?.kind === "asked" ? accounts.takesKeys : null;
+  const choices = accounts.providers.map(({ id }) => ({
+    value: id,
+    label: providerName(id),
+  }));
+  const [provider, setProvider] = useState(
+    asked ? null : (choices[0]?.value ?? null),
+  );
+  const usual =
+    provider === null ? (asked?.name ?? "") : `${providerName(provider)} 2`;
   const [name, setName] = useState("");
   const [endpoint, setEndpoint] = useState("");
   const [why, setWhy] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const close = () => {
-    setEditing(false);
-    setName("");
-    setEndpoint("");
-    setWhy(null);
-  };
+  const field = "flex min-w-[min(100%,200px)] flex-1 flex-col gap-1 text-meta";
   return (
-    <div className="flex min-w-0 flex-col items-start gap-2 py-2 row-inset">
-      {!editing ? (
-        <Press kind="quiet" icon="key" onClick={() => setEditing(true)}>
-          Add API key
-        </Press>
-      ) : (
-        <>
-          <label className="flex w-full min-w-0 flex-col gap-1 text-meta">
-            Provider name
-            <input
-              {...TYPED}
-              className={FIELD}
-              maxLength={64}
-              placeholder="Anthropic API"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </label>
-          <label className="flex w-full min-w-0 flex-col gap-1 text-meta">
-            Endpoint
+    <div
+      role="group"
+      aria-label={`New API key for ${accounts.shown}`}
+      className={cx("flex min-w-0 flex-col gap-3 py-3", UNDER_NAME)}
+    >
+      <div className="flex min-w-0 flex-wrap gap-3">
+        <label className={field}>
+          Name
+          <input
+            {...TYPED}
+            className={FIELD}
+            maxLength={64}
+            placeholder={usual}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+        {asked ? (
+          <label className={field}>
+            Address
             <input
               {...TYPED}
               className={FIELD}
               type="url"
-              placeholder="https://api.anthropic.com"
+              placeholder={asked.address}
               value={endpoint}
               onChange={(e) => setEndpoint(e.target.value)}
             />
           </label>
-          <span className="text-meta text-muted">
-            Use an Anthropic-compatible HTTPS endpoint. Leave blank for
-            Anthropic.
-          </span>
-          {busy ? (
-            <span role="status">Connecting…</span>
-          ) : (
-            <div className="w-full">
-              <SecretEntry
-                label="API key"
-                onCancel={close}
-                onSave={async (key) => {
-                  setBusy(true);
-                  try {
-                    const issue = savedNoticeOf(
-                      await add(
-                        program,
-                        name.trim() || "Anthropic API",
-                        key,
-                        endpoint.trim(),
-                      ),
-                    );
-                    if (issue) {
-                      setWhy(issue);
-                      return;
-                    }
-                    close();
-                    await reread();
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              />
-            </div>
-          )}
-          {why && (
-            <p className="m-0 text-meta text-red" role="alert">
-              {why}
-            </p>
-          )}
-        </>
+        ) : (
+          <div className={field}>
+            Provider
+            <Select
+              label="Provider"
+              className={FIELD}
+              value={provider}
+              options={choices}
+              onChoose={setProvider}
+            />
+          </div>
+        )}
+      </div>
+      {busy ? (
+        <span role="status" className="text-meta text-muted">
+          Connecting…
+        </span>
+      ) : (
+        <SecretEntry
+          label="API key"
+          onCancel={onClose}
+          onSave={async (key) => {
+            setBusy(true);
+            const issue = savedNoticeOf(
+              await add(
+                accounts.program,
+                name.trim() || usual,
+                key,
+                endpoint.trim(),
+                provider,
+              ),
+            );
+            setBusy(false);
+            setWhy(issue);
+            if (issue !== null) return;
+            onClose();
+            await reread();
+          }}
+        />
       )}
+      <Note notice={why === null ? null : { words: why, tone: "error" }} />
     </div>
   );
 }
 
-function Program({
+export type ListedAccounts = ProgramAccounts & {
+  readonly retries: readonly RetryOffer[];
+  readonly providers: readonly ProgramProvider[];
+  readonly takesKeys: KeysTaken | null;
+  readonly named: ProgramProviders["named"];
+};
+
+export function AccountsOf({
   accounts,
-  on,
   where,
   clock,
   calls,
   reread,
+  children,
 }: {
-  readonly accounts: ProgramAccounts & {
-    readonly retries: readonly RetryOffer[];
-  };
-  readonly on: string | null;
+  readonly accounts: ListedAccounts;
   readonly where: AccountsWhere;
   readonly clock: Clock;
   readonly calls: AccountCalls;
   readonly reread: () => Promise<void>;
+  readonly children: (parts: ProgramParts) => ReactNode;
 }) {
   const list = useId();
   const [why, setWhy] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<"account" | "key" | null>(null);
   const [open, setOpen] = useState(
     accounts.underWay.length > 0 || !!accounts.keys?.length,
   );
@@ -869,119 +931,181 @@ function Program({
   };
   const { program, shown, takes } = accounts;
   const rows = accounts.accounts.filter(shownRow(accounts));
-  const items: readonly MenuItem[] =
-    takes === "none"
+  const takesAKey =
+    accounts.takesKeys?.kind === "asked" ||
+    (accounts.takesKeys !== null && accounts.providers.length > 0);
+  const addsKeys = where.kind === "here" && takesAKey;
+  const adds = (what: "account" | "key") => () => {
+    setOpen(true);
+    setAdding(what);
+  };
+  const items: readonly MenuItem[] = [
+    ...(takes === "none"
       ? []
       : [
           {
             kind: "glyph",
             label: `Add ${CREDENTIAL_WORDS[takes]}`,
             icon: "plus",
-            onSelect: () => {
-              setOpen(true);
-              setAdding(true);
-            },
-          },
-        ];
-  return (
-    <section aria-label={`${shown} accounts`} data-account-program={program}>
-      <ProgramHead
-        accounts={accounts}
-        on={on}
-        open={rows.length === 0 ? null : open}
-        list={list}
-        onOpen={() => setOpen(!open)}
-        items={items}
-      />
-      {open && rows.length > 0 ? (
-        <ul
-          id={list}
-          aria-label={shown}
-          className="m-0 list-none p-0 [&>li>[data-account-row]]:row-inset-5.5"
-        >
-          {rows.map((row) => {
-            const api =
-              row.kind === "tag"
-                ? accounts.keys?.find((k) => k.tag === row.name)
-                : null;
-            return (
-              <li key={row.kind === "own" ? "own" : row.name} data-list-item="">
-                {api ? (
-                  <StatusRow
-                    marks={{ "data-account-row": program + "/" + api.tag }}
-                    title={
-                      <RowLabel
-                        label={api.label}
-                        sub={"API key · " + api.endpoint}
-                      />
-                    }
-                    status={standing(row.spent, null)}
-                    press={null}
-                    under={null}
-                    more={
-                      <More
-                        name={api.label}
-                        items={[
-                          [
-                            removeItem(
-                              () =>
-                                void act(() => calls.remove(program, api.tag)),
-                            ),
-                          ],
-                        ]}
-                      />
-                    }
-                  />
-                ) : (
-                  <Account
-                    row={row}
-                    program={program}
-                    signs={{
-                      shown,
-                      retries: accounts.retries,
-                      signsIn: accounts.signsIn,
-                      underWay: accounts.underWay,
-                      where,
-                    }}
-                    clock={clock}
-                    calls={calls}
-                    act={act}
-                    reread={reread}
-                  />
-                )}
+            onSelect: adds("account"),
+          } as const,
+        ]),
+    ...(takesAKey && where.kind === "away"
+      ? [
+          {
+            kind: "note",
+            label: `Add an API key on ${where.name} itself.`,
+          } as const,
+        ]
+      : []),
+    ...(!addsKeys
+      ? []
+      : [
+          {
+            kind: "glyph",
+            label: "Add API key",
+            icon: "key",
+            onSelect: adds("key"),
+          } as const,
+        ]),
+  ];
+  const listing = open && rows.length + accounts.providers.length > 0;
+  const body =
+    !listing && adding === null && why === null ? null : (
+      <>
+        {listing ? (
+          <ul
+            id={list}
+            aria-label={shown}
+            className="m-0 list-none p-0 [&>li>[data-account-row]]:row-inset-5.5 [&>li:last-child>[data-account-row]]:border-b-0"
+          >
+            {accounts.providers.map((one) => (
+              <li key={`provider ${one.id}`} data-list-item="">
+                <ProviderSignIn
+                  one={one}
+                  program={program}
+                  clock={clock}
+                  onRetry={(spent) =>
+                    void act(() =>
+                      calls.retry(
+                        program,
+                        { kind: "tag", name: signInName(one.id) },
+                        spent,
+                      ),
+                    )
+                  }
+                />
               </li>
-            );
-          })}
-        </ul>
-      ) : null}
-      {where.kind === "here" &&
-      accounts.adapter === "claude-code" &&
-      calls.addKey ? (
-        <AddKey
-          program={program}
-          add={calls.addKey}
-          reread={async () => {
-            await reread();
-            setOpen(true);
-          }}
-        />
-      ) : null}
-      {takes !== "none" && adding ? (
-        <AddForm
-          program={shown}
-          kind={CREDENTIAL_WORDS[takes]}
-          onAdd={async (name) => {
-            const refused = savedNoticeOf(await calls.add(program, name));
-            if (refused === null) await reread();
-            return refused;
-          }}
-          onClose={() => setAdding(false)}
-        />
-      ) : null}
-      <div className={UNDER_NAME}>
-        <Note notice={why === null ? null : { words: why, tone: "error" }} />
-      </div>
-    </section>
+            ))}
+            {rows.map((row) => {
+              const api =
+                row.kind === "tag"
+                  ? accounts.keys?.find((k) => k.tag === row.name)
+                  : null;
+              const held =
+                row.kind === "tag"
+                  ? accounts.named.find((one) => one.tag === row.name)
+                  : null;
+              return (
+                <li
+                  key={row.kind === "own" ? "own" : row.name}
+                  data-list-item=""
+                >
+                  {row.kind === "tag" ? (
+                    <KeyAccount
+                      row={row}
+                      label={api?.label ?? row.name}
+                      again={held?.spent ?? null}
+                      facts={[
+                        held?.provider ? providerName(held.provider) : null,
+                        api ? hostOf(api.endpoint) || null : null,
+                      ]}
+                      program={program}
+                      spent={
+                        row.spent === null ? null : spentWords(row.spent, clock)
+                      }
+                      calls={calls}
+                      act={act}
+                    />
+                  ) : (
+                    <Account
+                      row={row}
+                      program={program}
+                      signs={{
+                        shown,
+                        retries: accounts.retries,
+                        signsIn: accounts.signsIn,
+                        underWay: accounts.underWay,
+                        where,
+                      }}
+                      clock={clock}
+                      calls={calls}
+                      act={act}
+                      reread={reread}
+                    />
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+        {adding === "key" && addsKeys ? (
+          <AddKeyForm
+            accounts={accounts}
+            add={calls.addKey}
+            reread={reread}
+            onClose={() => setAdding(null)}
+          />
+        ) : null}
+        {takes !== "none" && adding === "account" ? (
+          <AddForm
+            program={shown}
+            kind={CREDENTIAL_WORDS[takes]}
+            onAdd={async (name) => {
+              const refused = savedNoticeOf(await calls.add(program, name));
+              if (refused === null) await reread();
+              return refused;
+            }}
+            onClose={() => setAdding(null)}
+          />
+        ) : null}
+        {why === null ? null : (
+          <div className={UNDER_NAME}>
+            <Note notice={{ words: why, tone: "error" }} />
+          </div>
+        )}
+      </>
+    );
+  return children({
+    names: namesOf(accounts),
+    standing: programStanding(accounts),
+    items,
+    open: rows.length + accounts.providers.length === 0 ? null : open,
+    list,
+    onOpen: () => setOpen(!open),
+    body,
+  });
+}
+
+export function Program({
+  on,
+  ...of
+}: Omit<Parameters<typeof AccountsOf>[0], "children"> & {
+  readonly on: string | null;
+}) {
+  const { program, shown } = of.accounts;
+  return (
+    <AccountsOf {...of}>
+      {(parts) => (
+        <section
+          aria-label={`${shown} accounts`}
+          data-account-program={program}
+        >
+          <ProgramHead accounts={of.accounts} on={on} parts={parts} />
+          {parts.body}
+        </section>
+      )}
+    </AccountsOf>
   );
 }
 
