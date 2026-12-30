@@ -57,10 +57,7 @@ export const SILENT = "invisible";
 
 const DOT_LOOK: Readonly<Record<DotState, string>> = {
   working: SILENT,
-  needs: cx(
-    WAITS.dot,
-    "forced-colors:forced-color-adjust-none forced-colors:border-[Highlight] forced-colors:bg-[Highlight]",
-  ),
+  needs: WAITS.dot,
   resting: SILENT,
 };
 
@@ -83,7 +80,6 @@ export function StateDot({
     <span
       aria-hidden="true"
       data-state={state}
-      data-silent={DOT_LOOK[state] === SILENT ? "" : undefined}
       className={cx(
         "inline-block flex-none rounded-full border-[1.5px]",
         DOT_LOOK[state],

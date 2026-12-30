@@ -38,6 +38,10 @@ import {
   TIDAL_WREN,
   type Scene,
 } from "../../../test-support/boards";
+import {
+  computedStyleOf,
+  DESKTOP_LIGHT,
+} from "../../../test-support/drawn-style";
 import { ListingKept } from "../listing";
 import { PressesIn } from "../presses";
 import { DownloadsShelf, type DownloadsView } from "../../files/downloads";
@@ -924,9 +928,12 @@ describe("the region kinds a garden's regions are drawn by", () => {
     ).toBe("needs");
     expect(
       ["tidal-wren", "calm-moth", "dusk-otter"].map((id) =>
-        line(id).querySelector("[data-state]")!.classList.contains("invisible"),
+        computedStyleOf(
+          line(id).querySelector("[data-state]")!,
+          DESKTOP_LIGHT,
+        ).get("visibility"),
       ),
-    ).toEqual([false, true, true]);
+    ).toEqual([undefined, "hidden", "hidden"]);
     expect(
       within(tendies).queryByRole("button", { name: "Answer" }),
     ).toBeNull();
