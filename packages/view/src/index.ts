@@ -361,7 +361,7 @@ export type DetailsView = {
 };
 
 export type AskWho = {
-  readonly id: string;
+  readonly id: TendyId;
   readonly name: string;
   readonly role: string | null;
   readonly palette: Palette;

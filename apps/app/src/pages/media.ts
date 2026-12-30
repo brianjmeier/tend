@@ -1,11 +1,10 @@
-import type { Call } from "../../../../packages/client/src/index";
+import { refusal, type Call } from "../../../../packages/client/src/index";
 import {
   mediaType,
   mediaWhole,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
-import type { Outcome } from "../outcome";
-import { PIECES_TOGETHER, pieceRead, wholeRead, type Unread } from "./pieces";
+import { readInPieces } from "./pieces";
 
 export type MediaRead =
   | { readonly kind: "ready"; readonly url: string }
@@ -22,17 +21,7 @@ type Entry = {
   count: number;
 };
 
-const UNREADABLE: Unread = {
-  kind: "refused",
-  cause: "undecodable",
-  why: "Tend could not read this file.",
-};
-
-const STOPPED: Unread = {
-  kind: "refused",
-  cause: "undecodable",
-  why: "This file is no longer shown.",
-};
+const NOT_SHOWN = refusal("gone", "This file is no longer shown.");
 
 const readMedia = async (
   call: Call,
@@ -40,18 +29,11 @@ const readMedia = async (
   media: string,
   watched: () => boolean,
 ): Promise<MediaRead> => {
-  const read: Outcome<Uint8Array> = wholeRead(
-    await mediaWhole<Unread>(
-      async (at) =>
-        watched()
-          ? pieceRead(
-              await call("boards.media", { tendy, media, at }),
-              UNREADABLE,
-            )
-          : { kind: "stopped", stopped: STOPPED },
-      PIECES_TOGETHER,
-    ),
-    UNREADABLE,
+  const read = await readInPieces(
+    mediaWhole,
+    async (at) =>
+      watched() ? call("boards.media", { tendy, media, at }) : NOT_SHOWN,
+    "Tend could not read this file.",
   );
   if (read.kind !== "answer") return { kind: "failed", why: read.why };
   return {

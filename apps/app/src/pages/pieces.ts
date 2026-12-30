@@ -7,31 +7,32 @@ import type {
 import { bytesOf } from "../base64";
 import { outcomeOf, type Outcome } from "../outcome";
 
-export type Unread = Exclude<Outcome<never>, { readonly kind: "answer" }>;
+type Unread = Exclude<Outcome<never>, { readonly kind: "answer" }>;
 
-export const PIECES_TOGETHER = 8;
+const PIECES_TOGETHER = 8;
 
-export const pieceRead = (
-  called: PageFilePiece | Refused | Waits,
-  unreadable: Unread,
-): PieceRead<Unread> => {
-  const outcome = outcomeOf(called);
-  if (outcome.kind !== "answer") return { kind: "stopped", stopped: outcome };
-  try {
-    return {
-      kind: "piece",
-      bytes: bytesOf(outcome.answer.data),
-      total: outcome.answer.total,
-    };
-  } catch {
-    return { kind: "stopped", stopped: unreadable };
-  }
-};
-
-export const wholeRead = (
-  read: WholeRead<Unread>,
-  unreadable: Unread,
-): Outcome<Uint8Array> => {
+export const readInPieces = async (
+  whole: (
+    ask: (at: number) => Promise<PieceRead<Unread>>,
+    together: number,
+  ) => Promise<WholeRead<Unread>>,
+  ask: (at: number) => Promise<PageFilePiece | Refused | Waits>,
+  why: string,
+): Promise<Outcome<Uint8Array>> => {
+  const unreadable: Unread = { kind: "refused", cause: "undecodable", why };
+  const read = await whole(async (at) => {
+    const outcome = outcomeOf(await ask(at));
+    if (outcome.kind !== "answer") return { kind: "stopped", stopped: outcome };
+    try {
+      return {
+        kind: "piece",
+        bytes: bytesOf(outcome.answer.data),
+        total: outcome.answer.total,
+      };
+    } catch {
+      return { kind: "stopped", stopped: unreadable };
+    }
+  }, PIECES_TOGETHER);
   if (read.kind === "stopped") return read.stopped;
   if (read.kind === "torn") return unreadable;
   return { kind: "answer", answer: read.bytes };

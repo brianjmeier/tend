@@ -31,6 +31,7 @@ import { LOOK_SHOWS } from "../asks/keys";
 import { CardComments } from "../comments/card";
 import { Dimmed } from "../comments/dots";
 import { onIn, selectedOn } from "../comments/element";
+import { CONTROLS } from "./parts/conversation/gestures";
 import { cx, Icon, type IconName } from "../kit/icons";
 import { useOffered } from "../kit/offered";
 import { capture } from "../kit/pointer";
@@ -162,8 +163,7 @@ export const useCommentClaim = (seat: CardSeat, commenter: Commenter): void => {
   }, [seat.claim]);
 };
 
-const PRESSES =
-  "button, a, input, textarea, select, label, summary, iframe, video, [contenteditable], [role=button]";
+const PRESSES = `${CONTROLS}, [role=button]`;
 
 const landsInside = (target: EventTarget | null): boolean =>
   target instanceof Element &&

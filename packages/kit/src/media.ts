@@ -1,16 +1,10 @@
 import { firstWordsOf } from "./language";
 import { Media } from "./parts/media/media";
 
-export type MediaSources =
-  | { readonly kind: "read"; readonly sources: readonly string[] }
-  | { readonly kind: "unquoted" };
-
-export const mediaIn = (statements: string): MediaSources => {
+export const mediaIn = (statements: string): readonly string[] | null => {
   const calls = firstWordsOf(statements, Media.name);
   const sources = calls.flatMap((one) => (one === null ? [] : [one.words]));
-  return sources.length < calls.length
-    ? { kind: "unquoted" }
-    : { kind: "read", sources: [...new Set(sources)] };
+  return sources.length < calls.length ? null : sources;
 };
 
 export const withMedia = (

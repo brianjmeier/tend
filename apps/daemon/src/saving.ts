@@ -55,8 +55,7 @@ const GONE =
   "This draft is no longer on the board. Ask the Builder for a fresh proposal.";
 
 const explained = (statements: string): ReturnType<typeof staticNote> => {
-  const media = mediaIn(statements);
-  return media.kind === "read" && media.sources.length === 0
+  return mediaIn(statements)?.length === 0
     ? staticNote(statements)
     : {
         kind: "refused",

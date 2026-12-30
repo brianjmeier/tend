@@ -62,7 +62,7 @@ const scrollsAside = (
   return scrollsAside(target.parentElement, toward, until);
 };
 
-const CONTROLS =
+export const CONTROLS =
   "button, a, input, textarea, select, label, summary, iframe, video, [contenteditable]";
 
 const OWN_TOUCH =

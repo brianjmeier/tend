@@ -123,6 +123,11 @@ test("a note and a question show a video and an image from Home's machine: the a
     });
     expect(await kept()).toEqual([frame!]);
     expect((await read(movie!, 0)).status).not.toBe(200);
+
+    await rpc(daemon, "asks.dismiss", daemon.app, { ask: ask!.id });
+    expect((await data()).asks.some((one) => one.id === ask!.id)).toBe(false);
+    const erased = await call("board.erase", { kind: "note", name: "motion" });
+    expect([erased.kind, await kept()]).toEqual(["done", []]);
   } finally {
     await daemon.stop();
   }

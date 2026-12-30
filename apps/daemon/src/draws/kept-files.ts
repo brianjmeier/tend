@@ -2,7 +2,11 @@ import {
   PAGE_PIECE_BYTES,
   type PageFilePiece,
 } from "../../../../packages/protocol/src/index";
-import { FileError, type Files } from "../../../../packages/world/src/index";
+import {
+  FileError,
+  nameOf,
+  type Files,
+} from "../../../../packages/world/src/index";
 import type { Report } from "../scope/task";
 
 export type KeptPiece =
@@ -24,7 +28,7 @@ export type Hashing = {
   readonly digest: (bytes: Uint8Array) => Promise<Uint8Array>;
 };
 
-export const missing = (error: unknown): boolean =>
+const missing = (error: unknown): boolean =>
   error instanceof FileError && error.kind === "missing";
 
 export const orNull = async <A>(reading: Promise<A>): Promise<A | null> => {
@@ -35,9 +39,6 @@ export const orNull = async <A>(reading: Promise<A>): Promise<A | null> => {
     throw error;
   }
 };
-
-export const nameOf = (path: string): string =>
-  path.slice(path.lastIndexOf("/") + 1);
 
 export const keptFiles = (
   files: Files,

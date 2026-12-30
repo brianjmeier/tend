@@ -131,7 +131,7 @@ function Evidence({
   );
   const visual =
     note?.kind === "drawn" && draw !== null
-      ? draw(note.text, view.who.id as TendyId)
+      ? draw(note.text, view.who.id)
       : null;
   const report =
     why === null ? null : (

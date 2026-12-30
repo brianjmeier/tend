@@ -151,6 +151,10 @@ export const PROOF_LINE_MAX = 256;
 const KEPT = 4096;
 const UPLOAD_IDLE_MS = 2_000;
 
+const keptPiece = union<{ kind: "read"; answer: PageFilePiece }>({
+  read: { answer: pageFilePiece },
+});
+
 const PIECES: ReadonlyMap<string, Decoder<unknown>> = new Map<
   string,
   Decoder<unknown>
@@ -161,18 +165,8 @@ const PIECES: ReadonlyMap<string, Decoder<unknown>> = new Map<
       read: { answer: givenPiece },
     }),
   ],
-  [
-    "boards.media",
-    union<{ kind: "read"; answer: PageFilePiece }>({
-      read: { answer: pageFilePiece },
-    }),
-  ],
-  [
-    "boards.pageFile",
-    union<{ kind: "read"; answer: PageFilePiece }>({
-      read: { answer: pageFilePiece },
-    }),
-  ],
+  ["boards.media", keptPiece],
+  ["boards.pageFile", keptPiece],
 ]);
 
 const isPiece = (procedure: string, value: Json): boolean => {

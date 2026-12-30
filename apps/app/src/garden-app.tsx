@@ -1,4 +1,4 @@
-import { drawStaticNote } from "./descriptions/description";
+import { drawEvidence, drawStaticNote } from "./descriptions/description";
 import { SavingCalls } from "./asks/save-review";
 import {
   Activity,
@@ -3284,9 +3284,9 @@ function Shell(props: ShellProps) {
             >
               <DrawEvidence.Provider
                 value={(text, by) => (
-                  <LiveData live={{ ...nextLive(), here: by }}>
+                  <LiveData live={nextLive()}>
                     <PressesIn presses={presses}>
-                      {drawStaticNote(text)}
+                      {drawEvidence(text, by)}
                     </PressesIn>
                   </LiveData>
                 )}

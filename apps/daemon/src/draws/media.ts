@@ -1,6 +1,6 @@
 import { mediaIn, withMedia } from "../../../../packages/kit/src/media";
 import {
-  isMediaSource,
+  isMediaPath,
   MEDIA_SOURCE,
 } from "../../../../packages/kit/src/parts/media/media";
 import {
@@ -111,19 +111,16 @@ export const mediaFiles = (
     "sweeping images and videos no board shows",
   );
   const filing = serially();
-  const drawing = new Map<string, number>();
+  const drawing = new Set<ReadonlyMap<string, string>>();
   const sweep = (): Promise<void> =>
-    filing(() => kept.sweep(new Set([...named(), ...drawing.keys()])));
-
-  const held = (media: string): void => {
-    drawing.set(media, (drawing.get(media) ?? 0) + 1);
-  };
-
-  const letGo = (media: string): void => {
-    const others = (drawing.get(media) ?? 1) - 1;
-    if (others === 0) drawing.delete(media);
-    else drawing.set(media, others);
-  };
+    filing(() =>
+      kept.sweep(
+        new Set([
+          ...named(),
+          ...[...drawing].flatMap((copies) => [...copies.values()]),
+        ]),
+      ),
+    );
 
   const take = async (source: string): Promise<Taken> => {
     if (isMediaId(source))
@@ -131,7 +128,7 @@ export const mediaFiles = (
         ? { kind: "kept", media: source }
         : { kind: "refused", why: notKept(source) };
     const type = mediaType(source);
-    if (type === null || !isMediaSource(source))
+    if (type === null || !isMediaPath(source))
       return { kind: "refused", why: MEDIA_SOURCE };
     const real = await orNull(files.canonicalize(source));
     const read =
@@ -158,17 +155,17 @@ export const mediaFiles = (
     const sources = new Set<string>();
     for (const one of statements) {
       const read = mediaIn(one);
-      if (read.kind === "unquoted")
-        return refusing(refused("invalid", MEDIA_SOURCE));
-      read.sources.forEach((source) => sources.add(source));
+      if (read === null) return refusing(refused("invalid", MEDIA_SOURCE));
+      read.forEach((source) => sources.add(source));
     }
     if (sources.size === 0) return work(statements);
     const copies = new Map<string, string>();
+    drawing.add(copies);
     try {
       for (const source of sources) {
         const taken = await filing(async () => {
           const one = await take(source);
-          if (one.kind === "kept") held(one.media);
+          if (one.kind === "kept") copies.set(source, one.media);
           return one;
         }).catch((error: unknown): Taken => ({
           kind: "refused",
@@ -176,11 +173,10 @@ export const mediaFiles = (
         }));
         if (taken.kind === "refused")
           return refusing(refused("invalid", taken.why));
-        copies.set(source, taken.media);
       }
       return await work(statements.map((one) => withMedia(one, copies)));
     } finally {
-      [...copies.values()].forEach(letGo);
+      drawing.delete(copies);
       await sweep();
     }
   };
@@ -190,7 +186,7 @@ export const mediaFiles = (
   return {
     describing: (describing, write) =>
       describing.kind === "unnote"
-        ? write(describing)
+        ? write(describing).finally(sweep)
         : keeping(
             [describing.statements],
             ([statements]) => write({ ...describing, statements: statements! }),

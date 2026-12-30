@@ -17,7 +17,7 @@ import type { DrawnPage } from "../../../../packages/view/src/index";
 import type { PhoneWords } from "../../../../packages/view/src/phone-line";
 import { outcomeOf, type Outcome } from "../outcome";
 import { watchMedia, type WatchMedia } from "./media";
-import { PIECES_TOGETHER, pieceRead, wholeRead, type Unread } from "./pieces";
+import { readInPieces } from "./pieces";
 
 export type ShownFile = {
   readonly kind: "file";
@@ -42,28 +42,15 @@ type ShownGot =
       readonly said: string;
     };
 
-const UNREADABLE: Unread = {
-  kind: "refused",
-  cause: "undecodable",
-  why: "Tend could not read the page file.",
-};
-
 const fileRead = async (
   call: Call,
   asked: PageAsked,
   file: PageFile,
 ): Promise<Outcome<string>> => {
-  const read = wholeRead(
-    await pageFileWhole<Unread>(
-      file.bytes,
-      async (at) =>
-        pieceRead(
-          await call("boards.pageFile", { ...asked, hash: file.hash, at }),
-          UNREADABLE,
-        ),
-      PIECES_TOGETHER,
-    ),
-    UNREADABLE,
+  const read = await readInPieces(
+    (ask, together) => pageFileWhole(file.bytes, ask, together),
+    (at) => call("boards.pageFile", { ...asked, hash: file.hash, at }),
+    "Tend could not read the page file.",
   );
   return read.kind === "answer"
     ? { kind: "answer", answer: new TextDecoder().decode(read.answer) }

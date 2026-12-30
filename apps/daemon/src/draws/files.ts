@@ -5,10 +5,14 @@ import {
   type PageFilePiece,
   type PageGiven,
 } from "../../../../packages/protocol/src/index";
-import { hexOf, type RegularRead } from "../../../../packages/world/src/index";
+import {
+  hexOf,
+  nameOf,
+  type RegularRead,
+} from "../../../../packages/world/src/index";
 import { serially } from "../scope/serial";
 import type { Report } from "../scope/task";
-import { keptFiles, nameOf, orNull, type Hashing } from "./kept-files";
+import { keptFiles, orNull, type Hashing } from "./kept-files";
 
 export type GivenFile = Extract<PageGiven, { readonly kind: "file" }>;
 

@@ -322,7 +322,7 @@ export const namespaceStatements = (
   return { statements, entry: `${prefix}root` };
 };
 
-export type FirstWords = {
+type FirstWords = {
   readonly start: number;
   readonly end: number;
   readonly words: string;

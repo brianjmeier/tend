@@ -397,10 +397,10 @@ export const lookCardsOf = (
   });
   const shared = new Map<LookView, string>();
   for (const entries of grouped(links, (entry) => entry.url)) {
-    const senders = new Set(entries.map(({ look }) => look.who.id));
+    const senders = new Set<string>(entries.map(({ look }) => look.who.id));
     if (senders.size < 2) continue;
     const families = grouped(entries, ({ look }) => {
-      let root = look.who.id;
+      let root: string = look.who.id;
       for (
         let id = parentOf(root);
         id !== null && senders.has(id);

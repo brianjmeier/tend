@@ -24,6 +24,7 @@ import {
   typesGateWords,
   pageFileGone,
   mediaIdsIn,
+  type PageFilePiece,
   raisedInName,
   SAFETY_REVIEWER,
   SAVE_REVIEW,
@@ -238,10 +239,14 @@ import {
   type Steps,
 } from "./diagnostics/start-phases";
 import { draws, drawnIn, forgotten } from "./draws/index";
-import { pageFiles } from "./draws/files";
+import { pageFiles, type Pieced } from "./draws/files";
 import { mediaFiles } from "./draws/media";
 import { KIT_DESCRIBER, refusedIn } from "../../../packages/kit/src/index";
-import { descriptions } from "./descriptions/index";
+import {
+  descriptions,
+  describedMediaIn,
+  type Descriptions,
+} from "./descriptions/index";
 import { takesSentCards } from "./descriptions/sent";
 import { notes, withNoteSources } from "./notes/index";
 import { isolate, type IsolateCommand } from "./isolate/index";
@@ -578,7 +583,6 @@ import { holderLine, holderWords, type Holder } from "./state/holder";
 import {
   fellBackWords,
   importedWords,
-  directKeysUnder,
   keptWords,
   namedLandings,
   lastUsedWith,
@@ -1110,11 +1114,10 @@ const composeIn = async (
     `${under}/media`,
     () => {
       const doc = writer.doc();
-      return new Set(
-        ["descriptions/", "asks/"]
-          .flatMap((prefix) => directKeysUnder(doc, prefix))
-          .flatMap((key) => mediaIdsIn(JSON.stringify(doc.part(key)))),
-      );
+      return new Set([
+        ...describedMediaIn(doc),
+        ...mediaIdsIn(JSON.stringify(openQuestionsIn(doc))),
+      ]);
     },
     report,
   );
@@ -2426,8 +2429,12 @@ const composeIn = async (
     drawnIn,
     proposed: (tendies) => tendies.forEach(proposals.later),
   });
+  const describe: Descriptions["write"] = (tendy, asked, writtenBy) =>
+    keptMedia.describing(asked, (kept) =>
+      describing.write(tendy, kept, writtenBy),
+    );
   const erasing = eraser({
-    describe: describing.write,
+    describe,
     boards: layouts,
     draws: drawing,
     roster: roster.roster,
@@ -3278,10 +3285,7 @@ const composeIn = async (
           tendy,
         }),
       ),
-    describe: (tendy, asked, writtenBy) =>
-      keptMedia.describing(asked, (kept) =>
-        describing.write(tendy, kept, writtenBy),
-      ),
+    describe,
     exportBoard: (by, format, scope, signal) =>
       exportBoard(
         world,
@@ -4135,6 +4139,11 @@ const composeIn = async (
           error: "unknown",
           why: `no Tendy ${tendy} is kept here`,
         };
+
+  const pieceAnswer = (read: Pieced): Answered<PageFilePiece> =>
+    read.kind === "piece"
+      ? answered(read.piece)
+      : unread(refusalWith("unreachable", read.why));
 
   const mailedBy = (by: Hand, letter: Mailing): Promise<Answer> => {
     const deliver = () => letters.deliver(by, letter).catch(recoveryRefusal);
@@ -5350,17 +5359,11 @@ const composeIn = async (
       const body = held.read.body;
       if (body.kind !== "file" || body.hash !== input.hash)
         return unread(refusalWith("invalid", pageFileGone(input.page)));
-      const piece = await keptPages.piece(input.hash, input.at);
-      return piece.kind === "piece"
-        ? answered(piece.piece)
-        : unread(refusalWith("unreachable", piece.why));
+      return pieceAnswer(await keptPages.piece(input.hash, input.at));
     }),
-    reading("boards.media", "app", async (input) => {
-      const piece = await keptMedia.piece(input.media, input.at);
-      return piece.kind === "piece"
-        ? answered(piece.piece)
-        : unread(refusalWith("unreachable", piece.why));
-    }),
+    reading("boards.media", "app", async (input) =>
+      pieceAnswer(await keptMedia.piece(input.media, input.at)),
+    ),
     reading("boards.phonePage", "app", async (input) => {
       const held = drawing.read(input.tendy, input.page);
       return held.kind === "held"

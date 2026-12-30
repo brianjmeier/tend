@@ -7,14 +7,13 @@ import {
 } from "../../../../../../packages/protocol/src/index";
 import { GlyphPress } from "../../../kit/glyph-press";
 import { Loader } from "../../../kit/loader";
-import { ModalLayer, ModalPanel } from "../../../kit/modal-layer";
 import { FOCUS_RING, Press } from "../../../kit/primitives";
-import { useCover } from "../../../kit/use-overlay-focus";
 import { PagesContext } from "../../../pages/context";
 import type { MediaRead } from "../../../pages/media";
 import { useBoxSeen } from "../../../transcript/visibility";
 import { useLive } from "../../live";
 import { drawn } from "../drawing";
+import { WindowCover } from "../overlay/covering";
 
 const PLACE =
   "flex min-w-0 items-center justify-center gap-2 rounded-press bg-paper-deep p-3 text-meta";
@@ -35,41 +34,34 @@ function Whole({
   readonly caption: string;
   readonly close: () => void;
 }) {
-  const cover = useCover("button", close);
   return (
-    <ModalLayer
-      over="window"
-      dismiss={close}
-      {...cover}
-      className="fixed inset-0 z-[var(--z-dialog)] dims-in grid place-items-center bg-scrim p-4"
+    <WindowCover
+      name={caption}
+      role="dialog"
+      into="button"
+      surface="m-auto max-h-full min-h-0 max-w-full gap-2 p-3"
+      onClose={close}
     >
-      <ModalPanel
-        role="dialog"
-        aria-modal="true"
-        aria-label={caption}
-        className="covers-in flex max-h-full min-h-0 max-w-full flex-col gap-2 rounded-palette p-3 floating"
-      >
-        <div className="flex items-start justify-between gap-3">
-          <span className="text-ui text-ink [overflow-wrap:anywhere]">
-            {caption}
-          </span>
-          <GlyphPress
-            glyph="x"
-            words="Close"
-            keys="Esc"
-            look="square"
-            current={false}
-            disabled={false}
-            onPress={close}
-          />
-        </div>
-        <img
-          src={url}
-          alt={caption}
-          className="min-h-0 max-w-full rounded-press object-contain"
+      <div className="flex items-start justify-between gap-3">
+        <span className="text-ui text-ink [overflow-wrap:anywhere]">
+          {caption}
+        </span>
+        <GlyphPress
+          glyph="x"
+          words="Close"
+          keys="Esc"
+          look="square"
+          current={false}
+          disabled={false}
+          onPress={close}
         />
-      </ModalPanel>
-    </ModalLayer>
+      </div>
+      <img
+        src={url}
+        alt={caption}
+        className="min-h-0 max-w-full rounded-press object-contain"
+      />
+    </WindowCover>
   );
 }
 

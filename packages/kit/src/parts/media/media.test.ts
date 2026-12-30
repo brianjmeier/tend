@@ -37,7 +37,7 @@ describe("a Media", () => {
 });
 
 describe("the files statements show", () => {
-  test("are each named once, wherever Media is called and never where it is only written about", () => {
+  test("are each named, wherever Media is called and never where it is only written about", () => {
     expect(
       mediaIn(
         [
@@ -47,13 +47,13 @@ describe("the files statements show", () => {
           'said = Text("Media(\\"/tmp/d.png\\", \\"No\\")")',
         ].join("\n"),
       ),
-    ).toEqual({ kind: "read", sources: ['/tmp/a "b".png', "/tmp/c.mp4"] });
+    ).toEqual(['/tmp/a "b".png', "/tmp/c.mp4", "/tmp/c.mp4"]);
   });
 
   test("are not read from a path that is not in quotes", () => {
-    expect(mediaIn('clip = "/tmp/c.mp4"\nroot = Media(clip, "One")').kind).toBe(
-      "unquoted",
-    );
+    expect(
+      mediaIn('clip = "/tmp/c.mp4"\nroot = Media(clip, "One")'),
+    ).toBeNull();
   });
 
   test("are replaced by the names they are kept under, and nothing else changes", () => {
