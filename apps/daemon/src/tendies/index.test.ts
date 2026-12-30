@@ -7500,6 +7500,48 @@ describe("a Tendy that waits for the person's answer about its project", () => {
     await b.stop();
   });
 
+  test.each(["the same daemon", "a restart"])(
+    "freed while its garden is snoozed, it goes on as the snooze ends, and not before, through %s",
+    async (through) => {
+      const setup = { ...OPEN, hasToSay: true, fence: ANYTHING };
+      const fake = fakeWorld(FAKE_START);
+      let b = await bench(fake, setup);
+      const garden = await unbriefedUnder(b, b.roster.root()!);
+      const tendy = await builderUnder(b, garden);
+      setup.hasToSay = false;
+      setup.fence = { ...ANYTHING, programs: [] };
+      await b.roster.goesOn(tendy);
+      await b.roster.snoozeInto({
+        garden,
+        until: stampOf(FAKE_START + 24 * 60 * 60_000),
+        by: PERSON,
+        why: "",
+        above: [],
+        role: GARDENER,
+      });
+      setup.fence = ANYTHING;
+      b.roster.provided([]);
+      if (through === "a restart") {
+        await b.stop();
+        b = await bench(fake, setup);
+        b.roster.provided([]);
+      }
+      for (let tries = 0; tries < 60; tries += 1) await settle();
+      expect([texts(b), b.roster.sleepsUnprovided(tendy)]).toEqual([[], true]);
+      const woke = await b.roster.wakeOut(
+        garden,
+        () => ({ why: "clock", alone: 0, waiting: 0 }),
+        "anyoneElse",
+      );
+      expect(woke.kind).toBe("woken");
+      await until(() => texts(b).length > 0);
+      expect(texts(b)).toHaveLength(1);
+      expect(texts(b)[0]).toEndWith("build the shelf");
+      expect(b.roster.sleepsUnprovided(tendy)).toBe(false);
+      await b.stop();
+    },
+  );
+
   test("freed by a choice made before Tend started again, it goes on, and one with nothing to hear is not started", async () => {
     const setup = { ...OPEN, hasToSay: true };
     const b = await bench(fakeWorld(FAKE_START), setup);

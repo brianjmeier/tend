@@ -106,6 +106,7 @@ const open = (value: ProviderChoice | null = null, options = opts) => {
     <ProviderPicker
       options={options}
       value={value}
+      cleared={null}
       save={async (x) => {
         writes.push(x);
         return null;
@@ -521,6 +522,90 @@ test("while work waits the picker never says it will run, and an empty choice in
   expect(view.getByRole("status").textContent).toContain(says);
   fireEvent.click(view.getByRole("button", { name: /^Provider/ }));
   fireEvent.click(view.getByRole("button", { name: /Subscriptions first/ }));
+  expect(view.getByRole("status").textContent).toContain(
+    "Next turn via Claude Code",
+  );
+});
+
+test("in settings Use default says work will wait exactly where saving it leaves it waiting", async () => {
+  const builder = RoleId.spelled("builder");
+  const chosen = { model: sonnet, effort: null, lock: null };
+  const settled = { model: null, effort: null, lock: null };
+  const afterUseDefault = async (
+    own: readonly ModelDefault[],
+    title: string,
+    home: boolean,
+  ) => {
+    const writes: ModelDefault[][] = [];
+    const view = render(
+      <ModelDefaults
+        options={waitingAtHome}
+        roles={[{ value: builder, label: "Builder" }]}
+        name="Willow"
+        home={home}
+        held={false}
+        own={own}
+        write={async (rows) => {
+          writes.push([...rows]);
+          return null;
+        }}
+      />,
+      { wrapper: Timed },
+    );
+    fireEvent.click(
+      view.getByRole("button", { name: "Change model for " + title }),
+    );
+    const picker = view.container.querySelector("[data-provider-picker]")!;
+    fireEvent.click(
+      [...picker.querySelectorAll("button")].find((one) =>
+        one.textContent?.startsWith("Use default"),
+      )!,
+    );
+    const says = view.getByRole("status").textContent;
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Save" }));
+    });
+    cleanup();
+    return [says, writes];
+  };
+  const waits = "Work waits until you choose a model";
+  const runs = "Next turn via Claude Code";
+  expect([
+    await afterUseDefault([{ ...chosen, role: null }], "Willow", false),
+    await afterUseDefault([{ ...chosen, role: null }], "Willow", true),
+    await afterUseDefault([{ ...chosen, role: builder }], "Builder", false),
+    await afterUseDefault(
+      [
+        { ...settled, role: null },
+        { ...chosen, role: builder },
+      ],
+      "Builder",
+      false,
+    ),
+  ]).toEqual([
+    [waits, [[]]],
+    [runs, [[{ ...settled, role: null }]]],
+    [waits, [[]]],
+    [runs, [[{ ...settled, role: null }]]],
+  ]);
+});
+
+test("a garden set to Subscriptions first while Home waits says its work will run", () => {
+  const view = render(
+    <ModelDefaults
+      options={waitingAtHome}
+      roles={[]}
+      name="Willow"
+      home={false}
+      held={false}
+      own={[{ role: null, model: null, effort: null, lock: null }]}
+      write={async () => null}
+    />,
+    { wrapper: Timed },
+  );
+  fireEvent.click(
+    view.getByRole("button", { name: "Change model for Willow" }),
+  );
   expect(view.getByRole("status").textContent).toContain(
     "Next turn via Claude Code",
   );

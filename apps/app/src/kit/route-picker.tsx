@@ -244,6 +244,7 @@ function ModelPicker({
               scope={scope ?? undefined}
               options={options}
               value={value(options)}
+              cleared={null}
               initialEffort={opens.kind === "effort"}
               save={save}
               close={onClose}
