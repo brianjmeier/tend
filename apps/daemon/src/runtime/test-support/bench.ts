@@ -833,6 +833,7 @@ const daemon = async (
       satAt: () => false,
       sitsHere: true,
       far: () => null,
+      farSafety: () => null,
       safety: (garden) => safety(garden),
       touched: changes.touch,
       report,

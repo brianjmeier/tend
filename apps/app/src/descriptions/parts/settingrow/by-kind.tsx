@@ -191,9 +191,13 @@ export function ByKind({
         <SafetyRow
           state={state}
           at={at}
-          row={(below) => (
+          row={(below, label) => (
             <ValueRow
-              listed={listed}
+              listed={
+                label === undefined
+                  ? listed
+                  : { ...listed, setting: { ...listed.setting, label } }
+              }
               control={{ kind: "select", options: control.options }}
               state={state}
               at={at}

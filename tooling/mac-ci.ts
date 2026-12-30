@@ -217,6 +217,7 @@ const runJob = async (
   if (existsSync(kept)) renameSync(kept, cargo);
   const env = {
     ...checkEnv(withBunOnPath(), homedir(), bunCache, temp),
+    CARGO_TARGET_DIR: cargo,
     ...job.env,
   };
   try {

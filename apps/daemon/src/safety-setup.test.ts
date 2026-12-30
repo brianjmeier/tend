@@ -452,7 +452,7 @@ describe("Safety on a machine, with a reviewer lock", () => {
     const starts = await startsOnHere(daemon);
     await daemon.stop();
     const why =
-      "The locked provider cannot run the default model on this machine. No other provider will be used.";
+      "The locked provider cannot run the default model on this machine. No other provider will be used. Choose a provider and model for the reviewer under Safety and permissions in Settings, or connect or turn on a provider for this machine under Programs and models in Settings.";
     expect(starts).toEqual({ kind: "refused", why });
     expect(judged).toContain(REFUSED);
   });
@@ -526,7 +526,7 @@ describe("Safety on a machine, with a reviewer lock", () => {
       {
         subject: `Safety's reviewer for ${home} on the machine you sit at, which runs on stand-in-off`,
         words:
-          "Safety could not judge a call: No reviewer could be started, so the call is refused: The locked provider cannot run the default model on this machine. No other provider will be used.",
+          "Safety could not judge a call: No reviewer could be started, so the call is refused: The locked provider cannot run the default model on this machine. No other provider will be used. Choose a provider and model for the reviewer under Safety and permissions in Settings, or connect or turn on a provider for this machine under Programs and models in Settings.",
         count: 1,
       },
     ]);
@@ -571,9 +571,22 @@ describe("Safety on a machine, with a reviewer lock", () => {
       tells: "nobody",
       reach: "all",
     })) as Answer;
+    const asks = await until(
+      async () =>
+        (await rpc(daemon, "asks.list", daemon.app, {})) as readonly {
+          readonly context: string;
+        }[],
+      (seen) => seen.length > 0,
+    );
     await daemon.stop();
     expect(judged).toContain(
       "No reviewer could be started, so the call is refused: The locked provider cannot run the default model on this machine. No other provider will be used.",
+    );
+    expect(judged).toContain(
+      "Choose a provider and model for the reviewer under Safety and permissions in Settings, or connect or turn on a provider for this machine under Programs and models in Settings.",
+    );
+    expect(asks[0]?.context).toContain(
+      "Choose a provider and model for the reviewer under Safety and permissions in Settings, or connect or turn on a provider for this machine under Programs and models in Settings.",
     );
     expect(picked.kind === "refused" && picked.refusal.why).toBe(
       "Picking Claude Code was refused: Claude Code is listed for oakbank, not for the machine you sit at, where this Tendy runs.",

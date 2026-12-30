@@ -16,25 +16,24 @@ export const testShell = (args: readonly string[]): Promise<number> =>
       (await builtAndLinted()) || (await run([...CARGO_TEST, ...args])),
   );
 
-export const testSeal = (windows: readonly string[]): Promise<number> =>
-  withCargoCache(
-    async () =>
-      (await together([
-        [BUN, "run", "build:page"],
-        [BUN, "native/shell/tests/seal/build.ts"],
-        [
-          ...[BUN, "build", "native/shell/tests/kept/starts.ts"],
-          ...["--format=iife", "--target=browser"],
-          "--outfile=.cache/seal/kept.js",
-        ],
-      ])) ||
-      (await run([BUN, "tooling/check-built.ts", ".cache/seal/framing.js"])) ||
-      (await run(
-        windows.length > 0
-          ? [...CARGO_TEST, "--test", "seal", "--", ...windows]
-          : [
-              ...[...CARGO_TEST, "--no-fail-fast"],
-              ...["--test", "seal", "--test", "kept"],
-            ],
-      )),
-  );
+export const testSeal = async (windows: readonly string[]): Promise<number> =>
+  (await together([
+    [BUN, "run", "build:page"],
+    [BUN, "native/shell/tests/seal/build.ts"],
+    [
+      ...[BUN, "build", "native/shell/tests/kept/starts.ts"],
+      ...["--format=iife", "--target=browser"],
+      "--outfile=.cache/seal/kept.js",
+    ],
+  ])) ||
+  (await run([BUN, "tooling/check-built.ts", ".cache/seal/framing.js"])) ||
+  (await withCargoCache(() =>
+    run(
+      windows.length > 0
+        ? [...CARGO_TEST, "--test", "seal", "--", ...windows]
+        : [
+            ...[...CARGO_TEST, "--no-fail-fast"],
+            ...["--test", "seal", "--test", "kept"],
+          ],
+    ),
+  ));

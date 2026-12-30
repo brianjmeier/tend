@@ -193,6 +193,7 @@ const FAR_ROOT = rootOf("t-far-root", devbox);
 const FIRST_LISTED: ListedAt = { instance: "i-devbox", revision: 1 };
 
 const AS_LISTED = {
+  localSafety: [],
   views: [],
   roles: [],
   offered: { roles: [], toolkits: [], boards: [] },
@@ -1169,18 +1170,81 @@ describe("Home keeps the last listing of each linked machine", () => {
     const direct = {
       ...liveOnly([root, child]),
       settings: [root, child].map(({ id }) => ({ garden: id, values })),
+      localSafety: [
+        {
+          garden: child.id,
+          value: "reviewing",
+          from: { kind: "machine" } as const,
+        },
+      ],
     };
     const relay = {
       ...liveOnly([]),
       relayed: { line: root, settings: values },
     };
     const prior = { ...READS, machineSafety: false };
+    const withoutLocal = { ...READS, localSafety: false };
     expect(listingFor(prior, direct).settings.map((one) => one.values)).toEqual(
       [[colour], [colour]],
     );
+    expect("localSafety" in listingFor(withoutLocal, direct)).toBe(false);
+    expect("localSafety" in listingFor(READS, direct)).toBe(true);
     expect(listingFor(prior, relay).relayed?.settings).toEqual([colour]);
     expect(listingFor(READS, direct)).toBe(direct);
     expect(listingFor(READS, relay)).toBe(relay);
+  });
+
+  test("keeps the machine's actual Safety per garden, yields to a newer savedHome receipt, and defaults older listings without it to none", async () => {
+    const b = await benchHolding(() => false);
+    const root = rootOf("t-home", devbox);
+    const child = tendy("t-child", devbox);
+    const local = {
+      garden: child.id,
+      value: "reviewing",
+      from: { kind: "machine" } as const,
+    };
+    const rootLocal = {
+      garden: root.id,
+      value: "reviewing",
+      from: { kind: "machine" } as const,
+    };
+    b.far.listed = {
+      ...liveOnly([root, child]),
+      localSafety: [rootLocal, local],
+    };
+    b.listings.follow(devbox, b.link, b.life.signal);
+    await settle();
+    const kept = b.listings.safety(child.id);
+    const beforeSave = b.listings.safety(root.id);
+    await b.listings.savedHome(devbox, root.id, {
+      listed: { ...FIRST_LISTED, revision: 2 },
+      settings: {
+        garden: root.id,
+        values: [
+          {
+            id: SettingId.spelled("gate.safety"),
+            value: "yolo",
+            from: { kind: "chosen", at: root.id },
+            items: null,
+          },
+        ],
+      },
+    });
+    const afterSave = b.listings.safety(root.id);
+    const { localSafety: _, ...older } = liveOnly([child]);
+    const decoded = decodeWith(farListing, older);
+    b.life.abort();
+    expect([
+      kept,
+      beforeSave,
+      afterSave,
+      decoded.kind === "decoded" ? decoded.value.localSafety : decoded.kind,
+    ]).toEqual([
+      { value: "reviewing", from: { kind: "machine" } },
+      { value: "reviewing", from: { kind: "machine" } },
+      null,
+      [],
+    ]);
   });
 
   test("Home advertises support for stalls, quiet turns and kept gardens", async () => {

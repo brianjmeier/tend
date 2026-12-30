@@ -1515,7 +1515,9 @@ describe("Home's settings, as they are declared", () => {
         ),
       ].map((one) => one.textContent),
     ).toEqual(["Builder", "Agents", "Secrets"]);
-    expect(within(row("gate.safety")).getByText("Safety")).toBeDefined();
+    expect(
+      within(row("gate.safety")).getByText("Safety in Home"),
+    ).toBeDefined();
     expect(mark("gate.safety")).toBe("");
   });
 
@@ -1965,6 +1967,205 @@ describe("Safety, said for each machine in reach", () => {
     await openSafetyOn(made.client);
     await act(async () => {});
     expect(lines(row("gate.safety"))).toEqual([]);
+  });
+
+  test("names the garden shown Safety belongs to and any garden below Home that differs, with no explanation line", async () => {
+    const moss = TendyId.spelled("t-moss");
+    const fern = TendyId.spelled("t-fern");
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: {
+        "settings.list": () => answered([listedOn(SAFETY, "yolo", false)]),
+        "settings.listHere": () => answered([listedOn(SAFETY, "yolo", false)]),
+        "tendies.settings": ({ tendy }) =>
+          answered([
+            {
+              ...listedOn(
+                SAFETY,
+                tendy === moss ? "reviewing" : "yolo",
+                tendy === moss,
+              ),
+              from:
+                tendy === moss
+                  ? { kind: "chosen", at: moss }
+                  : { kind: "chosen", at: HOME },
+            },
+          ]),
+      },
+    });
+    const base = dataOn("local", LOCAL);
+    const builder = base.tendies.find((one) => one.id === BUILDER)!;
+    await drawnIn(
+      {
+        ...base,
+        tendies: [
+          ...base.tendies,
+          { ...builder, id: moss, name: "Moss", parent: HOME },
+          { ...builder, id: fern, name: "Fern", parent: HOME },
+        ],
+      },
+      client,
+      atJob("safety"),
+      null,
+      () => {},
+    );
+    await waitFor(() => expect(row("gate.safety")).not.toBeNull());
+    expect(
+      within(row("gate.safety")).getByText("Safety in Home"),
+    ).toBeDefined();
+    await waitFor(() =>
+      expect(
+        document.querySelector(`[data-safety-differs="${moss}"]`)?.textContent,
+      ).toBe("Moss: Reviews each call"),
+    );
+    expect(
+      document
+        .querySelector(`[data-safety-differs="${moss}"]`)
+        ?.className.includes("row-inset"),
+    ).toBe(false);
+    expect(
+      document.querySelector(`[data-safety-differs="${fern}"]`),
+    ).toBeNull();
+  });
+
+  test("compares a remote garden against its hosting machine's Safety default even when it matches Home", async () => {
+    const moss = TendyId.spelled("t-moss");
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: {
+        "settings.list": () => answered([listedOn(SAFETY, "yolo", false)]),
+        "settings.listHere": () => answered([listedOn(SAFETY, "yolo", false)]),
+        "settings.listOn": () =>
+          answered([listedOn(SAFETY, "reviewing", false)]),
+        "tendies.settings": ({ tendy }) =>
+          answered([
+            {
+              ...listedOn(SAFETY, "yolo", tendy === moss),
+              from:
+                tendy === moss
+                  ? { kind: "chosen", at: moss }
+                  : { kind: "chosen", at: HOME },
+              aboveValue: "yolo",
+            },
+          ]),
+      },
+    });
+    const base = dataOn("local", [
+      ...LOCAL,
+      { value: "devbox", label: "devbox" },
+    ]);
+    const builder = base.tendies.find((one) => one.id === BUILDER)!;
+    await drawnIn(
+      {
+        ...base,
+        tendies: [
+          ...base.tendies,
+          {
+            ...builder,
+            id: moss,
+            name: "Moss",
+            parent: HOME,
+            machine: "devbox",
+          },
+        ],
+      },
+      client,
+      atJob("safety"),
+      null,
+      () => {},
+    );
+    await waitFor(() =>
+      expect(
+        document.querySelector(`[data-safety-differs="${moss}"]`)?.textContent,
+      ).toBe("Moss: Lets every call through"),
+    );
+    expect(
+      document
+        .querySelector(`[data-safety-differs="${moss}"]`)
+        ?.className.includes("row-inset"),
+    ).toBe(true);
+  });
+
+  test("partitions differing gardens by here machine when connected to a non-dialing daemon", async () => {
+    const moss = TendyId.spelled("t-moss");
+    const fern = TendyId.spelled("t-fern");
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: {
+        "settings.list": () => answered([listedOn(SAFETY, "yolo", false)]),
+        "settings.listHere": () =>
+          answered([listedOn(SAFETY, "reviewing", false)]),
+        "settings.listOn": () => answered([listedOn(SAFETY, "yolo", false)]),
+        "tendies.settings": ({ tendy }) =>
+          answered([
+            {
+              ...listedOn(
+                SAFETY,
+                tendy === fern ? "reviewing" : "yolo",
+                tendy === moss || tendy === fern,
+              ),
+              from:
+                tendy === moss
+                  ? { kind: "chosen", at: moss }
+                  : tendy === fern
+                    ? { kind: "chosen", at: fern }
+                    : { kind: "chosen", at: HOME },
+              aboveValue: "yolo",
+            },
+          ]),
+      },
+    });
+    const base = dataOn("devbox", [
+      { value: "devbox", label: "this machine" },
+      ...LOCAL,
+    ]);
+    const builder = base.tendies.find((one) => one.id === BUILDER)!;
+    await drawnIn(
+      {
+        ...base,
+        tendies: [
+          ...base.tendies,
+          {
+            ...builder,
+            id: moss,
+            name: "Moss",
+            parent: HOME,
+            machine: "devbox",
+          },
+          {
+            ...builder,
+            id: fern,
+            name: "Fern",
+            parent: HOME,
+            machine: "local",
+          },
+        ],
+      },
+      client,
+      atJob("safety"),
+      null,
+      () => {},
+    );
+    await waitFor(() => {
+      expect(
+        document.querySelectorAll(`[data-safety-differs="${moss}"]`),
+      ).toHaveLength(1);
+      expect(
+        document.querySelectorAll(`[data-safety-differs="${fern}"]`),
+      ).toHaveLength(1);
+    });
+    expect(
+      document.querySelector(`[data-safety-differs="${moss}"]`)?.textContent,
+    ).toBe("Moss: Lets every call through");
+    expect(
+      document.querySelector(`[data-safety-differs="${fern}"]`)?.textContent,
+    ).toBe("Fern: Reviews each call");
   });
 });
 

@@ -766,7 +766,7 @@ describe("a snoozed garden here that grew in one on the linked machine", () => {
     const parent = await parentOf(pair.home, near);
     await pair.stop();
     expect(whyOfBody(held)).toContain(
-      "Choose a model for the reviewer under Safety and permissions in Settings.",
+      "Choose a provider and model for the reviewer under Safety and permissions in Settings, or connect or turn on a provider for this machine under Programs and models in Settings.",
     );
     expect(kindOfBody(woke.body)).toBe("done");
     expect(parent).toBe(kitchen);
@@ -784,7 +784,7 @@ describe("a snoozed garden here that grew in one on the linked machine", () => {
     const parent = await parentOf(pair.home, near);
     await pair.stop();
     expect(whyOfBody(held)).toContain(
-      "Choose a model for the reviewer under Safety and permissions in Settings.",
+      "Choose a provider and model for the reviewer under Safety and permissions in Settings, or connect or turn on a provider for this machine under Programs and models in Settings.",
     );
     expect([there, here].map(({ body }) => kindOfBody(body))).toEqual([
       "refused unreachable",
@@ -824,7 +824,7 @@ describe("a snoozed garden here that grew in one on the linked machine", () => {
       "stays snoozed: the garden it grew in is not listed now, and it goes back there once that garden is listed again. To put it in Home instead, choose Wake now on its row in Tend on the computer you sit at.",
     );
     expect(whyOfBody(held)).toContain(
-      "Choose a model for the reviewer under Safety and permissions in Settings.",
+      "Choose a provider and model for the reviewer under Safety and permissions in Settings, or connect or turn on a provider for this machine under Programs and models in Settings.",
     );
     expect([kindOfBody(here.body), parent, kindOfBody(open)]).toEqual([
       "done",
@@ -922,7 +922,7 @@ describe("Safety for a Tendy here", () => {
       await pair.stop();
       expect(gate).toBe("reviewing");
       expect(whyOfBody(held)).toContain(
-        "Choose a model for the reviewer under Safety and permissions in Settings.",
+        "Choose a provider and model for the reviewer under Safety and permissions in Settings, or connect or turn on a provider for this machine under Programs and models in Settings.",
       );
       expect(kindOfBody(open)).toBe("done");
     },
@@ -955,7 +955,11 @@ describe("Safety for a Tendy here", () => {
       input: { item: "jam" },
     });
     await pair.stop();
-    expect(whyOfBody(put.body)).toContain("locked provider");
+    const why = whyOfBody(put.body);
+    const guide =
+      "Choose a provider and model for the reviewer under Safety and permissions in Settings, or connect or turn on a provider for this machine under Programs and models in Settings.";
+    expect(why).toContain("locked provider");
+    expect(why.split(guide).length - 1).toBe(1);
   });
 
   test("is reviewed where no model may run the reviewer, and a call that needs a review is refused with the reason", async () => {

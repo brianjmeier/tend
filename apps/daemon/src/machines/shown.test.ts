@@ -34,6 +34,7 @@ const far: Listed = {
   ended: () => null,
   endedNamed: () => false,
   settings: () => null,
+  safety: () => null,
   asks: () => [],
   answered: () => [],
   drawn: () => [],

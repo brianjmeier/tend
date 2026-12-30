@@ -919,8 +919,16 @@ const toldChain = async (tend: Tend, tendy: TendyId): Promise<Chain> =>
     })),
   );
 
-const WITHOUT_REVIEWER =
-  "Choose a model for the reviewer under Safety and permissions in Settings. Adding an account does not turn off Safety or guarantee approval. The person can change Safety in this garden’s own settings.";
+const CHOOSE_REVIEWER =
+  "Choose a provider and model for the reviewer under Safety and permissions in Settings, or connect or turn on a provider for this machine under Programs and models in Settings.";
+
+const WITHOUT_REVIEWER_NOTE =
+  "Adding an account does not turn off Safety or guarantee approval. The person can change Safety in this garden’s own settings.";
+
+const withoutReviewer = (why: string): string =>
+  why.includes(CHOOSE_REVIEWER)
+    ? `${why} ${WITHOUT_REVIEWER_NOTE}`
+    : `${why} ${CHOOSE_REVIEWER} ${WITHOUT_REVIEWER_NOTE}`;
 
 const settled = (answer: Reviewed): Answer => done("settle", answer as Json);
 
@@ -1101,7 +1109,7 @@ export const reviewCall = async (
   const picked = await reviewerFor(tend, who.tendy, input.helper, brief);
   if (picked.kind === "refused")
     return unjudged(
-      `No reviewer could be started, so the call is refused: ${picked.why} ${WITHOUT_REVIEWER}`,
+      `No reviewer could be started, so the call is refused: ${withoutReviewer(picked.why)}`,
     );
   const key = `${CHECK}${picked.reviewer}`;
   const said = reviewerWords(tend, picked.reviewer);
