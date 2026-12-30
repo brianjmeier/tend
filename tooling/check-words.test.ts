@@ -7,6 +7,7 @@ import {
   addedIn,
   checkWords,
   reviewedBy,
+  wordsWords,
   reviewRequest,
   promptOf,
   shippingDiff,
@@ -299,4 +300,12 @@ test("NUL bytes in shipped additions stop review before any source is sent", asy
       lines: 2,
     });
   expect(clean.asked.join("")).not.toContain("\0");
+});
+
+test("verification logs point to findings without disclosing the source or reviewer’s explanation", async () => {
+  const result = await checkWords(DIFF, review(envelope(NAMED)));
+  const output = wordsWords(result);
+  expect(output).toContain("toolkits/news/index.ts:4");
+  expect(output).not.toContain("Dana");
+  expect(output).not.toContain("company");
 });

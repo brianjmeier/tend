@@ -198,7 +198,7 @@ export const wordsWords = (check: WordsCheck): string => {
   return check.found
     .map(
       (one) =>
-        `${one.file}:${one.line}: names "${one.words}", ${one.why}: shipped code names no person, login or private repository`,
+        `${one.file}:${one.line}: see the private review for the flagged words.`,
     )
     .join("\n");
 };
