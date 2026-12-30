@@ -1008,6 +1008,64 @@ describe("mail for a Tendy with no run is parked in its folder", () => {
 });
 
 describe("mail wakes a Tendy that has no run", () => {
+  const exitsOnDelivery = async (home: Machine, beforeSend: boolean) => {
+    const program = fakeProgram(
+      "claude-code",
+      ProgramName.spelled("fake"),
+      NONE,
+      home.world,
+    );
+    const launch = await program.launch(plan(), home.life.signal);
+    if (launch.kind !== "running") throw new Error(launch.kind);
+    home.turns.open(
+      MOSS.id,
+      {
+        ...launch.running,
+        deliver: async () =>
+          beforeSend ? { kind: "gone", beforeSend: true } : { kind: "gone" },
+      },
+      program.can(),
+      program.limits(),
+      plan().route,
+    );
+  };
+
+  test("mail a program exits before taking waits through another failed start and reaches the next program once, in order", async () => {
+    const { home } = await oneMachine([FERN, MOSS]);
+    await exitsOnDelivery(home, true);
+    const send = (words: string) =>
+      home.mail.send(by(FERN), MOSS.id, words, null, ABOUT_NOTHING);
+    const first = await send("first");
+    await home.restart();
+    await exitsOnDelivery(home, true);
+    const second = await send("second");
+    await home.restart();
+    await home.open(MOSS);
+    expect([
+      first.kind,
+      second.kind,
+      mailRows(await home.rows(MOSS)).map(
+        (row) => row.kind === "mail" && row.words,
+      ),
+    ]).toEqual(["queued", "queued", ["first", "second"]]);
+  });
+
+  test("mail is not sent again when the program may already have taken it", async () => {
+    const { home } = await oneMachine([FERN, MOSS]);
+    await exitsOnDelivery(home, false);
+    const sent = await home.mail.send(
+      by(FERN),
+      MOSS.id,
+      "once",
+      null,
+      ABOUT_NOTHING,
+    );
+    expect([sent.kind, await home.mail.keeps(MOSS.id)]).toEqual([
+      "refused",
+      false,
+    ]);
+  });
+
   test("the Tendy is woken and hears the mail as its first turn, once, and nothing is parked", async () => {
     const { home } = await oneMachine([FERN, MOSS]);
     const opened: FakeProgram[] = [];
