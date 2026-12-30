@@ -472,3 +472,37 @@ test("a program default saved as a model is named as the program's default", () 
   expect(modelName(options, saved)).toBeNull();
   expect(modelName(opts, opus)).toBe("Claude Opus 5.6");
 });
+
+test("while work waits the picker never says it will run, and an empty choice in a conversation changes nothing", async () => {
+  const conversation = open(null, waitingAtHome);
+  const says = "Work waits until you choose a model";
+  expect(conversation.view.getByRole("status").textContent).toContain(says);
+  await conversation.press(/^Provider/);
+  await conversation.press(/Subscriptions first/);
+  expect(conversation.view.getByRole("status").textContent).toContain(says);
+  expect(conversation.view.queryByRole("button", { name: "Save" })).toBeNull();
+  await conversation.press(/Claude Sonnet 4.6/);
+  expect(conversation.view.getByRole("status").textContent).toContain(
+    "Next turn via Claude Code",
+  );
+  cleanup();
+  const view = render(
+    <ModelDefaults
+      options={waitingAtHome}
+      roles={[]}
+      name="Home"
+      home
+      held={false}
+      own={[{ ...AWAITS_A_CHOICE, role: null }]}
+      write={async () => null}
+    />,
+    { wrapper: Timed },
+  );
+  fireEvent.click(view.getByRole("button", { name: "Change model for Home" }));
+  expect(view.getByRole("status").textContent).toContain(says);
+  fireEvent.click(view.getByRole("button", { name: /^Provider/ }));
+  fireEvent.click(view.getByRole("button", { name: /Subscriptions first/ }));
+  expect(view.getByRole("status").textContent).toContain(
+    "Next turn via Claude Code",
+  );
+});

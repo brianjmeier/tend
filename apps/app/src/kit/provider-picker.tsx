@@ -85,7 +85,7 @@ function makerFor(row: ModelGroup) {
   if (/^gemini-/i.test(row.id)) return "Google";
   return row.id.includes("/") ? row.id.split("/")[0] : "";
 }
-const standsAside = (choice: ProviderChoice): ProviderChoice =>
+export const standsAside = (choice: ProviderChoice): ProviderChoice =>
   awaitsAChoice(choice) ? EMPTY : withoutStandIn(choice);
 
 export type ApplyChoice = (
@@ -155,8 +155,12 @@ export function ProviderPicker({
       );
     return !!offered?.model && live.models.includes(offered.model);
   };
-  const next =
-    !draft && !scope
+  const waits = scope
+    ? !draft && awaitsAChoice(providerSelection(pick, info.defaults))
+    : awaitsAChoice(providerSelection(standsAside(pick), info.defaults));
+  const next = waits
+    ? null
+    : !draft && !scope
       ? options.next
       : info.connections.find(
           (c) =>
@@ -174,10 +178,12 @@ export function ProviderPicker({
   const locked = lock ? providerWords(options, lock.account) : null;
   const update = (part: Partial<ProviderChoice>) => {
     say(null);
-    setDraft({
-      before: draft ? draft.before : value,
-      next: { ...standsAside(pick), ...part },
-    });
+    const next = { ...standsAside(pick), ...part };
+    setDraft(
+      !scope && value === null && sameJson(next, EMPTY)
+        ? null
+        : { before: draft ? draft.before : value, next },
+    );
   };
   async function submit() {
     if (!draft || busy) return;
@@ -434,7 +440,7 @@ export function ProviderPicker({
               </span>
             ) : locked ? (
               "Waiting for " + locked.name
-            ) : awaitsAChoice(providerSelection(pick, info.defaults)) ? (
+            ) : waits ? (
               "Work waits until you choose a model"
             ) : (
               "No provider available for this choice."

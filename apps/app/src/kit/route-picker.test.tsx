@@ -16,6 +16,7 @@ import {
   NO_MODEL_CONTROLS,
 } from "../conversation/model-controls";
 import {
+  AWAITS_A_CHOICE,
   type ProviderChoice,
   ModelId,
   Effort,
@@ -163,4 +164,14 @@ test("changing effort while a chosen release runs on a regional listing keeps th
   const effort = controls.effort({ ...current, model: regional }, regional);
   expect(effort?.stale).toBe(false);
   expect(effort?.choose(high)).toEqual({ model, effort: high, lock: null });
+});
+test("a lock an update left behind is not named as the provider", () => {
+  const controls = modelControls({
+    ...read,
+    options: {
+      ...options,
+      providers: { ...options.providers, defaults: AWAITS_A_CHOICE },
+    },
+  });
+  expect(controls.labels(current)).toMatchObject({ locked: null });
 });

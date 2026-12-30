@@ -10,7 +10,7 @@ import {
   type ModelOffer,
   type ModelOptions,
 } from "../../../../packages/protocol/src/index";
-import { providerWords } from "../kit/provider-picker";
+import { providerWords, standsAside } from "../kit/provider-picker";
 import type { Picks } from "../kit/route-picker";
 
 export type ModelControls = {
@@ -50,7 +50,10 @@ export const modelControls = (picks: Picks): ModelControls => {
     program: (on) =>
       options.catalog.entries.find((e) => e.name === on.program) ?? null,
     labels: (on) => {
-      const lock = catalog.personal?.lock ?? catalog.defaults.lock;
+      const { lock } = providerSelection(
+        catalog.personal && standsAside(catalog.personal),
+        standsAside(catalog.defaults),
+      );
       const live = providerWords(options, accountOf(on));
       const fixed = lock ? providerWords(options, lock.account) : null;
       return {
