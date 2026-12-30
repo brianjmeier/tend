@@ -566,6 +566,11 @@ export type Rest =
       readonly quietFor: number;
     };
 
+export const ARCHIVE_OFFERED_AFTER_MS = 3_600_000;
+
+export const offersArchive = (rest: Rest): boolean =>
+  rest.kind === "nothing" && rest.quietFor >= ARCHIVE_OFFERED_AFTER_MS;
+
 export type TendyRowHead = {
   readonly id: TendyId;
   readonly name: string;

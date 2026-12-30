@@ -318,6 +318,7 @@ import { sshHostsOf } from "./machines/ssh-hosts";
 import { folderLooked, foldersUnder, knownFoldersOf } from "./folders/index";
 import { openHere } from "./machines/take-over";
 import { openWaits } from "./machines/waiting";
+import { idleOffers } from "./idle-offers/index";
 import { mail } from "./mail/index";
 import { overlayOn, type HomeSees } from "./overlay/index";
 import {
@@ -2899,6 +2900,25 @@ const composeIn = async (
   });
   finishedLater = finished;
   lookup.watch(finished.observed, life.signal);
+  const offers = idleOffers({
+    machine,
+    clock: world.clock,
+    data: joinedData,
+    goesOn: async (tendy) => {
+      const edge = talks.edge(tendy)?.edge;
+      return (
+        edge === "stopped" ||
+        edge === "opened" ||
+        (await talks.wordsWaiting(tendy))
+      );
+    },
+    send: (to, words, key) =>
+      letters.send(TEND_HAND, to, words, key, ABOUT_NOTHING),
+    own: (what, work) => ownTask(runtime.scope("runs"), what, report, work),
+    report,
+  });
+  lookup.watch(offers.observed, life.signal);
+  life.signal.addEventListener("abort", offers.close, { once: true });
   const agentIdle = SettingId.spelled(limitId("agents", "idleLimit"));
   const releaser = releasing({
     world,
@@ -6215,7 +6235,10 @@ const composeIn = async (
     runtime.scope("serve"),
     "telling starters what was not yet sent when this daemon last stopped",
     report,
-    async () => finished.resume(),
+    async () => {
+      finished.resume();
+      offers.observed();
+    },
   );
   ownTask(
     runtime.scope("serve"),

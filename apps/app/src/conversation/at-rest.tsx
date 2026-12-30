@@ -1,9 +1,11 @@
 import type { TendyId } from "../../../../packages/protocol/src/index";
-import type { Acts, Rest } from "../../../../packages/view/src/index";
+import {
+  offersArchive,
+  type Acts,
+  type Rest,
+} from "../../../../packages/view/src/index";
 import { Icon } from "../kit/icons";
 import { PressButton } from "../kit/press-button";
-
-const HOUR_MS = 3_600_000;
 
 const capital = (words: string): string =>
   words.charAt(0).toUpperCase() + words.slice(1);
@@ -19,7 +21,7 @@ export function AtRest({
   readonly archives: boolean;
   readonly act: Acts;
 }) {
-  if (rest.kind === "nothing" && rest.quietFor < HOUR_MS) return null;
+  if (rest.kind === "nothing" && !offersArchive(rest)) return null;
   return (
     <div
       data-at-rest={rest.kind}
