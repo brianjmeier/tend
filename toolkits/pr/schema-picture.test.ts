@@ -1,0 +1,232 @@
+import { describe, expect, test } from "bun:test";
+
+import { staticNote } from "../../packages/kit/src/describer";
+import { schemaPicture } from "./schema-picture";
+import { statementsIn } from "./statements";
+
+const drawn = (sql: string, onlyAdds = false) => {
+  const picture = schemaPicture([
+    { path: "db/migrations/7.sql", statements: statementsIn(sql), onlyAdds },
+  ]);
+  expect(staticNote(`root = Stack("stack", [${picture.visual}])`).kind).toBe(
+    "drawn",
+  );
+  return picture;
+};
+
+const linesOf = (sql: string): readonly string[] => drawn(sql).lines.slice(1);
+
+describe("the schema diff of a migration", () => {
+  test("a new table shows every column, its keys and what it points at", () => {
+    const { visual, lines } = drawn(
+      `create table public.plots (
+         id uuid primary key default gen_random_uuid(),
+         "Name" character varying (80) not null unique,
+         price numeric(10, 2) check (price > 0),
+         keeper_id uuid not null references public.keepers (id) on delete cascade
+       );`,
+      true,
+    );
+    expect(lines).toEqual([
+      "Schema change in db/migrations/7.sql:",
+      "+ table plots:",
+      "    id uuid PK",
+      "    Name varchar(80) UQ",
+      "    price numeric(10, 2)",
+      "    keeper_id uuid FK",
+      "table keepers:",
+      "    id",
+      "+ plots → keepers (keeper_id)",
+    ]);
+    expect(visual).toStartWith('Migration("7.sql", "adds", []');
+    expect(visual).toContain(
+      'Edge("t0", "t1", "keeper_id", "solid", "", "added")',
+    );
+  });
+
+  test("a changed table marks only the columns that differ", () => {
+    const { visual, lines } = drawn(
+      `alter table only plots
+         add column note text,
+         drop column if exists owner cascade,
+         alter column size set data type bigint using size::bigint,
+         alter column kind set not null,
+         rename column a to b;`,
+    );
+    expect(lines.slice(1)).toEqual([
+      "~ table plots:",
+      "    + note text",
+      "    - owner",
+      "    ~ size → bigint",
+      "    ~ kind → required",
+      "    ~ a → b renamed",
+    ]);
+    expect(visual).toStartWith('Migration("7.sql", "removes", []');
+    expect(visual).toContain('["other columns","unchanged",""]');
+  });
+
+  test("a table with a key of two columns that are also references shows both", () => {
+    const { visual } = drawn(
+      `create table on_plot (
+         plot uuid references plots, crop uuid, primary key (plot, crop),
+         constraint c foreign key (crop) references crops (id));`,
+    );
+    expect(visual).toContain('["plot","uuid","PK FK"],["crop","uuid","PK FK"]');
+    expect(visual.match(/Edge\(/g)).toHaveLength(2);
+  });
+
+  test("a column of an enum the migration makes points at its values", () => {
+    const { visual } = drawn(
+      "create type mood as enum ('glad', 'sad'); alter table plots add mood public.mood;",
+    );
+    expect(visual).toContain(
+      '[["glad","",""],["sad","",""]], "enum", "added")',
+    );
+    expect(visual).toContain('Edge("t1", "t0", "mood", "dashed", "", "added")');
+  });
+
+  test.each([
+    ["delete from plots;", "    ! Deletes every row", "removes"],
+    ["delete from plots where id = 1;", "    ! Deletes some rows", "removes"],
+    [
+      "truncate table plots, crops cascade;",
+      "    ! Deletes every row",
+      "removes",
+    ],
+    ["drop table if exists plots;", "- table plots", "removes"],
+    ["drop type mood cascade;", "- type mood", "removes"],
+    ["drop view shown;", "- view shown", "changes"],
+    [
+      "update plots set a = 1;",
+      "    ! Overwrites values in every row",
+      "changes",
+    ],
+    [
+      "with old as (delete from plots where a returning *) insert into kept select * from old;",
+      "    ! Deletes some rows",
+      "removes",
+    ],
+    [
+      "insert into plots values (1) on conflict (id) do update set a = 2;",
+      "    ! Adds rows, or overwrites ones already there",
+      "changes",
+    ],
+    [
+      "alter table plots disable row level security;",
+      "    ! Row security off, so its policies stop applying",
+      "changes",
+    ],
+    [
+      "create index on plots (a);",
+      "    ! Index added, blocking writes while it builds",
+      "changes",
+    ],
+    ["create index concurrently on plots (a);", "    ! Index added", "changes"],
+    [
+      "alter table plots add column a int not null;",
+      "    ! a has no default, so this fails if there are rows",
+      "changes",
+    ],
+    [
+      "create policy own on plots for select to reader using (true);",
+      "    ! Policy added: select to reader",
+      "changes",
+    ],
+    [
+      "create trigger t after insert or update of a on plots for each row execute function log_it();",
+      "+ plots → log_it() (on insert/update)",
+      "changes",
+    ],
+    [
+      "create or replace function f(a int) returns int language sql as $$ delete from plots $$;",
+      "~ function f()",
+      "changes",
+    ],
+  ] as const)("%s", (sql, line, risk) => {
+    const { visual, lines } = drawn(sql);
+    expect(lines).toContain(line);
+    expect(visual).toStartWith(`Migration("7.sql", "${risk}"`);
+  });
+
+  test("a table dropped and made again says its rows are gone", () => {
+    const { visual, lines } = drawn(
+      "drop table plots; create table plots (id int);",
+    );
+    expect(lines).toContain(
+      "    ! Dropped and made again, so its rows are gone",
+    );
+    expect(visual).toStartWith('Migration("7.sql", "removes"');
+  });
+
+  test("what cannot be drawn is named, never dropped", () => {
+    expect(
+      linesOf(
+        "begin; do $$ begin end $$; do $$ begin end $$; select cron.schedule('a', 'b', 'c'); alter table plots cluster on a; commit;",
+      ),
+    ).toEqual([
+      "table plots",
+      "Not drawn: DO block ×2",
+      "Not drawn: select cron.schedule('', '', '')",
+      "Not drawn: alter table plots cluster on a",
+    ]);
+  });
+
+  test("a file Tend cannot read whole is named beside the ones it draws", () => {
+    const { visual, lines } = schemaPicture([
+      {
+        path: "db/1.sql",
+        statements: ["create table a (id int)"],
+        onlyAdds: true,
+      },
+      { path: "db/0.sql", statements: null, onlyAdds: false },
+    ]);
+    expect(visual).toStartWith(
+      'Migration("2 migrations", "changes", ["db/0.sql, not a new file Tend can read whole"], [Entity(',
+    );
+    expect(lines.at(-1)).toBe(
+      "Not drawn: db/0.sql, not a new file Tend can read whole",
+    );
+  });
+
+  test.each([
+    [
+      "names that are blank",
+      `create table " " (" " int); create type e as enum ('', 'a b c d e f');`,
+    ],
+    [
+      "names alike once shortened",
+      `create table ${"a".repeat(50)}1 (id int); create table ${"a".repeat(50)}2 (id int); create table "Plots" (id int); create table plots (id int);`,
+    ],
+    [
+      "two triggers alike",
+      "create trigger a after insert on t for each row execute function f(); create trigger b after insert on t for each row execute function f();",
+    ],
+    [
+      "a column with every key",
+      "create table a (id int primary key unique references b (id));",
+    ],
+    [
+      "a role with a long name",
+      `grant select on a to ${"r".repeat(60)}; revoke all on a from b;`,
+    ],
+    [
+      "a table that points at itself twice",
+      "create table a (id int, up int references a (id), down int references a (id));",
+    ],
+    ["nothing at all", "begin; commit;"],
+  ])("%s still draw", (_name, sql) => {
+    expect(drawn(sql).visual).toStartWith("Migration(");
+  });
+
+  test("a migration too large to draw whole still draws, and names what is left out", () => {
+    const columns = Array.from({ length: 40 }, (_, at) => `c${at} int`);
+    const tables = Array.from(
+      { length: 45 },
+      (_, at) =>
+        `create table t${at} (${columns.join(", ")}); alter table old${at} add ${"x".repeat(60)} text;`,
+    );
+    const { visual } = drawn(tables.join("\n"));
+    expect(visual).toContain('["+17 more","",""]');
+    expect(visual).toContain("more statements");
+  });
+});

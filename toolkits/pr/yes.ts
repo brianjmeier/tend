@@ -32,7 +32,7 @@ import {
 import { checksCover, unsaid } from "./checks";
 import { actingOf, namesOf } from "./acting";
 import { changeAgreement } from "./agreeing";
-import { decisionOf } from "./decision";
+import { decisionOf, schemaOf } from "./decision";
 import {
   openAt,
   pausedUntil,
@@ -558,6 +558,11 @@ const needsLines = (asks: readonly (Asking | Need)[]): readonly string[] => {
   ];
 };
 
+const schemaLines = (asks: readonly Asking[]): readonly string[] => {
+  const schema = schemaOf(asks);
+  return schema === null ? [] : ["", ...schema.lines];
+};
+
 const beforeYes = (
   { explaining, agreement, facts }: Judging,
   asks: readonly Asking[],
@@ -565,6 +570,7 @@ const beforeYes = (
 ): readonly string[] => [
   ...openingLines(openingOf(explaining, agreement, facts, nameOf)),
   ...needsLines(asks),
+  ...schemaLines(asks),
 ];
 
 export const confirmationFacts = (

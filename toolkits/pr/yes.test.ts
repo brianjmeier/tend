@@ -1220,8 +1220,7 @@ describe("a change that needs the person's yes", () => {
       need.change.before,
       need.change.after,
       need.what,
-      "1 SQL file needs your approval",
-      "Check the files in Full details",
+      'Migration("7-shelves.sql", "removes", [], [Entity("t0", "shelf"',
       what,
       "Both returned the same shelf.",
       "unit",
@@ -1231,6 +1230,10 @@ describe("a change that needs the person's yes", () => {
     expect(visual.statements).not.toContain(at.head.slice(0, 7));
     expect(visual.statements).not.toContain("bun test");
     expect(visual.statements).not.toContain("log log");
+    expect(visual.statements).not.toContain("Check the files");
+    expect(card.context).toContain(
+      `Schema change in ${MIGRATION}:\n- table shelf`,
+    );
     expect(card.context).toContain(at.head.slice(0, 7));
     expect(card.context).toContain("log log");
     expect(card.context).not.toContain("12 pass");
@@ -4858,6 +4861,40 @@ describe("a hazard code spots in the files", () => {
       });
     },
   );
+
+  test("a migration that edits an older one is named on the card as not drawn", async () => {
+    const { g, look, cards } = await planted([]);
+    listing(g, [
+      {
+        filename: MIGRATION,
+        sha: "a1",
+        status: "modified",
+        additions: 1,
+        deletions: 1,
+        patch: "@@ -1,1 +1,1 @@\n-create table a (id int);\n+drop table a;",
+      },
+    ]);
+    await look({ ...HELD, draft: true });
+    expect(drawnOn({ cards })).toContain(
+      `Migration("7-shelves.sql", "changes", ["${MIGRATION}, not a new file Tend can read whole"], [])`,
+    );
+  });
+
+  test("a watched file that is not SQL still asks by its count, and draws no database", async () => {
+    const { g, look, cards } = await planted([]);
+    listing(g, [
+      {
+        filename: "infra/main.tf",
+        sha: "a1",
+        status: "modified",
+        additions: 1,
+        deletions: 1,
+      },
+    ]);
+    await look({ draft: true, files: ["infra/main.tf"] });
+    expect(drawnOn({ cards })).toContain("1 file needs your approval");
+    expect(drawnOn({ cards })).not.toContain("Migration(");
+  });
 
   test("a yes to a file does not cover the same content once it is moved", async () => {
     const { g, look, cards, says, pushes, proves, lists } = await planted([]);

@@ -24,7 +24,9 @@ import {
 import { onlyAdds } from "./only-adds";
 import { faultRefusal, listFiles, type File, type PrRef } from "./reads";
 import type { Rulings } from "./rulings";
+import { isSql } from "./schema-picture";
 import { clipped } from "./send";
+import { statementsIn } from "./statements";
 
 export type Spotted = {
   readonly head: string;
@@ -38,6 +40,7 @@ export type SpottedFile = {
   readonly was: string | null;
   readonly id: string;
   readonly beyond: string | null;
+  readonly statements: readonly string[] | null;
 };
 
 const spottedCodec = struct<Spotted>({
@@ -49,6 +52,7 @@ const spottedCodec = struct<Spotted>({
       was: nullable(text),
       id: text,
       beyond: nullable(text),
+      statements: nullable(list(text)),
     }),
   ),
   whole: flag,
@@ -109,8 +113,16 @@ const wholeOf = (one: File): string | null => {
     : null;
 };
 
-const beyondOf = (one: File): string | null => {
-  const sql = one.path.toLowerCase().endsWith(".sql") ? wholeOf(one) : null;
+const STATEMENTS_AT_MOST = 200_000;
+
+const drawable = (sql: string | null): readonly string[] | null => {
+  const statements = sql === null ? null : statementsIn(sql);
+  return statements !== null && statements.join("").length <= STATEMENTS_AT_MOST
+    ? statements
+    : null;
+};
+
+const beyondOf = (sql: string | null): string | null => {
   if (sql === null) return NOT_NEW;
   const read = onlyAdds(sql);
   return read.kind === "adds" ? null : clipped(read.statement, BEYOND_AT_MOST);
@@ -148,7 +160,12 @@ const lookAt = ({ path, beyond }: SpottedFile): string => {
 };
 
 const hazardAsk = (one: SpottedFile): Asking => ({
-  detail: { kind: "file", path: one.path },
+  detail: {
+    kind: "file",
+    path: one.path,
+    statements: one.statements,
+    onlyAdds: one.beyond === null,
+  },
   covers: `file:${seenAs(one)}`,
   what:
     one.was === null
@@ -261,12 +278,16 @@ export const spot = async (
     globs,
     files: files.value.files
       .filter((one) => touches(globs, one))
-      .map((one) => ({
-        path: one.path,
-        was: one.was,
-        id: one.id,
-        beyond: beyondOf(one),
-      })),
+      .map((one) => {
+        const sql = isSql(one.path) ? wholeOf(one) : null;
+        return {
+          path: one.path,
+          was: one.was,
+          id: one.id,
+          beyond: beyondOf(sql),
+          statements: drawable(sql),
+        };
+      }),
     whole: !files.value.cut,
   });
   return null;

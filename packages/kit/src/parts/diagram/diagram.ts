@@ -335,9 +335,12 @@ const lookProblemsIn = (
   return [...unknown, ...twice];
 };
 
+export type DiagramFrom = "a writer" | "a schema";
+
 const structuralProblemsIn = (
   out: Collected,
   kind: DiagramKind,
+  from: DiagramFrom,
 ): readonly string[] => {
   const ids = [
     ...out.nodes.map((node) => node.id),
@@ -359,6 +362,7 @@ const structuralProblemsIn = (
       `a Diagram holds at most ${DIAGRAM_PINS} Pins, and this one holds ${out.pins.length}`,
     );
   if (
+    from === "a writer" &&
     out.nodes.length >= DIAGRAM_FLAT_LIMIT &&
     out.edges.length === 0 &&
     out.groups.length === 0
@@ -370,9 +374,9 @@ const structuralProblemsIn = (
   return [
     ...reasons,
     ...duplicateIdsIn(ids),
-    ...duplicateTitlesIn(out.nodes),
+    ...(from === "a writer" ? duplicateTitlesIn(out.nodes) : []),
     ...edgeProblemsIn(out.edges, ids),
-    ...degreeProblemsIn(out.edges),
+    ...(from === "a writer" ? degreeProblemsIn(out.edges) : []),
     ...pinProblemsIn(out.pins, ids, out.edges),
     ...lookProblemsIn(out.looks, out.nodes),
   ];
@@ -381,6 +385,7 @@ const structuralProblemsIn = (
 export const diagramOf = (
   children: readonly unknown[],
   kind: DiagramKind,
+  from: DiagramFrom = "a writer",
 ): Read<DiagramModel> => {
   const out: Collected = {
     nodes: [],
@@ -391,7 +396,7 @@ export const diagramOf = (
     reasons: [],
   };
   children.forEach((child) => collectChild(child, null, 1, out));
-  const reasons = structuralProblemsIn(out, kind);
+  const reasons = structuralProblemsIn(out, kind, from);
   return reasons.length > 0
     ? wrong(...reasons)
     : read({

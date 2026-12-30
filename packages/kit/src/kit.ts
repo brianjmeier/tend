@@ -69,6 +69,7 @@ import { Edge } from "./parts/edge/edge";
 import { Look } from "./parts/look/look";
 import { Pin } from "./parts/pin/pin";
 import { Diagram } from "./parts/diagram/diagram";
+import { Migration } from "./parts/migration/migration";
 import { Code } from "./parts/code/code";
 import { Side } from "./parts/side/side";
 import { Compare } from "./parts/compare/compare";
@@ -175,6 +176,7 @@ const GARDEN_PARTS = [
   Pin,
   Look,
   Diagram,
+  Migration,
   Code,
   Side,
   Compare,
@@ -264,6 +266,7 @@ export const STATIC_NOTE_PARTS: readonly Part[] = [
   Entity,
   Edge,
   Pin,
+  Migration,
   Code,
   Graph,
   Table,

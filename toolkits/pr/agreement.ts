@@ -32,6 +32,7 @@ import type { PrRef, Refused } from "./reads";
 import type { Reasons, SetBlock } from "./record";
 import { together } from "./reviewers";
 import type { Rulings } from "./rulings";
+import type { SchemaFile } from "./schema-picture";
 
 export type Proof =
   | { readonly kind: "check"; readonly check: string }
@@ -309,7 +310,7 @@ export type Hold = {
 export type Asking = {
   readonly detail?:
     | { readonly kind: "need"; readonly need: Need }
-    | { readonly kind: "file"; readonly path: string }
+    | ({ readonly kind: "file" } & SchemaFile)
     | { readonly kind: "unlisted" };
   readonly covers: string;
   readonly what: string;

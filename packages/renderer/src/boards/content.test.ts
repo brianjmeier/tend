@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { Diagram } from "../../../kit/src/parts/diagram/diagram";
+import { Migration } from "../../../kit/src/parts/migration/migration";
 import { descriptionBlocks, selectBlocks } from "./content";
 import { flowchart } from "./mermaid";
 
@@ -175,4 +176,17 @@ test("a Chart exports as what its numbers count, then its numbers under its head
       columns: false,
     },
   ] as never);
+});
+
+test("a migration's marked fields, relations and what it leaves out survive export", () => {
+  const source = flowchart(descriptionBlocks(Migration.sample.text, nameOf));
+  for (const label of [
+    "keeper_id uuid FK added",
+    "size int → bigint changed",
+    "owner_name removed",
+    "Every row is rewritten.",
+    "Not drawn: DO block",
+  ])
+    expect(source).toContain(label);
+  expect(source.match(/-->/g)).toHaveLength(1);
 });

@@ -44,6 +44,16 @@ export const VISUAL_KIT_RECIPES = {
       'p1 = Pin("samples", "1", "A reading belongs to the site that measured it.", "plain")',
     ].join("\n"),
   },
+  migration: {
+    title: "A schema change as a diff of its ERD",
+    statements: [
+      'root = Migration("0007_station_owners.sql", "removes", [], [stations, owners, e1, p1])',
+      'stations = Entity("stations", "stations", [["owner_id", "int", "FK", "added"], ["height", "int → numeric", "", "changed"], ["owner_name", "text", "", "removed"], ["other columns", "unchanged", ""]], "", "changed")',
+      'owners = Entity("owners", "owners", [["id", "int", "PK"], ["name", "text", ""]], "", "added")',
+      'e1 = Edge("stations", "owners", "owner_id", "solid", "", "added")',
+      'p1 = Pin("stations", "!", "Every row is rewritten while it runs.", "warn")',
+    ].join("\n"),
+  },
   split: {
     title: "Diagram beside annotated pseudocode or diff",
     statements: [
@@ -136,6 +146,11 @@ const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
     "",
     "Example (erd):",
     VISUAL_KIT_RECIPES.erd.statements,
+    "",
+    'Migration(name, risk: "adds" | "changes" | "removes", undrawn: string[], [Entity, Node, Edge, Pin])  // a schema change as an ERD diff; a field takes a fourth word, "added", "removed" or "changed"',
+    "",
+    "Example (migration):",
+    VISUAL_KIT_RECIPES.migration.statements,
   ].join("\n"),
   code: [
     'Code(title, kind: "code" | "pseudocode" | "diff", lines: string[], annotations: [[lineNumber, note, tone]])',
@@ -229,6 +244,7 @@ For a one-time explanation, draw a note instead. For a child’s pending questio
 
 - **"How does X work?" / "walk me through…" / "what talks to what?"** → \`Diagram("...", "flow" | "map", [Group(...), Node(...), Edge(...), Pin(...)])\`
 - **"What's the schema / data model / tables?"** → \`Diagram("...", "erd", [Entity(...), Edge(..., "1..*"), Pin(...)])\`
+- **"What does this migration do?" / a schema change** → \`Migration("...", risk, undrawn, [Entity(...), Edge(...), Pin(...)])\` with change marks on the fields that differ
 - **A code path or pseudocode beside a map** → \`Split("wide-left", [Diagram(...), Code(..., "pseudocode" | "diff", lines, annotations)])\`
 - **Comparing two concrete views of a system** → \`Compare("...", [Side("Before", "plain", [...]), Side("After", "good", [...])])\` or \`change\` marks (\`"added"\`, \`"removed"\`, \`"changed"\`) directly on \`Diagram\` / \`Code\`
 - **"Should we do X or Y?" / "help me think through the trade-offs" / "compare approaches" / iterating design versions (v1 → v2)** → \`Branches("...", "options" | "versions", [Branch(...), Branch(...)])\` for exploring alternatives in depth. Use a \`Table\` when the same facts matter for every option. Only in a standalone board note can you add an \`Ask(..., [optA, optB])\` beside the branches.

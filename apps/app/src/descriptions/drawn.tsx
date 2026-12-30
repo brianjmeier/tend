@@ -80,6 +80,7 @@ import {
   DrawnPin,
   DrawnTendyNode,
 } from "./parts/diagram/diagram";
+import { DrawnMigration } from "./parts/migration/migration";
 import { DrawnCode } from "./parts/code/code";
 import { DrawnCompare, DrawnSide } from "./parts/compare/compare";
 import { DrawnBranch, DrawnBranches } from "./parts/branches/branches";
@@ -178,6 +179,7 @@ const DRAWINGS = {
   Pin: DrawnPin,
   Look: DrawnLook,
   Diagram: DrawnDiagram,
+  Migration: DrawnMigration,
   Code: DrawnCode,
   Side: DrawnSide,
   Compare: DrawnCompare,

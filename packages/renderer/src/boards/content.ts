@@ -118,6 +118,19 @@ const blocksOf = (
       if (model.kind === "wrong") return unread(name, model.reasons);
       return [{ kind: "chart", title: name, model: model.value, nameOf }];
     }
+    case "Migration": {
+      const left = list(props.undrawn).map((one) =>
+        text(`Not drawn: ${words(one)}`),
+      );
+      if (list(props.children).length === 0)
+        return [group([], name, left, false)];
+      const model = diagramOf(list(props.children), "erd", "a schema");
+      if (model.kind === "wrong") return unread(name, model.reasons);
+      return [
+        { kind: "chart", title: name, model: model.value, nameOf },
+        ...left,
+      ];
+    }
     case "Graph": {
       const drawn = graphOf(props.nodes, props.edges);
       if (drawn.kind === "wrong") return unread(name, drawn.reasons);
@@ -293,7 +306,7 @@ export const descriptionBlocks = (
     const placed = placedIn(value);
     if (placed === null) return [];
     const children =
-      placed.part === "Diagram"
+      placed.part === "Diagram" || placed.part === "Migration"
         ? []
         : list(placed.props.children).flatMap(visit);
     const blocks = blocksOf(placed, children, nameOf);

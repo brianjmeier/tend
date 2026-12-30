@@ -48,7 +48,7 @@ export const DIAGRAM_LINE_WORDS = 10;
 
 export const DIAGRAM_NODE_LINES = 4;
 
-export const DIAGRAM_ENTITY_FIELDS = 10;
+export const DIAGRAM_ENTITY_FIELDS = 24;
 
 export const DIAGRAM_GROUP_WORDS = 5;
 
@@ -124,14 +124,21 @@ export type EntityField = {
   readonly name: string;
   readonly type: string;
   readonly key: string;
+  readonly change: ChangeKind;
 };
+
+const isChangeKind = (value: unknown): value is ChangeKind =>
+  (CHANGES as readonly unknown[]).includes(value);
+
+const FIELD_SHOWN =
+  '["name", "type", "key"], with "" for no key, and a fourth word "added", "removed" or "changed" to mark that field alone';
 
 export const entityFieldsOf = (
   value: unknown,
 ): Read<readonly EntityField[]> => {
   if (!Array.isArray(value) || value.length === 0)
     return wrong(
-      'fields is a list of 1 to 10 rows, each written ["name", "type", "PK"] with "" for no key badge',
+      `fields is a list of 1 to ${DIAGRAM_ENTITY_FIELDS} rows, each written ["name", "type", "PK"] with "" for no key badge`,
     );
   if (value.length > DIAGRAM_ENTITY_FIELDS)
     return wrong(
@@ -141,18 +148,21 @@ export const entityFieldsOf = (
     value.map((row, index) => {
       if (
         !Array.isArray(row) ||
-        row.length !== 3 ||
+        (row.length !== 3 && row.length !== 4) ||
         !isWords(row[0]) ||
         !isWords(row[1]) ||
-        !isWords(row[2])
+        !isWords(row[2]) ||
+        (row.length === 4 && !isChangeKind(row[3]))
       )
         return wrong(
-          thisOneIs(
-            `field ${index + 1} is written ["name", "type", "key"], with "" for no key`,
-            row,
-          ),
+          thisOneIs(`field ${index + 1} is written ${FIELD_SHOWN}`, row),
         );
-      const [name, type, key] = row as [string, string, string];
+      const [name, type, key, change = "same"] = row as [
+        string,
+        string,
+        string,
+        ChangeKind?,
+      ];
       if (name.trim() === "") return wrong(`field ${index + 1} needs a name`);
       const bad = [
         ...shortWordsWrong(name, 4, `field ${index + 1} name`),
@@ -163,7 +173,7 @@ export const entityFieldsOf = (
           ? []
           : shortWordsWrong(key, 2, `field ${index + 1} key`)),
       ];
-      return bad.length > 0 ? wrong(...bad) : read({ name, type, key });
+      return bad.length > 0 ? wrong(...bad) : read({ name, type, key, change });
     }),
   );
 };

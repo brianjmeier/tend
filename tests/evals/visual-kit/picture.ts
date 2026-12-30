@@ -33,15 +33,21 @@ const compile = async () => {
 };
 let bundle: ReturnType<typeof compile> | undefined;
 
-export const savePicture = async (content: string | Call, file: string) => {
-  const jpeg = await pictureOf(content);
+const WIDE = 980;
+
+export const savePicture = async (
+  content: string | Call,
+  file: string,
+  width: number = WIDE,
+) => {
+  const jpeg = await pictureOf(content, width);
   writeFileSync(file, Buffer.from(jpeg, "base64"), { mode: 0o600 });
   return jpeg;
 };
 
-export const pictureOf = async (text: string | Call) => {
+export const pictureOf = async (text: string | Call, width: number = WIDE) => {
   const { js, css } = await (bundle ??= compile());
-  const view = realWorld().openWebView(980, 960);
+  const view = realWorld().openWebView(width, 960);
   try {
     const html = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-eval'"><body style="background:#f4f7f4"><main data-app="" style="padding:18px"></main></body>`;
     await view.navigate("data:text/html," + encodeURIComponent(html));
@@ -76,7 +82,7 @@ export const pictureOf = async (text: string | Call) => {
     })()`);
     if (typeof height !== "number" || height < 50)
       throw new Error("Empty preview: " + height);
-    await view.resize(980, height);
+    await view.resize(width, height);
     return await view.screenshot({
       format: "jpeg",
       encoding: "base64",

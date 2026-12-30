@@ -11,6 +11,7 @@ import {
 import type { Names } from "./blocks";
 import { checkState, LABELS, openingOf } from "./explained";
 import { diagram, pictureLines } from "./picture";
+import { isSql, schemaPicture, type SchemaFile } from "./schema-picture";
 import { inTheirLines, short } from "./send";
 
 const WHY: Record<NeedWhy, string> = {
@@ -18,6 +19,8 @@ const WHY: Record<NeedWhy, string> = {
   undo: "Cannot undo",
   choice: "Your choice",
 };
+
+const DATABASE = "What changes in the database";
 
 const CHECKS = {
   passed: { badge: "Passed", tone: "good", words: "passed on GitHub" },
@@ -41,15 +44,19 @@ const section = (name: string, parts: readonly string[]): readonly string[] =>
     ? []
     : [`Section(${JSON.stringify(name)}, "stack", [${parts.join(", ")}])`];
 
+const filesOf = (asks: readonly Asking[]): readonly SchemaFile[] =>
+  asks.flatMap(({ detail }) => (detail?.kind === "file" ? [detail] : []));
+
+export const schemaOf = (asks: readonly Asking[]) => {
+  const files = filesOf(asks).filter((one) => isSql(one.path));
+  return files.length === 0 ? null : schemaPicture(files);
+};
+
 const scopeOf = (asks: readonly Asking[]): readonly string[] => {
-  const files = asks.flatMap(({ detail }) =>
-    detail?.kind === "file" ? [detail.path] : [],
-  );
+  const files = filesOf(asks).filter((one) => !isSql(one.path));
   if (files.length === 0) return [];
-  const sql = files.every((path) => path.toLowerCase().endsWith(".sql"));
-  const what = sql ? "SQL file" : "file";
   return [
-    `${WHY.hazard}: ${files.length} ${what}${files.length === 1 ? " needs" : "s need"} your approval, as Tend could not rule out an unsafe change. Check the files in Full details.`,
+    `${WHY.hazard}: ${files.length} file${files.length === 1 ? " needs" : "s need"} your approval, as Tend could not rule out an unsafe change. Check the files in Full details.`,
   ];
 };
 
@@ -138,6 +145,7 @@ export const decisionOf = <T extends Evidence>(
       ? [detail.need.change]
       : [],
   );
+  const schema = schemaOf(asks);
   const parts = [
     text(title),
     ...(opening.kind === "unsaid"
@@ -151,6 +159,7 @@ export const decisionOf = <T extends Evidence>(
             compared.map(({ before, after }) => changeOf(before, after)),
           ),
         ])),
+    ...section(DATABASE, schema === null ? [] : [schema.visual]),
     ...section(LABELS.risk, [
       ...(said === null ? [] : [text(said.risk)]),
       ...asks.flatMap(concernOf),

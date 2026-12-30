@@ -36,6 +36,7 @@ const decision = ({ asks, closed }: Evidence) => {
 const drawings = new Set([
   "Graph",
   "Diagram",
+  "Migration",
   "Table",
   "Compare",
   "Branches",
