@@ -76,11 +76,7 @@ const daemonOver = async (under: string, socket: string) => {
       "tracer",
     ],
     {
-      env: {
-        ...DAEMON_ENV,
-        HOME: `${root}/home`,
-        CLAUDE_CONFIG_DIR: undefined,
-      },
+      env: { ...DAEMON_ENV, HOME: `${root}/home` },
       stdin: "ignore",
       stdout: "pipe",
       stderr: "inherit",

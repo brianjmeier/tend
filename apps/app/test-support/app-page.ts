@@ -113,6 +113,7 @@ export const onPage = async <T>(
       features: [{ name: "prefers-reduced-motion", value: "reduce" }],
     });
     await view.navigate(`http://127.0.0.1:${server.port}/`);
+    await view.evaluate(`document.fonts.load("1em Geist").then(() => null)`);
     return await run(view);
   } finally {
     view.close();
