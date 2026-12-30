@@ -1,4 +1,13 @@
-import type { Answer, TendyId } from "../../../../packages/protocol/src/index";
+import {
+  andJoined,
+  at as atCodec,
+  decodeWith,
+  dict,
+  TendyId as TendyIdCodec,
+  type Answer,
+  type At,
+  type TendyId,
+} from "../../../../packages/protocol/src/index";
 import { tendyRowOf } from "../../../../packages/view/src/fill";
 import {
   ARCHIVE_OFFERED_AFTER_MS,
@@ -7,18 +16,42 @@ import {
   type Tendy,
 } from "../../../../packages/view/src/index";
 import type { Clock } from "../../../../packages/world/src/index";
+import { partKey } from "../runtime/stores";
 import type { Report } from "../scope/task";
+import type { Change, Doc } from "../state/index";
 
 export const LOOKS_AFTER_MS = 60_000;
 
-export const offerWords = (name: string): string =>
-  `${name} has been idle for an hour with nothing to wait for. If its work is done, archive it with garden.end. If not, mail it what comes next. Leave it as it is if you or the person still need it: Tend does not ask again until it has worked again.`;
+export const offerWords = (names: readonly string[]): string => {
+  const one = names.length === 1;
+  return `${andJoined(names)} ${one ? "has" : "have"} been idle for an hour or more with nothing to wait for. ${one ? "If its" : "For each: if its"} work is done, archive it with garden.end. If not, mail it what comes next. Leave it as it is if you or the person still need it: Tend does not ask again until it has worked again.`;
+};
+
+export type Offered = ReadonlyMap<TendyId, At>;
+
+const offeredCodec = dict(TendyIdCodec, atCodec);
+
+const OFFERED = partKey(["roster", "idle-offers"]);
+
+export const idleOffersIn = (doc: Doc): Offered => {
+  const part = doc.part(OFFERED);
+  if (part === null) return new Map();
+  const read = decodeWith(offeredCodec, part);
+  return read.kind === "decoded"
+    ? new Map(Object.entries(read.value) as [TendyId, At][])
+    : new Map();
+};
+
+export const idleOffersChange = (offered: Offered): Change =>
+  new Map([[OFFERED, Object.fromEntries(offered)]]);
 
 export type IdleOffersOptions = {
   readonly machine: string;
   readonly clock: Pick<Clock, "now" | "setTimeout" | "clearTimeout">;
   readonly data: () => Data;
   readonly goesOn: (tendy: TendyId) => Promise<boolean>;
+  readonly offered: () => Offered;
+  readonly keep: (offered: Offered) => Promise<void>;
   readonly send: (to: TendyId, words: string, key: string) => Promise<Answer>;
   readonly own: (what: string, work: () => Promise<void>) => void;
   readonly report: Report;
@@ -41,11 +74,12 @@ export const idleOffers = ({
   clock,
   data,
   goesOn,
+  offered,
+  keep,
   send,
   own,
   report,
 }: IdleOffersOptions): IdleOffers => {
-  const offered = new Map<TendyId, string>();
   let look: { readonly at: number; readonly timer: unknown } | null = null;
   let looking = false;
   let closed = false;
@@ -62,13 +96,14 @@ export const idleOffers = ({
     look = { at, timer: clock.setTimeout(looked, within) };
   };
 
-  const restingIn = (seen: Data): readonly Resting[] =>
-    seen.tendies.flatMap((tendy) => {
+  const restingIn = (seen: Data): readonly Resting[] => {
+    const told = offered();
+    return seen.tendies.flatMap((tendy) => {
       if (
         tendy.machine !== machine ||
         tendy.parent === null ||
         tendy.state.kind !== "idle" ||
-        offered.get(tendy.id) === tendy.activeAt
+        told.get(tendy.id) === tendy.activeAt
       )
         return [];
       const rest = tendyRowOf(seen, clock.now(), tendy.id)?.rest ?? null;
@@ -83,31 +118,52 @@ export const idleOffers = ({
             },
           ];
     });
+  };
 
-  const offer = async ({ tendy, parent }: Resting): Promise<void> => {
-    if (await goesOn(tendy.id)) return;
-    offered.set(tendy.id, tendy.activeAt);
+  const dueUnder = (parent: TendyId): readonly Resting[] =>
+    restingIn(data()).filter((one) => one.due && one.parent === parent);
+
+  const keepOffered = (due: readonly Resting[]): Promise<void> => {
+    const here = new Set(data().tendies.map((tendy) => tendy.id));
+    return keep(
+      new Map([
+        ...[...offered()].filter(([tendy]) => here.has(tendy)),
+        ...due.map(({ tendy }) => [tendy.id, tendy.activeAt] as const),
+      ]),
+    );
+  };
+
+  const offerUnder = async (parent: TendyId): Promise<void> => {
+    const going = new Set<TendyId>();
+    for (const { tendy } of dueUnder(parent))
+      if (await goesOn(tendy.id)) going.add(tendy.id);
+    const due = dueUnder(parent).filter(({ tendy }) => !going.has(tendy.id));
+    if (closed || due.length === 0) return;
+    const newest = due
+      .map(({ tendy }) => tendy.activeAt)
+      .sort()
+      .at(-1)!;
     const answer = await send(
       parent,
-      offerWords(tendy.name),
-      `idle/${tendy.id}/${tendy.activeAt}`,
+      offerWords(due.map(({ tendy }) => tendy.name)),
+      `idle/${parent}/${newest}/${due.length}`,
     );
     if (answer.kind === "refused")
       report(
-        `telling ${parent} that ${tendy.id} has nothing to wait for`,
+        `telling ${parent} which Tendies have nothing to wait for`,
         new Error(answer.refusal.why),
       );
+    await keepOffered(due);
   };
 
   const offerAll = async (): Promise<void> => {
-    const seen = data();
-    const here = new Set(seen.tendies.map((tendy) => tendy.id));
-    for (const tendy of offered.keys())
-      if (!here.has(tendy)) offered.delete(tendy);
-    const resting = restingIn(seen);
+    const resting = restingIn(data());
     const left = resting.filter((one) => !one.due).map((one) => one.left);
     if (left.length > 0) armed(Math.min(...left));
-    for (const one of resting) if (one.due && !closed) await offer(one);
+    const parents = new Set(
+      resting.filter((one) => one.due).map((one) => one.parent),
+    );
+    for (const parent of parents) await offerUnder(parent);
   };
 
   const looked = (): void => {

@@ -203,6 +203,7 @@ const BOUNDS = ['"kind":"turn"', '"kind":"startedOver"', '"kind":"wentBack"'];
 
 export type Last =
   | { readonly kind: "edge"; readonly edge: Edge }
+  | { readonly kind: "fresh"; readonly at: At }
   | { readonly kind: "none" }
   | { readonly kind: "unmarked" };
 
@@ -215,7 +216,9 @@ const seenIn = (line: string): Last | null => {
   const row = read.value.row;
   if (row.kind === "turn")
     return { kind: "edge", edge: { edge: row.edge, at: read.value.at } };
-  return row.kind === "startedOver" || row.kind === "wentBack" ? NONE : null;
+  return row.kind === "startedOver" || row.kind === "wentBack"
+    ? { kind: "fresh", at: read.value.at }
+    : null;
 };
 
 export const lastEdge = async (

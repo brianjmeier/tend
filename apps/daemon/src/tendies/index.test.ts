@@ -20590,6 +20590,31 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     await b.stop();
   });
 
+  test("a note that comes after words were kept for a Tendy that could not start leaves them waiting for you", async () => {
+    const setup = { ...OPEN, hasToSay: true, launches: "none" as const };
+    const b = await bench(fakeWorld(FAKE_START), setup);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    await b.roster.say(
+      {
+        tendy,
+        words: "and sand it",
+        id: sayOf("sand"),
+        goes: "now",
+        files: [],
+        pointed: [],
+      },
+      [],
+      "here",
+    );
+    setup.hasToSay = false;
+    await b.roster.goesOn(tendy);
+    await b.talks.notify(tendy, "It is morning.");
+    expect(await queuedOn(b, tendy)).toEqual([
+      ["and sand it", { kind: "held", waitsFor: "you to send it something" }],
+    ]);
+    await b.stop();
+  });
+
   test("two messages sent while the fork is held say on the live line that they wait for the fork, and once it has begun and the first starts a turn, the second is only queued behind it", async () => {
     const b = await bench(fakeWorld(FAKE_START), {
       ...OPEN,

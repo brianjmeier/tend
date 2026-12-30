@@ -5,9 +5,12 @@ import { offerWords } from "./idle-offers/index";
 import {
   buildersAtHome,
   cleanupScratch,
+  firstData,
+  kindOfBody,
   linesOf,
   nameOn,
   rowsOf,
+  rpc,
   rpcAnswer,
   until,
   type Restarting,
@@ -24,7 +27,7 @@ test("a Builder idle for an hour with nothing to wait for is offered to the Tend
     (lines) =>
       lines.find((one) => one.id === first.builder)?.state.kind === "idle",
   );
-  const words = offerWords(await nameOn(first, first.builder));
+  const words = offerWords([await nameOn(first, first.builder)]);
   const heard = async (daemon: Restarting): Promise<number> =>
     (await rowsOf(daemon, first.home)).filter((row) =>
       JSON.stringify(row).includes(words),
@@ -32,7 +35,7 @@ test("a Builder idle for an hour with nothing to wait for is offered to the Tend
   const passes = async (daemon: Restarting, minutes: number) => {
     for (let left = minutes; left > 0; left -= 1) {
       daemon.clock.advance(MINUTE_MS);
-      await new Promise<void>((resolve) => setImmediate(resolve));
+      await new Promise<void>((resolve) => setTimeout(resolve, 1));
     }
   };
   await passes(first, 30);
@@ -56,8 +59,29 @@ test("a Builder idle for an hour with nothing to wait for is offered to the Tend
   );
   await first.stop();
   const again = await first.restart();
-  await passes(again, 5);
+  await passes(again, 90);
   const after = await heard(again);
   await again.stop();
   expect([early, after]).toEqual([0, 1]);
+});
+
+test("a Builder started over counts as idle from then, not from the day it was started, and still does after a restart", async () => {
+  const first = await buildersAtHome();
+  const activeAt = async (daemon: Restarting): Promise<number> =>
+    Date.parse(
+      (await firstData(daemon)).data.tendies.find(
+        (one) => one.id === first.builder,
+      )!.activeAt,
+    );
+  first.clock.advance(5 * 60 * MINUTE_MS);
+  const over = await rpc(first, "tendies.startOver", first.app, {
+    tendy: first.builder,
+  });
+  const at = first.clock.now();
+  const before = await activeAt(first);
+  await first.stop();
+  const again = await first.restart();
+  const after = await activeAt(again);
+  await again.stop();
+  expect([kindOfBody(over.body), before, after]).toEqual(["done", at, at]);
 });

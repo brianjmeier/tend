@@ -318,7 +318,11 @@ import { sshHostsOf } from "./machines/ssh-hosts";
 import { folderLooked, foldersUnder, knownFoldersOf } from "./folders/index";
 import { openHere } from "./machines/take-over";
 import { openWaits } from "./machines/waiting";
-import { idleOffers } from "./idle-offers/index";
+import {
+  idleOffers,
+  idleOffersChange,
+  idleOffersIn,
+} from "./idle-offers/index";
 import { mail } from "./mail/index";
 import { overlayOn, type HomeSees } from "./overlay/index";
 import {
@@ -2911,6 +2915,10 @@ const composeIn = async (
         edge === "opened" ||
         (await talks.wordsWaiting(tendy))
       );
+    },
+    offered: () => idleOffersIn(writer.doc()),
+    keep: async (offered) => {
+      await writer.commit(() => idleOffersChange(offered));
     },
     send: (to, words, key) =>
       letters.send(TEND_HAND, to, words, key, ABOUT_NOTHING),

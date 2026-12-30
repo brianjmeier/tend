@@ -406,6 +406,7 @@ export type Conversations = {
   answer(tendy: TendyId, id: AskedId, answer: AskAnswer): Promise<AskTaken>;
   pages(tendy: TendyId): Pages;
   edge(tendy: TendyId): Edge | null;
+  since(tendy: TendyId): At | null;
   readEdges(tendies: readonly TendyId[]): Promise<readonly TendyId[]>;
   marked(tendy: TendyId, edge: TurnEdge): Promise<void>;
   wordsWaiting(tendy: TendyId): Promise<boolean>;
@@ -813,6 +814,7 @@ type Owner = {
   warning: (UsageReading & { readonly fresh: boolean }) | null;
   moving: boolean;
   handed: HandedWhy | null;
+  holdsFor: string | null;
   afterMove: readonly TurnRow[];
 };
 
@@ -3279,6 +3281,7 @@ export const conversations = (
   };
 
   const edges = new Map<TendyId, Edge>();
+  const fresh = new Map<TendyId, At>();
   const recovered = new Map<TendyId, Edge | null>();
 
   const appended = (
@@ -3294,8 +3297,10 @@ export const conversations = (
     if (agent?.kind === "agent") spoken.set(tendy, agent.words);
     for (const { row, at } of rows) {
       if (row.kind === "turn") edges.set(tendy, { edge: row.edge, at });
-      if (row.kind === "startedOver" || row.kind === "wentBack")
+      if (row.kind === "startedOver" || row.kind === "wentBack") {
         edges.delete(tendy);
+        fresh.set(tendy, at);
+      }
     }
     hub.told(
       tendy,
@@ -3341,6 +3346,7 @@ export const conversations = (
       warning: null,
       moving: false,
       handed: null,
+      holdsFor: null,
       afterMove: [],
     };
     owners.set(tendy, made);
@@ -3442,7 +3448,14 @@ export const conversations = (
         const rows = await owner.transcript.append([edgeOf("stopped")]);
         appended(tendy, rows, [null]);
       }
-      tellsKept(tendy, changed.held, { kind: "queued" });
+      if (changed.held.words !== was.words) owner.holdsFor = null;
+      tellsKept(
+        tendy,
+        changed.held,
+        owner.holdsFor === null
+          ? { kind: "queued" }
+          : { kind: "held", waitsFor: owner.holdsFor },
+      );
       return changed.answer;
     });
   };
@@ -3704,6 +3717,7 @@ export const conversations = (
         measured: measuredOn(on),
       });
       owner.current = made;
+      owner.holdsFor = null;
       return made.conversation;
     },
     of,
@@ -3751,12 +3765,15 @@ export const conversations = (
       };
     },
     edge: (tendy) => edges.get(tendy) ?? null,
+    since: (tendy) => edges.get(tendy)?.at ?? fresh.get(tendy) ?? null,
     readEdges: async (tendies) => {
       const read = await Promise.all(
         tendies.map(async (tendy) => [tendy, await readEdge(tendy)] as const),
       );
-      for (const [tendy, last] of read)
+      for (const [tendy, last] of read) {
         if (last.kind === "edge") edges.set(tendy, last.edge);
+        if (last.kind === "fresh") fresh.set(tendy, last.at);
+      }
       return read.flatMap(([tendy, last]) =>
         last.kind === "unmarked" ? [tendy] : [],
       );
@@ -3776,13 +3793,16 @@ export const conversations = (
       written(tendy, async (kept) =>
         kept.append([{ kind: "note", words, detail: null }]),
       ),
-    holdsWords: (tendy, waitsFor) =>
-      ownerOf(tendy).run(async () => {
+    holdsWords: (tendy, waitsFor) => {
+      const owner = ownerOf(tendy);
+      return owner.run(async () => {
         if (openOwned(tendy) !== null) return;
         const read = await pendingOf(tendy);
-        if (read.kind === "read")
-          tellsKept(tendy, read.held, { kind: "held", waitsFor });
-      }),
+        if (read.kind !== "read") return;
+        owner.holdsFor = waitsFor;
+        tellsKept(tendy, read.held, { kind: "held", waitsFor });
+      });
+    },
     marked: async (tendy, edge) => {
       await written(tendy, async (kept) => kept.append([edgeOf(edge)]));
       if (recovered.get(tendy) === null) {
@@ -3952,6 +3972,7 @@ export const conversations = (
       owners.delete(tendy);
       spoken.delete(tendy);
       edges.delete(tendy);
+      fresh.delete(tendy);
       await world.files.remove(`${under}/${tendy}`);
       hub.forget(tendy);
     },

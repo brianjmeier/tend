@@ -39,6 +39,10 @@ const bench = (answer: Answer = MAILED) => {
   const machine = alone.tendies.find((one) => one.id === OTTER)!.machine;
   let data = alone;
   let goesOn = false;
+  let kept: ReadonlyMap<TendyId, string> = new Map();
+  const during: { current: () => Promise<void> } = {
+    current: async () => {},
+  };
   const sent: (readonly [TendyId, string, string])[] = [];
   const reports: string[] = [];
   const made = () =>
@@ -47,8 +51,13 @@ const bench = (answer: Answer = MAILED) => {
       clock,
       data: () => data,
       goesOn: async () => goesOn,
+      offered: () => kept,
+      keep: async (next) => {
+        kept = next;
+      },
       send: async (to, words, key) => {
         sent.push([to, words, key]);
+        await during.current();
         return answer;
       },
       own: (_what, work) => void work(),
@@ -59,6 +68,11 @@ const bench = (answer: Answer = MAILED) => {
     sent,
     reports,
     alone,
+    during,
+    loses: () => {
+      kept = new Map();
+    },
+    data: () => data,
     goesOnWith: (value: boolean) => {
       goesOn = value;
     },
@@ -105,7 +119,7 @@ test("an hour after a Tendy comes to rest with nothing to wait for, the Tendy ab
   expect(b.sent).toEqual([]);
   await b.passes(2 * MINUTE_MS);
   expect(b.sent.map(([to, words]) => [to, words])).toEqual([
-    [MOSS, offerWords("Willow")],
+    [MOSS, offerWords(["Willow"])],
   ]);
   b.observed();
   await b.passes(3 * HOUR_MS);
@@ -124,10 +138,20 @@ test("a Tendy that works again and rests again is offered anew, under another ke
   expect(new Set(b.sent.map(([, , key]) => key)).size).toBe(2);
 });
 
-test("after a restart the same rest is offered under the same key and words, so its receipt keeps it from being told twice", async () => {
+test("a restart does not offer the same rest again", async () => {
   const b = bench();
   b.is({ kind: "idle" });
   await b.passes(HOUR_MS + LOOKS_AFTER_MS);
+  b.restarts();
+  await b.passes(2 * HOUR_MS);
+  expect(b.sent).toHaveLength(1);
+});
+
+test("where Tend stops before it keeps that it offered, the same offer goes under the same key and words, so its receipt keeps it from being told twice", async () => {
+  const b = bench();
+  b.is({ kind: "idle" });
+  await b.passes(HOUR_MS + LOOKS_AFTER_MS);
+  b.loses();
   b.restarts();
   await b.passes(LOOKS_AFTER_MS);
   expect(b.sent).toHaveLength(2);
@@ -172,4 +196,73 @@ test("nothing is offered once Tend closes", async () => {
   b.close();
   await b.passes(2 * HOUR_MS);
   expect(b.sent).toEqual([]);
+});
+
+const FERN = TendyId.spelled("t-fern");
+const at = (id: string): TendyId => TendyId.spelled(id);
+
+const under = (
+  data: Data,
+  children: readonly (readonly [TendyId, string, TendyId])[],
+  quietFor: number,
+): Data => {
+  const one = data.tendies.find((each) => each.id === OTTER)!;
+  const moss = data.tendies.find((each) => each.id === MOSS)!;
+  return {
+    ...data,
+    tendies: [
+      ...data.tendies.filter((each) => each.id !== OTTER),
+      { ...moss, id: FERN, name: "Fern" },
+      ...children.map(([id, name, parent], index) => ({
+        ...one,
+        id,
+        name,
+        parent,
+        state: { kind: "idle" as const },
+        activeAt: new Date(FIXTURE_NOW - quietFor + index).toISOString(),
+      })),
+    ],
+  };
+};
+
+test("several Tendies idle in one garden are offered in one mail, so their parent wakes once, and none is offered again", async () => {
+  const b = bench();
+  b.shows(
+    under(
+      b.alone,
+      [
+        [at("t-a"), "Ash", MOSS],
+        [at("t-b"), "Birch", MOSS],
+        [at("t-c"), "Cedar", FERN],
+      ],
+      5 * HOUR_MS,
+    ),
+  );
+  await b.passes(2 * HOUR_MS);
+  expect(b.sent.map(([to, words]) => [to, words])).toEqual([
+    [MOSS, offerWords(["Ash", "Birch"])],
+    [FERN, offerWords(["Cedar"])],
+  ]);
+});
+
+test("one that is archived or works again while another parent is being told is not offered", async () => {
+  const b = bench();
+  b.shows(
+    under(
+      b.alone,
+      [
+        [at("t-a"), "Ash", MOSS],
+        [at("t-c"), "Cedar", FERN],
+      ],
+      5 * HOUR_MS,
+    ),
+  );
+  b.during.current = async () => {
+    b.shows({
+      ...b.data(),
+      tendies: b.data().tendies.filter((one) => one.id !== at("t-c")),
+    });
+  };
+  await b.passes(2 * HOUR_MS);
+  expect(b.sent.map(([to]) => to)).toEqual([MOSS]);
 });
