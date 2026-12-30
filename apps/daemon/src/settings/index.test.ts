@@ -2983,6 +2983,13 @@ describe("the board each role starts from, as the page picks it", () => {
       "tend",
       ["reviewers.desk", "reviewers.review"],
     ];
+    const swarm = [
+      "swarm",
+      "Swarm board",
+      "tend",
+      ["swarm.board", "swarm.desk"],
+    ];
+    const workMode = ["work-mode", "Work mode", "tend", ["work-mode.panel"]];
     expect(kitsOf(rolesStartedOf(shipped, [], []))).toEqual([
       board,
       buildAndLand,
@@ -2991,6 +2998,8 @@ describe("the board each role starts from, as the page picks it", () => {
       memory,
       pr,
       reviewers,
+      swarm,
+      workMode,
     ]);
     const kits = kitsOf(rolesStartedOf(both, yours, []));
     const declaringYours = both
@@ -3006,7 +3015,17 @@ describe("the board each role starts from, as the page picks it", () => {
       kits.filter((kit) => kit[2] === "yours").map((kit) => kit[0]),
       kits.find((kit) => kit[0] === GREETING),
     ]).toEqual([
-      [board, buildAndLand, followUps, meetings, memory, pr, reviewers],
+      [
+        board,
+        buildAndLand,
+        followUps,
+        meetings,
+        memory,
+        pr,
+        reviewers,
+        swarm,
+        workMode,
+      ],
       [...declaringYours].sort(),
       [
         "greeting",
@@ -3069,6 +3088,8 @@ describe("the board each role starts from, as the page picks it", () => {
         "memory",
         "pr",
         "reviewers",
+        "swarm",
+        "work-mode",
       ],
       false,
     ]);

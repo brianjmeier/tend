@@ -522,6 +522,7 @@ describe("the tracer: the native package runs the daemon, helper, isolated child
       "reviewer",
       "safety-reviewer",
       "settings-keeper",
+      "swarm-garden",
     ]);
   });
 

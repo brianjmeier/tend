@@ -436,7 +436,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     await rm(root, { recursive: true, force: true });
   });
 
-  test("every toolkit in toolkits/ and the eight roles load together", () => {
+  test("every toolkit in toolkits/ and the nine roles load together", () => {
     expect([
       seen.roles,
       seen.settings.includes("safety-rules.rules") &&
@@ -451,12 +451,13 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
         "reviewer",
         "safety-reviewer",
         "settings-keeper",
+        "swarm-garden",
       ],
       true,
     ]);
   });
 
-  test("the Agent, the Builder, the Fixer, the Gardener, the Reader and the Reviewer are the roles a started Tendy can wear", () => {
+  test("the Agent, the Builder, the Fixer, the Gardener, the Reader, the Reviewer and the Swarm Garden are the roles a started Tendy can wear", () => {
     expect(seen.wearable).toEqual([
       "agent",
       "builder",
@@ -464,6 +465,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
       "gardener",
       "reader",
       "reviewer",
+      "swarm-garden",
     ]);
   });
 

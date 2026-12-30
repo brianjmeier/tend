@@ -28,6 +28,7 @@ import {
   SNOOZED_TEMPLATE,
 } from "../../../../toolkits/board/index";
 import reviewers from "../../../../toolkits/reviewers/index";
+import swarm from "../../../../toolkits/swarm/index";
 import { formOf } from "../../../../toolkits/reviewers/manual";
 import {
   authorsBoard,
@@ -68,6 +69,7 @@ test("no template Tend ships names Details, a part that draws nothing", () => {
 for (const [name, template] of Object.entries({
   ...reviewers.templates,
   ...buildAndLand.templates,
+  ...swarm.templates,
 })) {
   test(`the ${name} board keeps growing regions on the question canvas so they cannot squeeze it below the pane`, () => {
     const root = placedIn(LANGUAGE_OF.garden.parse(template).root);

@@ -160,6 +160,7 @@ test("every role a person talks to holds every board tool, so anything the perso
       "reviewer",
       "safety-reviewer",
       "settings-keeper",
+      "swarm-garden",
     ].map((id) => [id, boardHeld(id)]),
   ).toEqual([
     ["agent", every],
@@ -170,6 +171,7 @@ test("every role a person talks to holds every board tool, so anything the perso
     ["reviewer", every],
     ["safety-reviewer", []],
     ["settings-keeper", every],
+    ["swarm-garden", every],
   ]);
 });
 
