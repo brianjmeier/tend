@@ -1,3 +1,4 @@
+import { chooseOption } from "../../test-support/select";
 import "../../test-support/dom";
 import { afterEach, expect, test } from "bun:test";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
@@ -180,9 +181,10 @@ test("setting one role default does not copy a garden provider or change its mod
     />,
     { wrapper: Timed },
   );
-  fireEvent.change(view.getByLabelText("Set a role default"), {
-    target: { value: "builder" },
-  });
+  await chooseOption(
+    view.getByRole("combobox", { name: "Set a role default" }),
+    "Builder",
+  );
   fireEvent.click(view.getByRole("button", { name: /Claude Opus 5.6/ }));
   await act(async () => {
     fireEvent.click(view.getByRole("button", { name: "Save" }));

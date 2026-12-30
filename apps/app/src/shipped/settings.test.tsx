@@ -1,3 +1,4 @@
+import { chooseOption, optionsIn } from "../../test-support/select";
 import { reviewerFixture } from "../../../../packages/view/src/fake";
 import { providerReply } from "../../test-support/providers";
 import "../../test-support/dom";
@@ -690,11 +691,10 @@ describe("Settings opened from the frame", () => {
     ).toBe("gardens");
     expect(gardenShown(WILLOW)).toBeNull();
     expect(
-      (
-        within(panel()).getByRole("combobox", {
-          name: "Garden",
-        }) as HTMLSelectElement
-      ).value,
+      within(panel())
+        .getByRole("combobox", { name: "Garden" })
+        .querySelector("[data-select-value]")
+        ?.getAttribute("data-select-value"),
     ).toBe(MOSS);
   });
 
@@ -2904,9 +2904,9 @@ describe("Settings by topic", () => {
     const name = "Choose whether these beds get watered";
     const home = await within(panel()).findByRole("switch", { name });
     expect(home.getAttribute("aria-description")).toBe(words);
-    fireEvent.change(
+    await chooseOption(
       within(panel()).getByRole("combobox", { name: "Garden" }),
-      { target: { value: MOSS } },
+      "Moss",
     );
     const garden = await within(panel()).findByRole("combobox", { name });
     expect(garden.getAttribute("aria-description")).toBe(words);
@@ -3061,9 +3061,9 @@ describe("Settings by topic", () => {
     expect(
       view.getAllByRole("radiogroup", { name: /^Safety on / }),
     ).toHaveLength(2);
-    expect(
-      view.getByRole("option", { name: "Machine defaults" }),
-    ).toBeDefined();
+    expect(view.getByRole("combobox", { name: "Garden" }).textContent).toBe(
+      "Machine defaults",
+    );
     expect(view.queryByText(/Gardens and roles/)).toBeNull();
     await press(
       within(remote).getByRole("radio", { name: "Lets every call through" }),
@@ -3084,9 +3084,7 @@ describe("Settings by topic", () => {
     ]);
     expect(callsTo("settings.changeHere")).toHaveLength(0);
     expect(callsTo("settings.change")).toHaveLength(0);
-    fireEvent.change(view.getByRole("combobox", { name: "Garden" }), {
-      target: { value: MOSS },
-    });
+    await chooseOption(view.getByRole("combobox", { name: "Garden" }), "Moss");
     await view.findByRole("button", { name: "See machine defaults" });
   });
 
@@ -3248,10 +3246,10 @@ describe("Settings by topic", () => {
     const choice = await here.findByRole("combobox", {
       name: "Live progress on GitHub",
     });
-    expect((choice as HTMLSelectElement).value).toBe("on");
-    expect(choice.textContent).toContain("Follow Home");
+    expect(choice.textContent).toBe("Always on");
+    expect((await optionsIn(choice)).join()).toContain("Follow Home");
     expect(callsTo("settings.change")).toHaveLength(0);
-    fireEvent.change(choice, { target: { value: "off" } });
+    await chooseOption(choice, "Always off");
     await waitFor(() => expect(callsTo("settings.change")).toHaveLength(1));
     expect(callsTo("settings.change")[0]).toMatchObject({
       garden: MOSS,
@@ -3889,9 +3887,9 @@ describe("Review settings in the frame", () => {
   });
   test("a shared guardian change previews the affected gardens and respects an explicit Off", async () => {
     const { page, writes } = await open(null);
-    fireEvent.change(
+    await chooseOption(
       page.getByRole("combobox", { name: "Ask guardians to review" }),
-      { target: { value: "show" } },
+      "Show",
     );
     const sheet = within(document.body).getByRole("alertdialog");
     expect(sheet.textContent).toContain("Uses this default · Moss");
@@ -3914,7 +3912,7 @@ describe("Review settings in the frame", () => {
       name: "Ask guardians to review",
     });
     expect(field.textContent).toContain("Follow Home");
-    fireEvent.change(field, { target: { value: "off" } });
+    await chooseOption(field, "Off");
     await waitFor(() =>
       expect(writes()).toEqual([
         {
@@ -3952,10 +3950,13 @@ describe("Review settings in the frame", () => {
     await press(within(sheet).getByRole("button", { name: "Cancel" }));
     expect(writes()).toHaveLength(0);
     await press(moss);
-    fireEvent.change(
-      await page.findByRole("combobox", { name: "Live progress on GitHub" }),
-      { target: { value: "follow" } },
-    );
+    const following = await page.findByRole("combobox", {
+      name: "Live progress on GitHub",
+    });
+    const follow = (await optionsIn(following)).find((one) =>
+      one.startsWith("Follow Home"),
+    )!;
+    await chooseOption(following, follow);
     await waitFor(() =>
       expect(writes()).toEqual([
         {

@@ -1,3 +1,4 @@
+import { chooseOption, optionsIn } from "../../test-support/select";
 import { connectedProgram, providerReply } from "../../test-support/providers";
 import "../../test-support/dom";
 import { TURNS_AT_ONCE } from "../../test-support/garden-app-harness";
@@ -798,9 +799,7 @@ describe("alerts on this phone", () => {
     const picker = section.getByRole("combobox", {
       name: "Tendy the widget and bubble open",
     });
-    expect(picker.className.split(" ")).toEqual(
-      expect.arrayContaining(["touch:h-11", "appearance-none"]),
-    );
+    expect(picker.className.split(" ")).toContain("touch:h-11");
   });
 
   test("Settings turns alerts on through the phone, picks the Tendy the widget opens, and turns the bubble on", async () => {
@@ -819,11 +818,11 @@ describe("alerts on this phone", () => {
         section.getByRole("button", { name: "Turn off alerts" }),
       ).toBeDefined(),
     );
-    fireEvent.change(
+    await chooseOption(
       section.getByRole("combobox", {
         name: "Tendy the widget and bubble open",
       }),
-      { target: { value: MOSS } },
+      "Moss",
     );
     fireEvent.click(
       section.getByRole("switch", { name: "Tendy bubble over other apps" }),
@@ -848,17 +847,16 @@ describe("alerts on this phone", () => {
           document.querySelector("[data-shell-side]") as HTMLElement,
         ).getByRole("button", { name: "Settings" }),
       );
-      const picker = await waitFor(
-        () =>
-          within(body().getByRole("region", { name: "This phone" })).getByRole(
-            "combobox",
-            {
-              name: "Tendy the widget and bubble open",
-            },
-          ) as HTMLSelectElement,
+      const picker = await waitFor(() =>
+        within(body().getByRole("region", { name: "This phone" })).getByRole(
+          "combobox",
+          {
+            name: "Tendy the widget and bubble open",
+          },
+        ),
       );
-      const names = [...picker.options].map((one) => one.textContent);
-      const picked = picker.selectedOptions[0]?.textContent ?? undefined;
+      const picked = picker.textContent ?? undefined;
+      const names = await optionsIn(picker);
       cleanup();
       return [names.includes("Backyard"), picked];
     };

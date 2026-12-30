@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import {
   banJson,
@@ -16,7 +16,7 @@ import {
   type PickedCredential,
   type PickEntry,
 } from "../../../../packages/protocol/src/index";
-import { FIELD } from "../kit/field";
+import { SuggestField } from "../kit/suggest-field";
 import { GlyphPress } from "../kit/glyph-press";
 import { Press } from "../kit/primitives";
 import type { Notice } from "../kit/refusal";
@@ -123,7 +123,6 @@ export function BannedModelsEditor({
   ];
   const { rows, own } = readBans(items);
 
-  const listId = useId();
   const [adding, setAdding] = useState(false);
   const [pattern, setPattern] = useState("");
   const [scopeKind, setScopeKind] = useState<BanScope["kind"]>("everywhere");
@@ -268,25 +267,14 @@ export function BannedModelsEditor({
             cancel();
           }}
         >
-          <input
-            type="text"
-            autoFocus
-            list={listId}
-            aria-label="Model or pattern"
+          <SuggestField
+            label="Model or pattern"
             placeholder="Model id or pattern (e.g. glm-*, opus)"
-            className={FIELD}
             value={pattern}
-            onChange={(event) => setPattern(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.nativeEvent.isComposing)
-                void submit();
-            }}
+            suggestions={suggestedModels}
+            onType={setPattern}
+            onEnter={() => void submit()}
           />
-          <datalist id={listId}>
-            {suggestedModels.map((id) => (
-              <option key={id} value={id} />
-            ))}
-          </datalist>
           <Segmented
             label="Ban scope"
             value={scopeKind}

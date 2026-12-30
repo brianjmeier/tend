@@ -1,3 +1,4 @@
+import { Select } from "./select";
 import {
   createContext,
   useContext,
@@ -138,19 +139,19 @@ function OpenInput({
     );
   if (takes.kind === "choice")
     return (
-      <select
-        aria-label={field.name}
+      <Select
+        label={field.name}
         className={FIELD}
         value={text}
-        onChange={(event) => onType(event.currentTarget.value)}
-      >
-        <option value="">{field.required ? "Pick one" : "None"}</option>
-        {takes.of.map((member) => (
-          <option key={String(member)} value={String(member)}>
-            {String(member)}
-          </option>
-        ))}
-      </select>
+        options={[
+          { value: "", label: field.required ? "Pick one" : "None" },
+          ...takes.of.map((member) => ({
+            value: String(member),
+            label: String(member),
+          })),
+        ]}
+        onChoose={onType}
+      />
     );
   if (takes.kind === "json")
     return (

@@ -1,3 +1,4 @@
+import { Select } from "../../../kit/select";
 import {
   Activity,
   useEffect,
@@ -461,37 +462,35 @@ export function TopicPage({
   );
   const selector =
     scope && choices.length > 0 ? (
-      <select
-        aria-label="Garden"
-        className={
-          FIELD + " max-w-full truncate @min-[740px]/settings:max-w-60"
-        }
+      <Select
+        label="Garden"
+        className={FIELD + " max-w-full @min-[740px]/settings:max-w-60"}
         value={garden}
-        onChange={(e) =>
-          visit(
-            choices.find((g) => g.id === e.target.value)?.id ?? home,
-            topic.key,
-          )
+        options={[
+          {
+            value: home,
+            label:
+              topic.key === "gardens"
+                ? "All gardens"
+                : topic.key === "pullRequests"
+                  ? "All repositories"
+                  : topic.key === "safety"
+                    ? "Machine defaults"
+                    : "Home defaults",
+          },
+          ...choices.map((g) => ({
+            value: g.id,
+            label:
+              g.name +
+              (g.machine === SAT_AT_WORDS || g.machine === at.facts.satAt
+                ? ""
+                : " · " + g.machine),
+          })),
+        ]}
+        onChoose={(next) =>
+          visit(choices.find((g) => g.id === next)?.id ?? home, topic.key)
         }
-      >
-        <option value={home}>
-          {topic.key === "gardens"
-            ? "All gardens"
-            : topic.key === "pullRequests"
-              ? "All repositories"
-              : topic.key === "safety"
-                ? "Machine defaults"
-                : "Home defaults"}
-        </option>
-        {choices.map((g) => (
-          <option key={g.id} value={g.id}>
-            {g.name}
-            {g.machine === SAT_AT_WORDS || g.machine === at.facts.satAt
-              ? ""
-              : " · " + g.machine}
-          </option>
-        ))}
-      </select>
+      />
     ) : null;
   const opened = { at, port, here: hereMachineOf(live.data) };
   const pending =
@@ -554,27 +553,21 @@ export function TopicPage({
                 }
               }}
             />
-            <select
-              className={
-                FIELD + " max-w-[48%] truncate @min-[740px]/settings:hidden"
-              }
-              aria-label="Settings topic"
+            <Select
+              className={FIELD + " max-w-[48%] @min-[740px]/settings:hidden"}
+              label="Settings topic"
               value={overview ? "overview" : topic.key}
-              onChange={(e) => visit(home, e.target.value)}
-            >
-              {keepers.shared && <option value="overview">Overview</option>}
-              {groups.map((group) => (
-                <optgroup key={group} label={group}>
-                  {topics
-                    .filter((t) => t.group === group)
-                    .map((t) => (
-                      <option key={t.key} value={t.key}>
-                        {t.title}
-                      </option>
-                    ))}
-                </optgroup>
-              ))}
-            </select>
+              options={
+                keepers.shared ? [{ value: "overview", label: "Overview" }] : []
+              }
+              groups={groups.map((group) => ({
+                name: group,
+                options: topics
+                  .filter((t) => t.group === group)
+                  .map((t) => ({ value: t.key, label: t.title })),
+              }))}
+              onChoose={(next) => visit(home, next)}
+            />
           </div>
           <nav
             className="hidden min-h-0 flex-1 overflow-y-auto pb-4 pr-1 [scrollbar-width:thin] @min-[740px]/settings:block"

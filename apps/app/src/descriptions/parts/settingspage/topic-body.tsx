@@ -1,3 +1,4 @@
+import { Select } from "../../../kit/select";
 import { visibleSetting } from "../settingrow/providers";
 import type { ReactNode } from "react";
 
@@ -17,7 +18,6 @@ import { Group, GROUPS } from "../../../settings/group";
 import { isHere, shown } from "../../../settings/edits";
 import { Note } from "../../../settings/note";
 import type { Topic } from "../../../settings/topics";
-import { useFieldDescription } from "../../../kit/field-description";
 import { FIELD, ROW, ROW_LINE, SETTING } from "../../../settings/row";
 import { RowLabel } from "../../../settings/row-label";
 import { shortNamed, titleOf } from "../../../settings/setting-names";
@@ -105,7 +105,6 @@ function TopicValue({
   readonly state: DeclaredState;
   readonly children: ReactNode;
 }) {
-  const description = useFieldDescription();
   if (at.marks !== "garden" || one.setting.control.kind !== "toggle")
     return children;
   const now = shown(one, state.edits.get(one.setting.id), at.here);
@@ -120,30 +119,28 @@ function TopicValue({
           label={label}
           sub={own ? "Set for " + at.name : "From " + parent}
         />
-        <select
+        <Select
           className={FIELD + " max-w-full"}
-          aria-label={label}
-          aria-description={description}
+          label={label}
           value={own ? (now.value === true ? "on" : "off") : "follow"}
-          onChange={(e) =>
+          options={[
+            {
+              value: "follow",
+              disabled: one.above.kind === "unheard",
+              label: `Follow ${parent} · ${one.above.kind === "unheard" ? "Unavailable" : parentValue}`,
+            },
+            { value: "on", label: "Always on" },
+            { value: "off", label: "Always off" },
+          ]}
+          onChoose={(next) =>
             void state.write(
               one.setting,
-              e.target.value === "follow"
+              next === "follow"
                 ? { kind: "default" }
-                : {
-                    kind: "value",
-                    value: e.target.value === "on",
-                  },
+                : { kind: "value", value: next === "on" },
             )
           }
-        >
-          <option value="follow" disabled={one.above.kind === "unheard"}>
-            Follow {parent} ·{" "}
-            {one.above.kind === "unheard" ? "Unavailable" : parentValue}
-          </option>
-          <option value="on">Always on</option>
-          <option value="off">Always off</option>
-        </select>
+        />
       </div>
       <Note notice={state.notes.get(one.setting.id) ?? null} />
     </div>

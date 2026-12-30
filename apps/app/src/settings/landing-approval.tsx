@@ -1,3 +1,4 @@
+import { Select } from "../kit/select";
 import { useId, useRef, useState } from "react";
 import { GlyphPress } from "../kit/glyph-press";
 import { labelledPress, TYPED } from "../kit/primitives";
@@ -53,22 +54,19 @@ export function ApprovalTime({
   };
   return (
     <div className="contents">
-      <select
-        aria-label={label}
-        aria-describedby={note}
+      <Select
+        label={label}
+        describedBy={note}
         className={FIELD + " max-w-full"}
         value={mode}
-        onChange={(e) => chooseMode(e.currentTarget.value)}
-      >
-        {mode !== "never" && mode !== "always" && mode !== "until" && (
-          <option disabled value={mode}>
-            Unknown setting
-          </option>
-        )}
-        <option value="never">Never</option>
-        <option value="always">Always</option>
-        <option value="until">Until</option>
-      </select>
+        placeholder="Unknown setting"
+        options={[
+          { value: "never", label: "Never" },
+          { value: "always", label: "Always" },
+          { value: "until", label: "Until" },
+        ]}
+        onChoose={chooseMode}
+      />
       {mode === "until" && (
         <div className="flex min-w-0 basis-full flex-wrap items-center gap-2">
           <label className="flex min-w-0 flex-wrap items-center gap-2 text-meta text-muted">

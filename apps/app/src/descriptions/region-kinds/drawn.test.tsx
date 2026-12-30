@@ -1,3 +1,4 @@
+import { chooseOption } from "../../../test-support/select";
 import "../../../test-support/dom";
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -622,12 +623,12 @@ describe("a press drawn in a region", () => {
       press("Merge", "pr.merge", { pr: 42 }, ["method"]);
     const { container, redrawn } = pressedWith(drawn(), script);
     await waitFor(() =>
-      expect(container.querySelector("select")).not.toBeNull(),
+      expect(container.querySelector("[role=combobox]")).not.toBeNull(),
     );
     redrawn(drawn());
     redrawn(drawn());
     await waitFor(() =>
-      expect(container.querySelector("select")).not.toBeNull(),
+      expect(container.querySelector("[role=combobox]")).not.toBeNull(),
     );
     expect(asked).toHaveLength(1);
   });
@@ -694,10 +695,13 @@ describe("a press drawn in a region", () => {
       },
       script,
     );
-    await waitFor(() => expect(shownOn.querySelector("select")).not.toBeNull());
-    fireEvent.change(shownOn.querySelector("select")!, {
-      target: { value: "rebase" },
-    });
+    await waitFor(() =>
+      expect(shownOn.querySelector("[role=combobox]")).not.toBeNull(),
+    );
+    await chooseOption(
+      shownOn.querySelector<HTMLElement>("[role=combobox]")!,
+      "rebase",
+    );
     fireEvent.change(shownOn.querySelector("input[aria-label=note]")!, {
       target: { value: "after review" },
     });

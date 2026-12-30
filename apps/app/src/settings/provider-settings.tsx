@@ -1,3 +1,4 @@
+import { Select } from "../kit/select";
 import { useState } from "react";
 import {
   matchEvidence,
@@ -168,23 +169,16 @@ export function ModelDefaults({
       {editing && !own.some((d) => d.role === editing) && setting(editing)}
       {!held && remaining.length > 0 && (
         <div className={LINE}>
-          <select
+          <Select
             className={FIELD + " max-w-full"}
-            aria-label="Set a role default"
-            value=""
-            onChange={(e) =>
-              edit(remaining.find((r) => r.value === e.target.value)?.value)
+            label="Set a role default"
+            value={null}
+            placeholder="Set a role default…"
+            options={remaining}
+            onChoose={(next) =>
+              edit(remaining.find((r) => r.value === next)?.value)
             }
-          >
-            <option disabled value="">
-              Set a role default…
-            </option>
-            {remaining.map((role) => (
-              <option key={role.value} value={role.value}>
-                {role.label}
-              </option>
-            ))}
-          </select>
+          />
           <p className={SUB}>
             A role’s model takes priority over the garden’s.
           </p>
@@ -351,23 +345,22 @@ export function ModelMatches({
         chosen &&
         (open ? (
           <div className="flex min-w-0 flex-col gap-2 pt-2">
-            <label className="flex min-w-0 flex-col gap-1">
+            <div className="flex min-w-0 flex-col gap-1">
               Provider model
-              <select
+              <Select
                 className={FIELD}
+                label="Provider model"
                 value={chosen.key}
-                onChange={(e) => {
-                  setSource(e.target.value);
+                options={offers.map((o) => ({
+                  value: o.key,
+                  label: o.entry.shown + " · " + o.m.id,
+                }))}
+                onChoose={(next) => {
+                  setSource(next);
                   setTarget("");
                 }}
-              >
-                {offers.map((o) => (
-                  <option key={o.key} value={o.key}>
-                    {o.entry.shown} · {o.m.id}
-                  </option>
-                ))}
-              </select>
-            </label>
+              />
+            </div>
             <p className={SUB}>
               {[
                 chosen.m.name,
@@ -378,21 +371,20 @@ export function ModelMatches({
                 .filter(Boolean)
                 .join(" · ")}
             </p>
-            <label className="flex min-w-0 flex-col gap-1">
+            <div className="flex min-w-0 flex-col gap-1">
               Matches
-              <select
+              <Select
                 className={FIELD}
-                value={target}
-                onChange={(e) => setTarget(e.target.value)}
-              >
-                <option value="">Choose a model…</option>
-                {candidates.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name} · {g.id}
-                  </option>
-                ))}
-              </select>
-            </label>
+                label="Matches"
+                value={target || null}
+                placeholder="Choose a model…"
+                options={candidates.map((g) => ({
+                  value: g.id,
+                  label: g.name + " · " + g.id,
+                }))}
+                onChoose={setTarget}
+              />
+            </div>
             <div className={LINE}>
               <button
                 type="button"

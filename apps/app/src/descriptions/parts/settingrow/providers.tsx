@@ -1,3 +1,4 @@
+import { Select } from "../../../kit/select";
 import { ReviewerPick } from "../../../kit/reviewer-pick";
 import { useState, type ReactNode } from "react";
 import {
@@ -165,19 +166,18 @@ export function ProviderSetting(props: Props) {
           </div>
         )}
       {catalogs.length > 1 && (
-        <select
-          className={FIELD}
-          aria-label="Provider machine"
-          value={options?.machine}
-          onChange={(e) => choose(e.target.value)}
-        >
-          {catalogs.map((c) => (
-            <option key={c.machine} value={c.machine}>
-              {at.facts.machines.find((m) => m.value === c.machine)?.label ??
-                c.machine}
-            </option>
-          ))}
-        </select>
+        <Select
+          className={FIELD + " max-w-full"}
+          label="Provider machine"
+          value={options?.machine ?? null}
+          options={catalogs.map((c) => ({
+            value: c.machine,
+            label:
+              at.facts.machines.find((m) => m.value === c.machine)?.label ??
+              c.machine,
+          }))}
+          onChoose={choose}
+        />
       )}
       {options ? (
         <Editor
