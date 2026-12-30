@@ -172,6 +172,7 @@ describe("falling back from Claude Code to Pi", () => {
     for (const id of [
       "gateway/anthropic/prod/claude-opus-5-5",
       "gateway/anthropic/ft/claude-opus-5-5",
+      "gateway/anthropic/us-tuned-1/claude-opus-5-5",
       "gateway/anthropic/us/mine/claude-opus-5-5",
     ])
       expect(order({ model: opus }, [], onPi(listed(id, "Opus 5.5")))).toEqual(
@@ -217,6 +218,32 @@ describe("falling back from Claude Code to Pi", () => {
               : null,
         } as Partial<Inputs>),
       ).toEqual([]);
+  });
+
+  test("a ban on a release holds for a listing of it that is kept separate", () => {
+    const alias = claudeModels[1]!;
+    const own = programConnections(CLAUDE, "subscription", [], () => [alias]);
+    const provider = providerId("mac", own[0]!);
+    const apart = {
+      program: CLAUDE,
+      provider,
+      id: alias.id,
+      evidence: matchEvidence(alias),
+      model: null,
+    };
+    const routes = (ban: Inputs["ban"]) =>
+      order({ model: separateFrom(provider, alias) }, [apart], {
+        entries: own,
+        ban,
+      });
+    expect(routes(() => null)).toHaveLength(1);
+    expect(
+      routes((route) =>
+        route.model === "claude-opus-5-6"
+          ? ({ kind: "banned" } as unknown as ReturnType<Inputs["ban"]>)
+          : null,
+      ),
+    ).toEqual([]);
   });
 
   test("a program's default saved from one account's list means each program's own default", () => {

@@ -22,6 +22,7 @@ import type {
 } from "./picks";
 import type { ProviderConnection } from "./model-choice";
 import { markOf } from "./marked";
+import { isRegionPath } from "./model-names";
 
 export const providerId = (
   machine: string,
@@ -78,16 +79,13 @@ export function releaseId(id: ModelId): ModelId {
   return openai ? ModelId.spelled(openai[1]!.toLowerCase()) : id;
 }
 
-const REGION =
-  /^(?:global|us|eu|uk|apac|(?:us|eu|ap|ca|sa|me|af|asia|europe)-[a-z]+-?\d+)$/i;
-
 const releaseServed = (id: ModelId): ModelId =>
   releaseId(
     ModelId.spelled(
       id.replace(
         /((?:^|\/)(?:anthropic|openai)\/)([^/]+)\/(?=[^/]+$)/i,
         (path, maker: string, region: string) =>
-          REGION.test(region) ? maker : path,
+          isRegionPath(region) ? maker : path,
       ),
     ),
   );
@@ -178,6 +176,15 @@ export type ProviderListing = {
   readonly provider?: string;
   readonly models: readonly ModelOffer[];
 };
+export const namesProgramDefault = (
+  listings: readonly ProviderListing[],
+  model: ModelId,
+): boolean =>
+  listings.some(({ program, provider = program, models }) =>
+    models.some(
+      (m) => isProgramDefault(m) && separateFrom(provider, m) === model,
+    ),
+  );
 export type ModelGroup = {
   readonly id: ModelId;
   readonly name: string;

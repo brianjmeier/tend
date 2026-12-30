@@ -7444,6 +7444,36 @@ describe("a Tendy that waits for the person's answer about its project", () => {
     await b.stop();
   });
 
+  test("where every account is used up, it goes on by itself once the first is free again, and not before", async () => {
+    const setup = { ...OPEN, hasToSay: true };
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, setup);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    setup.hasToSay = false;
+    const start = b.choices.providerStart(tendy, BUILDER);
+    if (start.kind !== "route") throw new Error("Expected a route");
+    await b.choices.mark(
+      {
+        program: start.route.program,
+        credential: start.route.credential,
+      },
+      {
+        kind: "spent",
+        window: WindowName.spelled("five_hour"),
+        resets: stampOf(fake.clock.now() + 60 * 60_000),
+        reason: null,
+      },
+    );
+    await b.roster.goesOn(tendy);
+    fake.clock.advance(59 * 60_000);
+    for (let tries = 0; tries < 20; tries += 1) await settle();
+    expect(texts(b)).toEqual([]);
+    fake.clock.advance(61_000);
+    await until(() => texts(b).length > 0);
+    expect(texts(b)[0]).toEndWith("build the shelf");
+    await b.stop();
+  });
+
   test("freed by a choice made before Tend started again, it goes on, and one with nothing to hear is not started", async () => {
     const setup = { ...OPEN, hasToSay: true };
     const b = await bench(fakeWorld(FAKE_START), setup);

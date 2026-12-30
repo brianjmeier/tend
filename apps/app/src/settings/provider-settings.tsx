@@ -13,12 +13,11 @@ import {
   type ModelMatch,
   type ModelOptions,
   type RoleId,
-  groupOf,
-  type ModelId,
 } from "../../../../packages/protocol/src/index";
 import { FIELD } from "../kit/field";
 import {
   catalogRows,
+  modelName,
   ProviderPicker,
   providerWords,
 } from "../kit/provider-picker";
@@ -39,18 +38,17 @@ export function ModelDefaults({
   options,
   roles,
   name,
+  home,
   held,
   own,
   write,
 }: Editor<ModelDefault> & {
   readonly name: string;
+  readonly home: boolean;
   readonly roles: readonly { readonly value: RoleId; readonly label: string }[];
 }) {
   const [editing, edit] = useState<RoleId | null | undefined>();
   const [notice, say] = useState<Notice | null>(null);
-  const catalog = catalogRows(options);
-  const nameOf = (model: ModelId) =>
-    groupOf(catalog, model, options.providers.matches)?.name ?? model;
   const title = (id: RoleId | null) =>
     id === null ? name : (roles.find((r) => r.value === id)?.label ?? id);
   const describe = (row: ModelDefault) => {
@@ -63,7 +61,7 @@ export function ModelDefaults({
     const { lock } = providerSelection(row, EMPTY_PROVIDER_CHOICE);
     const locked = lock ? providerWords(options, lock.account) : null;
     return [
-      row.model ? nameOf(row.model) : null,
+      row.model ? modelName(options, row.model) : null,
       row.effort,
       locked ? "Locked to " + locked.name : null,
     ]
@@ -94,13 +92,12 @@ export function ModelDefaults({
               {role ? " · Role" : ""}
             </div>
             <p className={SUB}>
-              {row
-                ? describe(row) || "Program default"
-                : role
+              {(row && describe(row)) ||
+                (role
                   ? "Uses garden default"
                   : inherited?.model
-                    ? "From parent · " + nameOf(inherited.model)
-                    : "Program default"}
+                    ? "From parent · " + modelName(options, inherited.model)
+                    : "Program default")}
             </p>
           </div>
           {!held && editing !== role && (
@@ -149,7 +146,7 @@ export function ModelDefaults({
                   ...own.filter((r) => r.role !== role),
                   ...(next
                     ? [{ ...next, role }]
-                    : role === null || awaitsAChoice(row ?? parent)
+                    : (home && role === null) || awaitsAChoice(row ?? parent)
                       ? [{ ...EMPTY_PROVIDER_CHOICE, role }]
                       : []),
                 ])

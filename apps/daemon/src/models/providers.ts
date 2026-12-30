@@ -5,8 +5,8 @@ import {
   answersTo,
   modelIdentity,
   providerId,
-  isProgramDefault,
-  separateFrom,
+  namesProgramDefault,
+  reportedIdentity,
   type ModelId,
   type At,
   type ProviderConnection,
@@ -69,13 +69,13 @@ export const programConnections = (
 export const namesADefault =
   (machine: string, entries: readonly ProviderEntry[]) =>
   (model: ModelId): boolean =>
-    entries.some(({ account, instance, catalog }) =>
-      catalog?.some(
-        (offer) =>
-          isProgramDefault(offer) &&
-          separateFrom(providerId(machine, { account, instance }), offer) ===
-            model,
-      ),
+    namesProgramDefault(
+      entries.map(({ account, instance, catalog }) => ({
+        program: account.program,
+        provider: providerId(machine, { account, instance }),
+        models: catalog ?? [],
+      })),
+      model,
     );
 
 export type ProviderInputs = {
@@ -136,6 +136,7 @@ export function resolveProviders(input: ProviderInputs) {
         : listed.filter((m) =>
             [
               m.id,
+              reportedIdentity(m),
               modelIdentity(account.program, m, matches, id),
               ...answersTo(account.program, m, matches, id),
             ].every((model) => !blocked({ ...account, model, effort: null })),
@@ -212,6 +213,14 @@ export function providerRecovery(
   return { at };
 }
 
+export const firstFree = (
+  plan: ProviderPlan,
+  ledger: Ledger,
+): ReturnType<typeof freeAt> =>
+  plan.routes
+    .flatMap((route) => freeAt(ledger, accountOf(route)) ?? [])
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0] ?? null;
+
 export function providerDecision(
   plan: ProviderPlan,
   current: Route,
@@ -228,12 +237,7 @@ export function providerDecision(
   if (!best) {
     if (event.kind === "refused" && isFree(ledger, accountOf(current)))
       return { kind: "stay" };
-    const ends = plan.routes.flatMap((r) => freeAt(ledger, accountOf(r)) ?? []);
-    return {
-      kind: "hold",
-      until:
-        ends.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0] ?? null,
-    };
+    return { kind: "hold", until: firstFree(plan, ledger) };
   }
   if (sameRoute(current, best)) return { kind: "stay" };
   return {

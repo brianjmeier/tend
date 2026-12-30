@@ -5046,7 +5046,7 @@ const composeIn = async (
         input.account,
         input.spent,
       );
-      if (result.kind === "done") following.released();
+      if (result.kind === "done") providersHeard();
       return result;
     }),
     procedure("accounts.schedule", "app", (input) =>

@@ -744,6 +744,43 @@ describe("forget", () => {
   });
 });
 
+test("an agent can choose a release that only a gateway's regional listing serves, and it stays that release", async () => {
+  const { m, id } = await providerBench();
+  const options = m.options(GARDEN, id, BUILDER);
+  const model = ModelId.spelled("claude-opus-4-6");
+  const regional = ModelId.spelled("gateway/anthropic/us/claude-opus-4-6");
+  const ask = (wanted: ModelId) =>
+    selection(
+      {
+        kind: "select",
+        duration: "turn",
+        program: null,
+        account: null,
+        effort: null,
+        model: wanted,
+      },
+      {
+        ...options,
+        machine: "local",
+        catalog: { banned: [], entries: [] },
+        current: null,
+        custom: false,
+        temporary: false,
+        issue: null,
+        providers: {
+          ...options.providers,
+          defaults: { model: null, effort: null, lock: null },
+          connections: options.providers.connections.map((one) => ({
+            ...one,
+            offers: one.offers.map((offer) => ({ ...offer, id: regional })),
+          })),
+        },
+      },
+    );
+  expect(ask(model)).toMatchObject({ model, lock: null });
+  expect(ask(ModelId.spelled("claude-opus-4-5"))).toBeNull();
+});
+
 test("an agent cannot substitute a different effort when no eligible provider offers the requested one", async () => {
   const { m, id, model } = await providerBench();
   const catalog = { banned: [], entries: [] };

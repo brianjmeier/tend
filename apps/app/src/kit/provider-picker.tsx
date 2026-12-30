@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import {
   groupModels,
   groupOf,
+  namesProgramDefault,
   connectionOffer,
   providerSelection,
   awaitsAChoice,
@@ -62,16 +63,22 @@ export function providerWords(options: ModelOptions, a: MapCard) {
   };
 }
 
-export function catalogRows(options: ModelOptions) {
-  return groupModels(
-    options.providers.connections.map((c) => ({
-      program: c.account.program,
-      provider: providerId(options.machine, c),
-      models: c.offers,
-    })),
-    options.providers.matches,
-  );
-}
+const listingsOf = (options: ModelOptions) =>
+  options.providers.connections.map((c) => ({
+    program: c.account.program,
+    provider: providerId(options.machine, c),
+    models: c.offers,
+  }));
+export const catalogRows = (options: ModelOptions) =>
+  groupModels(listingsOf(options), options.providers.matches);
+export const modelName = (
+  options: ModelOptions,
+  model: ModelId | null,
+): string | null =>
+  model === null || namesProgramDefault(listingsOf(options), model)
+    ? null
+    : (groupOf(catalogRows(options), model, options.providers.matches)?.name ??
+      model);
 function makerFor(row: ModelGroup) {
   if (/^(claude-|opus|sonnet|haiku)/i.test(row.id)) return "Anthropic";
   if (/^(gpt-|o[1-9])/i.test(row.id)) return "OpenAI";
@@ -204,8 +211,7 @@ export function ProviderPicker({
         : info.source === "home"
           ? "Home default"
           : "From garden");
-  const standard =
-    groupOf(rows, defaults.model, info.matches)?.name ?? defaults.model;
+  const standard = modelName(options, defaults.model);
   const effortRow = selected?.efforts.length ? (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <span className="text-ui font-medium">Effort</span>

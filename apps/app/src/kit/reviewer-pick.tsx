@@ -2,7 +2,6 @@ import { useState } from "react";
 import {
   EMPTY_PROVIDER_CHOICE,
   type ProviderChoice,
-  groupOf,
 } from "../../../../packages/protocol/src/index";
 import { fromPress } from "./dropdown";
 import {
@@ -12,7 +11,7 @@ import {
   type PickerHost,
   type Picks,
 } from "./route-picker";
-import { catalogRows, providerWords } from "./provider-picker";
+import { modelName, providerWords } from "./provider-picker";
 export function reviewerPicks(picks: Picks): Picks {
   if (picks.kind !== "read") return picks;
   const { options } = picks;
@@ -47,8 +46,7 @@ export function ReviewerPick({
   const label =
     options && chosen
       ? [
-          groupOf(catalogRows(options), chosen.model, options.providers.matches)
-            ?.name ?? chosen.model,
+          modelName(options, chosen.model),
           chosen.effort,
           chosen.lock ? providerWords(options, chosen.lock.account).name : null,
         ]

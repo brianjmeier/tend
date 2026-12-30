@@ -110,6 +110,7 @@ import {
   providerDecision,
   providerRecovery,
   publicKeys,
+  firstFree,
   namesADefault,
   resolveProviders,
   type ProviderEntry,
@@ -227,6 +228,7 @@ export type TurnLimits = {
 export type Models = {
   blocked(tendy: TendyId, role: RoleId): string | null;
   isDefault(garden: TendyId, model: ModelId): boolean;
+  freeFrom(tendy: TendyId, role: RoleId): At | null;
   providerStart(tendy: TendyId, role: RoleId): Spawn;
   resumes(tendy: TendyId, role: RoleId, on: Route): boolean;
   recovery(tendy: TendyId, role: RoleId, on: Route): { at: At | null } | null;
@@ -767,6 +769,8 @@ export const models = (options: ModelsOptions): Models => {
   };
   const planOf = (tendy: TendyId, role: RoleId) =>
     planFor(gardenOf(tendy), role, activePin(tendy)?.on ?? null);
+  const freeFrom: Models["freeFrom"] = (tendy, role) =>
+    firstFree(planOf(tendy, role), ledger(tendy))?.at ?? null;
   const isDefault: Models["isDefault"] = (garden, model) =>
     namesADefault(port.machine, port.entries(garden, setups()))(model);
   const blocked: Models["blocked"] = (tendy, role) => {
@@ -1340,6 +1344,7 @@ export const models = (options: ModelsOptions): Models => {
     providerStart,
     blocked,
     isDefault,
+    freeFrom,
     resumes: (tendy, role, on) =>
       planOf(tendy, role).routes.some((route) => sameRoute(route, on)),
     recovery: (tendy, role, on) =>

@@ -444,6 +444,7 @@ export type TendiesOptions = {
     Models,
     | "resolveSpawn"
     | "providerStart"
+    | "freeFrom"
     | "resumes"
     | "choiceForRoute"
     | "initialChoice"
@@ -1128,6 +1129,8 @@ const UNDER = `${ROSTER}/tendies/`;
 export const ENDS_WITHIN_MS = 20_000;
 
 export const MARKED_AGAIN_MS = 10_000;
+const FREED_AGAIN_MS = 1000;
+const LONGEST_LOOK_MS = 24 * 60 * 60_000;
 
 type Ending = {
   readonly by: Hand;
@@ -4400,6 +4403,25 @@ const roster = (
   };
 
   const unprovided = new Set<TendyId>();
+  let looksAgain = Infinity;
+  const waitsForProvider = (entry: Live): void => {
+    unprovided.add(entry.id);
+    const free = models.freeFrom(entry.id, entry.role);
+    const next = free === null ? Infinity : Date.parse(free);
+    if (next >= looksAgain) return;
+    looksAgain = next;
+    options.background("waiting for a used-up account", async (life) => {
+      const wait = next - world.clock.now();
+      await sleep(
+        world.clock,
+        Math.min(Math.max(wait, FREED_AGAIN_MS), LONGEST_LOOK_MS),
+        life,
+      );
+      if (looksAgain !== next) return;
+      looksAgain = Infinity;
+      provided([]);
+    });
+  };
   const provided = (freed: readonly TendyId[]): void => {
     for (const tendy of new Set([...unprovided, ...freed])) {
       const entry = live(tendy);
@@ -4408,7 +4430,7 @@ const roster = (
         asleepAbove(tendy) !== null ||
         models.providerStart(tendy, entry.role).kind === "refused"
       )
-        unprovided.add(tendy);
+        waitsForProvider(entry);
       else {
         unprovided.delete(tendy);
         if (runs.live(tendy) === null)
@@ -4431,7 +4453,7 @@ const roster = (
     )
       return { kind: "routed", routes: entry.routes };
     if (spawn.kind === "refused") {
-      unprovided.add(entry.id);
+      waitsForProvider(entry);
       return { kind: "asleep", why: spawn.refusal.why };
     }
     unprovided.delete(entry.id);
@@ -7179,14 +7201,14 @@ const roster = (
     for (const tendy of options.projects.answered())
       options.background(`going on with ${tendy}`, () => goesOn(tendy));
     options.background("finding those that wait for a provider", async () => {
-      for (const { id, role } of alive())
+      for (const entry of alive())
         if (
-          models.providerStart(id, role).kind === "refused" &&
-          !notBegun(id) &&
-          (await conversations.wordsWaiting(id))
+          models.providerStart(entry.id, entry.role).kind === "refused" &&
+          !notBegun(entry.id) &&
+          (await conversations.wordsWaiting(entry.id))
         ) {
-          unprovided.add(id);
-          await conversations.holdsWords(id, A_PROVIDER);
+          waitsForProvider(entry);
+          await conversations.holdsWords(entry.id, A_PROVIDER);
         }
     });
     options.background("going on with those that never began", async () => {

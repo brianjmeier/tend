@@ -92,6 +92,7 @@ function Defaults({ listed, state, at, options, own, above }: EditorProps) {
       }}
       roles={at.marks === "home" ? at.facts.roles : []}
       name={at.name}
+      home={at.marks === "home"}
       held={false}
       own={here.value}
       write={(rows) => state.save(listed.setting, rows)}
