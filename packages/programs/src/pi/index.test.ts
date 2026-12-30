@@ -727,6 +727,7 @@ describe("a key Tend holds for Pi", () => {
            reaching("https://proxy.example.com/v1"),
            reaching("https://elsewhere.example.com/v1"),
            reaching("https://elsewhere.example.com/v1", "openai"),
+           { ...reaching("https://proxy.example.com/v1"), modelRegistry: {} },
          ].map((ctx) => {
            stopped.length = 0
            pi.before_provider_headers({}, ctx)
@@ -743,7 +744,7 @@ describe("a key Tend holds for Pi", () => {
     expect(JSON.parse(child.stdout.toString())).toEqual([
       [provider, provider, ["litellm", held.key]],
       null,
-      [0, 1, 0],
+      [0, 1, 0, 1],
     ]);
   });
 

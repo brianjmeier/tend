@@ -30,8 +30,15 @@ export default function (pi) {
       ? given.length > 0
       : [...given, ...used].some((address) => plain(address) !== plain(endpoint))
   }
+  const refuse = () => stop("This Pi cannot take the key Tend holds for " + provider)
   const guard = (ctx) => {
-    if (ctx.model?.provider === provider && moved(ctx, ctx.model))
+    let elsewhere = false
+    try {
+      elsewhere = ctx.model?.provider === provider && moved(ctx, ctx.model)
+    } catch {
+      refuse()
+    }
+    if (elsewhere)
       stop("Pi now reaches " + provider + " at another address than the one Tend keeps this key for, so the key was not sent. Set the address in Pi's own settings and add the key again in Tend.")
   }
   pi.on("before_provider_headers", (_event, ctx) => guard(ctx))
@@ -40,7 +47,7 @@ export default function (pi) {
     try {
       await ctx.modelRegistry.runtime.setRuntimeApiKey(provider, key)
     } catch {
-      stop("This Pi cannot take the key Tend holds for " + provider)
+      refuse()
     }
   })
 }

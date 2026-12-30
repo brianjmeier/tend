@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import {
   groupModels,
   groupOf,
@@ -183,7 +183,10 @@ export function ProviderPicker({
   const [providers, open] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, say] = useState<Notice | null>(null);
-  if (applied !== null && !sameJson(value, applied.before)) apply(null);
+  const newest = useRef<{ next: ProviderChoice | null } | null>(null);
+  const saving = useRef(false);
+  if (applied !== null && !sameJson(value, applied.before))
+    apply(busy ? { before: value, next: applied.next } : null);
   const pick = standsAside((applied ? applied.next : value) ?? EMPTY);
   const chosen = providerSelection(pick, defaults);
   const { model, effort, lock } = chosen;
@@ -242,19 +245,32 @@ export function ProviderPicker({
   const served = nextModel ? servedBy(nextModel) : null;
   const locked = lock ? providerWords(options, lock.account) : null;
   const update = async (part: Partial<ProviderChoice>): Promise<void> => {
-    if (busy) return;
+    const shown = applied ? applied.next : value;
     const whole = { ...pick, ...part };
     const next = whole.model || whole.lock ? whole : cleared;
+    const settled = shown !== null && !awaitsAChoice(shown);
+    if (sameJson(next, shown) || (settled && sameJson(whole, pick))) return;
     say(null);
-    if (sameJson(next, applied ? applied.next : value)) return;
     apply({ before: value, next });
+    newest.current = { next };
+    if (saving.current) return;
+    saving.current = true;
     setBusy(true);
+    let kept = applied;
     try {
-      const refused = await save(next);
-      if (refused === null) return;
-      say(refused);
-      apply(applied);
+      while (newest.current) {
+        const { next } = newest.current;
+        newest.current = null;
+        const refused = await save(next);
+        if (refused === null) kept = { before: value, next };
+        else {
+          newest.current = null;
+          say(refused);
+          apply(kept);
+        }
+      }
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   };
@@ -515,7 +531,13 @@ export function ProviderPicker({
             )}
           </div>
           {notice && (
-            <p role="alert" className="m-0 text-meta text-red">
+            <p
+              role={notice.tone === "error" ? "alert" : "status"}
+              className={cx(
+                "m-0 text-meta",
+                notice.tone === "error" ? "text-red" : "text-muted",
+              )}
+            >
               {notice.words}
             </p>
           )}

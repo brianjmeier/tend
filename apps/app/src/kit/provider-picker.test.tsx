@@ -832,3 +832,44 @@ test("the row that was pressed stays usable while its choice is saved, so the ke
   expect(row.isConnected && !row.hasAttribute("disabled")).toBe(true);
   await act(async () => saving.resolve(null));
 });
+
+test("a press made while an earlier choice is saving is saved after it, with both in force", async () => {
+  const writes: (ProviderChoice | null)[] = [];
+  const first = Promise.withResolvers<null>();
+  const view = render(
+    <ProviderPicker
+      options={opts}
+      value={null}
+      cleared={null}
+      save={(next) => {
+        writes.push(next);
+        return writes.length === 1 ? first.promise : Promise.resolve(null);
+      }}
+    />,
+    { wrapper: Timed },
+  );
+  const press = (name: string | RegExp) =>
+    act(async () => {
+      fireEvent.click(view.getByRole("button", { name }));
+    });
+  await press(/Sonnet 4.6/);
+  await press(/^Provider/);
+  await press(/EU West/);
+  expect(writes).toHaveLength(1);
+  expect(view.getByRole("button", { name: /^Provider/ }).textContent).toContain(
+    "EU West",
+  );
+  await act(async () => first.resolve(null));
+  expect(writes.at(-1)).toMatchObject({ model: sonnet, lock });
+  expect(writes).toHaveLength(2);
+});
+
+test("pressing the provider setting a garden already has saves nothing", async () => {
+  const { writes, press } = open(
+    { model: null, effort: null, lock: null },
+    waitingAtHome,
+  );
+  await press(/^Provider/);
+  await press(/Subscriptions first/);
+  expect(writes).toEqual([]);
+});

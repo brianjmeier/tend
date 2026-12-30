@@ -15,7 +15,6 @@ import {
   SayId,
   type Json,
   type ListedSetting,
-  type Setting,
   type ModelOptions,
 } from "../../../../../../packages/protocol/src/index";
 import { usePresses } from "../../presses";
@@ -28,7 +27,6 @@ import { isHere, shown, shownItems } from "../../../settings/edits";
 import type { GardenRowAt } from "../../../settings/row-at";
 import type { MachinePicks } from "../../../settings/machine-picks";
 import { Note } from "../../../settings/note";
-import type { Notice } from "../../../kit/refusal";
 import { FIELD } from "../../../kit/field";
 
 type Props = {
@@ -45,17 +43,6 @@ type EditorProps = Props & {
   readonly elsewhere: readonly ModelOptions[];
 };
 type Editor = (p: EditorProps) => ReactNode;
-const keptOr = async (
-  state: DeclaredState,
-  setting: Setting,
-  value: Json,
-): Promise<Notice | null> => {
-  const result = await state.saveResult(setting, value);
-  if (result.kind === "saved") return null;
-  return result.kind === "notice"
-    ? result.notice
-    : { tone: "info", words: "Nothing changed." };
-};
 const choiceWords = (value: Json) => {
   if (value === null) return "No reviewer";
   const read = decodeWith(providerChoice, value);
@@ -86,7 +73,7 @@ function Reviewer({ listed, state, at, picks, options }: EditorProps) {
       picks={pick}
       chosen={read.value}
       host={at.calls.picker}
-      onChoose={(next) => keptOr(state, setting, next)}
+      onChoose={(next) => state.save(setting, next)}
     />
   );
 }
@@ -122,7 +109,7 @@ function Defaults({
       elsewhere={elsewhere}
       held={false}
       own={here.value}
-      write={(rows) => keptOr(state, listed.setting, rows)}
+      write={(rows) => state.save(listed.setting, rows)}
     />
   );
 }

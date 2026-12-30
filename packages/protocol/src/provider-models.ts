@@ -159,13 +159,13 @@ const reviewOf = (
   m: ModelOffer,
   matches: readonly ModelMatch[],
   provider: string,
-): ModelMatch | undefined =>
-  matches.find(
-    (r) =>
-      (r.provider === listingOf(provider, m) || r.provider === provider) &&
-      r.program === program &&
-      r.id === m.id,
-  );
+): ModelMatch | undefined => {
+  const of = (listing: string) =>
+    matches.find(
+      (r) => r.provider === listing && r.program === program && r.id === m.id,
+    );
+  return of(provider) ?? of(listingOf(provider, m));
+};
 
 export function modelIdentity(
   program: ProgramName,

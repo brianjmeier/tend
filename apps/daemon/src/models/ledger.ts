@@ -140,14 +140,20 @@ export const withMark = (
   mark,
 ];
 
-export const freeAt = (ledger: Ledger, account: Account): Free | null => {
-  const held = ledger.marks.filter(
+export const marksHolding = (
+  marks: readonly Mark[],
+  account: Account,
+): readonly Mark[] =>
+  marks.filter(
     (mark) =>
       sameAccount(mark.account, account) ||
       (mark.account.program === account.program &&
         mark.account.credential.kind === "own" &&
         programHolds(account.credential)),
   );
+
+export const freeAt = (ledger: Ledger, account: Account): Free | null => {
+  const held = marksHolding(ledger.marks, account);
   const ends = held.flatMap((mark) =>
     mark.until === null ? [] : [{ at: msOf(mark.until), end: mark.end }],
   );

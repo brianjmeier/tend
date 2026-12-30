@@ -100,6 +100,7 @@ import {
   type Mark,
   type Reset,
   type RunAccount,
+  marksHolding,
 } from "./ledger";
 import { jitterOf, retryOf, type Retry, type RetryRecord } from "./retry";
 import {
@@ -828,7 +829,9 @@ export const models = (options: ModelsOptions): Models => {
           why ??
           (isFree(now, account)
             ? null
-            : marksOf(account).some((m) => m.window === SIGNED_OUT)
+            : marksHolding(now.marks, account).some(
+                  (m) => m.window === SIGNED_OUT,
+                )
               ? "Signed out"
               : "Account limit"),
         until: isFree(now, account) ? null : knownEnd(freeAt(now, account)),

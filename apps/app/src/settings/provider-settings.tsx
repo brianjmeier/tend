@@ -179,8 +179,13 @@ export function ModelDefaults({
     );
   };
   const remaining = roles.filter((r) => !own.some((d) => d.role === r.value));
+  const set = [...own.map(({ role }) => role), editing ?? null];
   const shownRoles = [
-    ...new Set([null, ...own.map(({ role }) => role), editing ?? null]),
+    ...new Set([
+      null,
+      ...roles.map(({ value }) => value).filter((role) => set.includes(role)),
+      ...set,
+    ]),
   ];
   return (
     <div className="flex min-w-0 flex-col gap-1 text-ui text-ink">

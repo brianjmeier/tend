@@ -6,7 +6,6 @@ import {
   modelIdentity,
   providerId,
   matchEvidence,
-  listingOf,
   servedBy,
   type Answer,
 } from "../../../../packages/protocol/src/index";
@@ -50,7 +49,7 @@ export function offeredPrograms(machine: string, reply: Read<Answer>) {
               name: m.name,
               servedBy: servedBy(m.id),
               efforts: m.efforts,
-              provider: listingOf(provider, m),
+              provider,
               offer: m.id,
               evidence: matchEvidence(m),
             }));
