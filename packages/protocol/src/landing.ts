@@ -89,7 +89,7 @@ const partsIn = (moment: At, zone: string): Readonly<Record<string, string>> =>
 
 export const untilWords = (when: Until, now: At, zone: string): string => {
   if (when.kind === "signIn") return "until you sign in";
-  if (when.kind === "checking") return "no end known";
+  if (when.kind === "checking") return "no reset time given";
   const then = partsIn(when.at, zone);
   const today = partsIn(now, zone);
   const clock = `${then.hour}:${then.minute}`;

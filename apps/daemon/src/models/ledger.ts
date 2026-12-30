@@ -234,15 +234,7 @@ export const endedBy =
   (mark: Mark): boolean => {
     if (!sameAccount(mark.account, account)) return false;
     if (evidence === "signedIn") return mark.window === SIGNED_OUT;
-    if (mark.until === null || spendingLimit(mark.window, mark.reason))
-      return false;
-    if (evidence === "answered")
-      return (
-        (mark.end === "guessed" && mark.window === "usage") ||
-        accountQuota(mark.window) ||
-        mark.window === RATE_LIMITED
-      );
-    if (evidence.kind === "retry") {
+    if (typeof evidence === "object" && evidence.kind === "retry") {
       const { spent } = evidence;
       return (
         retryableQuota(mark) &&
@@ -251,6 +243,14 @@ export const endedBy =
         mark.reason === spent.reason
       );
     }
+    if (mark.until === null || spendingLimit(mark.window, mark.reason))
+      return false;
+    if (evidence === "answered")
+      return (
+        (mark.end === "guessed" && mark.window === "usage") ||
+        accountQuota(mark.window) ||
+        mark.window === RATE_LIMITED
+      );
     return (
       evidence.window === mark.window &&
       (mark.end === "guessed" || !olderReset(evidence.resets, mark.until))

@@ -391,26 +391,26 @@ describe("a machine's accounts", () => {
     },
   );
 
-  test("a spend limit reported alongside a quota window is not a retryable usage limit", async () => {
+  test("a spend limit reported alongside a quota window ends only when the person tries the account again", async () => {
     const { accounts: kept, models: choices } = await bench(ENTRIES);
     const account = { program: CLAUDE, credential: { kind: "own" } } as const;
     const window = WindowName.spelled("five_hour");
     const resets = "2026-01-07T16:00:00.000Z";
     const reason = "You've hit your individual spend limit";
     await choices.mark(account, { kind: "spent", window, resets, reason });
-    expect(kept.retryable()).toEqual([]);
-    const held = choices.spent(account)!;
-    expect((await kept.retry(CLAUDE, account.credential, held)).kind).toBe(
-      "refused",
-    );
     await choices
       .turnLimits()
       .allowed(account, { kind: "limit-allowed", window, resets });
     await choices.turnLimits().answered(account);
     expect(choices.freeAt(account)?.at).toBe(resets);
+    const held = choices.spent(account)!;
+    expect((await kept.retry(CLAUDE, account.credential, held)).kind).toBe(
+      "done",
+    );
+    expect(choices.spent(account)).toBeNull();
   });
 
-  test("retry and usage reports cannot dismiss a budget, spend or sign-in hold", async () => {
+  test("usage reports cannot dismiss a budget, spend or sign-in hold, and trying again cannot dismiss a sign-in one", async () => {
     const { accounts: kept, models: choices } = await bench(ENTRIES);
     const account = { program: CLAUDE, credential: { kind: "own" } } as const;
     const window = WindowName.spelled("budget");
@@ -421,16 +421,21 @@ describe("a machine's accounts", () => {
       resets,
       reason: null,
     });
-    const retry = async () =>
-      kept.retry(CLAUDE, account.credential, choices.spent(account)!);
-    expect((await retry()).kind).toBe("refused");
     await choices
       .turnLimits()
       .allowed(account, { kind: "limit-allowed", window, resets });
     await choices.mark(account, { kind: "spend-limit" });
-    expect((await retry()).kind).toBe("refused");
     await choices.mark(account, { kind: "signed-out" });
-    expect((await retry()).kind).toBe("refused");
+    expect(
+      (
+        await kept.retry(CLAUDE, account.credential, {
+          window: "signed_out",
+          until: null,
+          reason: null,
+          occurrence: 1,
+        })
+      ).kind,
+    ).toBe("refused");
     await choices.turnLimits().answered(account);
     expect(
       choices
@@ -571,7 +576,7 @@ describe("a machine's accounts", () => {
     );
   });
 
-  test("an account spent with no reset named or declared lists as spent with no end known, its guess kept off the list", async () => {
+  test("an account spent with no reset named or declared lists as spent with no reset time given, its guess kept off the list", async () => {
     const { models: choices, accounts: kept } = await bench(ENTRIES);
     await kept.add(PI, "team");
     await choices.mark(

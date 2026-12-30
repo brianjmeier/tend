@@ -141,7 +141,8 @@ that was only held for a free turn there starts as turns come free.
 ```
 
 Tend checks the earliest reset among all eligible providers ahead of the
-current one. A reset never sends a prompt. A sign-in or catalog change can
+current one. A reset never sends a prompt. **Try again now** on an account forgets its saved
+limit, for usage that came back early. A sign-in still has to be done. A sign-in or catalog change can
 also bring a provider back. If a limit changes or a launch fails, Tend
 checks again after the new wait. A restart rebuilds the schedule from
 current providers and saved usage limits. A return opens a fresh session

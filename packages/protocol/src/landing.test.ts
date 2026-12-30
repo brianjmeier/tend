@@ -18,8 +18,10 @@ const NOW = "2026-10-28T13:00:00Z";
 const LA = "America/Los_Angeles";
 
 describe("where a model choice landed", () => {
-  test('Landing.until tells an at-time from "no end known" and "until you sign in"; an at-time renders on the person\'s clock', () => {
-    expect(untilWords({ kind: "checking" }, NOW, LA)).toBe("no end known");
+  test('Landing.until tells an at-time from "no reset time given" and "until you sign in"; an at-time renders on the person\'s clock', () => {
+    expect(untilWords({ kind: "checking" }, NOW, LA)).toBe(
+      "no reset time given",
+    );
     expect(untilWords({ kind: "signIn", account: "moss" }, NOW, LA)).toBe(
       "until you sign in",
     );

@@ -70,20 +70,13 @@ export const spendingLimit = (window: string, reason: string | null): boolean =>
 export const accountQuota = (window: string): boolean =>
   window === "five_hour" || window === "seven_day" || window === "weekly";
 
+const SIGNED_OUT_WINDOW = "signed_out";
+
 export const retryableQuota = ({
   window,
-  reason,
 }: {
   readonly window: string;
-  readonly reason: string | null;
-}): boolean => {
-  if (spendingLimit(window, reason)) return false;
-  if (window === "usage" && reason !== null) {
-    const kind = limitOf(reason);
-    return kind === "weekly" || kind === "five-hour";
-  }
-  return accountQuota(window);
-};
+}): boolean => window !== SIGNED_OUT_WINDOW;
 
 const KINDS: readonly (readonly [RegExp, string])[] = [
   [INDIVIDUAL_SPEND, "individual spend limit"],

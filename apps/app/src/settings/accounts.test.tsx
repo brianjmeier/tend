@@ -348,8 +348,8 @@ describe("a machine's accounts", () => {
         { now: NOW, viewer: TEST_VIEWER },
       ),
     ]).toEqual([
-      "spend-limit limit · no end known",
-      "five-hour window · no end known",
+      "spend-limit limit · no reset time given",
+      "five-hour window · no reset time given",
     ]);
   });
 
@@ -755,7 +755,7 @@ describe("a machine's accounts", () => {
     ]);
   });
 
-  test("Retry account removes both copies of a saved weekly limit without a turn", async () => {
+  test("Try again now removes both copies of a saved weekly limit without a turn", async () => {
     const reason = "You've hit your weekly limit";
     const rows: readonly ProgramAccounts[] = [
       {
@@ -791,7 +791,11 @@ describe("a machine's accounts", () => {
       clock,
     );
     expect(view.getAllByText(reason)).toHaveLength(2);
-    await chosen(rowOf(CLAUDE, "night"), "night", "Retry account");
+    await press(
+      within(rowOf(CLAUDE, "night")).getByRole("button", {
+        name: "Try again now",
+      }),
+    );
     expect(view.queryByText(reason)).toBeNull();
     expect(rowsOf(CLAUDE)).toEqual(["night | account | signed in"]);
     change(CLAUDE, () => rows[0]!.accounts);
@@ -824,7 +828,9 @@ describe("a machine's accounts", () => {
     expect(view.getAllByText(reason)).toHaveLength(2);
     const menu = await menuOf(rowOf(CLAUDE, "night"), "night");
     expect(
-      within(menu).queryByRole("menuitem", { name: "Retry account" }),
+      within(rowOf(CLAUDE, "night")).queryByRole("button", {
+        name: "Try again now",
+      }),
     ).toBeNull();
     expect(within(menu).getByRole("menuitem", { name: "Remove" })).toBeTruthy();
   });

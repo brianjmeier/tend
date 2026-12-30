@@ -134,7 +134,7 @@ export const spentWords = (
   if (spent.window === SIGNED_OUT) return null;
   const frees =
     spent.until === null
-      ? "no end known"
+      ? "no reset time given"
       : `frees at ${instantWords(Date.parse(spent.until), clock.now, clock.viewer)}`;
   return [limitKindWords(spent.window, spent.reason), frees].join(" · ");
 };
@@ -534,22 +534,19 @@ function SignableAccount({
       spent.until === row.spent.until &&
       spent.reason === row.spent.reason,
   )?.spent;
-  const retry: MenuItem[] =
-    held !== undefined
-      ? [
-          {
-            kind: "glyph",
-            label: "Retry account",
-            icon: "retry",
-            onSelect: () => void act(() => calls.retry(program, account, held)),
-          },
-        ]
-      : [];
   const mayBeOut = offersSignIn(row);
   const resting = signing.kind === "idle" || signing.kind === "refused";
   const press =
     signs.signsIn === "here" && mayBeOut && resting ? (
       <SignInPress onPress={() => void begin()} />
+    ) : held !== undefined ? (
+      <Press
+        kind="quiet"
+        icon="retry"
+        onClick={() => void act(() => calls.retry(program, account, held))}
+      >
+        Try again now
+      </Press>
     ) : null;
   const updateFirst =
     signs.signsIn === "afterUpdate" && mayBeOut ? (
@@ -579,11 +576,7 @@ function SignableAccount({
         title={<RowLabel label={OWN_SIGN_IN_WORDS} sub={spent} />}
         status={standing(row.spent, null)}
         press={press}
-        more={
-          retry.length ? (
-            <More name={OWN_SIGN_IN_WORDS} items={[retry]} />
-          ) : null
-        }
+        more={null}
         under={under}
       />
     );
@@ -602,7 +595,6 @@ function SignableAccount({
         <More
           name={row.name}
           items={[
-            retry,
             [{ kind: "note", label: row.home }],
             [removeItem(() => void act(() => calls.remove(program, row.name)))],
           ]}

@@ -621,7 +621,7 @@ describe("the spent limit a Tendy's conversation shows", () => {
     });
   });
 
-  test("a limit whose end Tend guessed frees at no time and is held with no end known", async () => {
+  test("a limit whose end Tend guessed frees at no time and is held with no reset time given", async () => {
     const { models } = await bench(standard());
     const one = { program: CLAUDE, credential: home("one") };
     await models().mark(one, spentAt(null));
@@ -635,7 +635,7 @@ describe("the spent limit a Tendy's conversation shows", () => {
     ]);
   });
 
-  test("a limit with no known end frees at no time and is held with no end known, and an own sign-in is named by its program", async () => {
+  test("a limit with no known end frees at no time and is held with no reset time given, and an own sign-in is named by its program", async () => {
     const { models } = await bench(standard());
     const own = { program: CLAUDE, credential: { kind: "own" } as Credential };
     const spend: ModelRefusal = { kind: "spend-limit" };

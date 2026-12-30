@@ -126,7 +126,7 @@ const unfreeWords = (why: Unfree): string => {
     return "is free, but its map does not lead there from where this conversation is";
   if (why.until.kind === "at") return `is limited until ${why.until.at}`;
   if (why.until.kind === "signIn") return "is signed out";
-  return "is limited, with no end known yet";
+  return "is limited, with no reset time given yet";
 };
 
 const askedAgainWords = (until: Free | null): string =>
