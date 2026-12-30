@@ -15,11 +15,12 @@ import {
   readSync,
   realpathSync,
   rmdirSync,
+  rmSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { hostname } from "node:os";
-import { basename, dirname, isAbsolute, join } from "node:path";
+import { hostname, tmpdir } from "node:os";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import type { Env } from "./index";
 import { bunWhich } from "./real-which";
 
@@ -239,14 +240,180 @@ const prepare = (home: Home, first: boolean) => {
 
 const opened = new WeakMap<object, string | null>();
 
-export const openOwnView = <View>(
-  platform: string,
+const REAP_AFTER_EXIT = `(
+trap '' INT HUP TERM
+parent="$1"
+owner="$2"
+lock="$3"
+host="$4"
+chrome=""
+read_chrome() {
+  target=$(readlink "$lock" 2>/dev/null || true)
+  case "$target" in
+    "$host-"*)
+      cand="\${target#"$host-"}"
+      case "$cand" in
+        ''|*[!0-9]*) ;;
+        *) chrome="$cand" ;;
+      esac
+      ;;
+  esac
+}
+while kill -0 "$parent" 2>/dev/null; do
+  [ -z "$chrome" ] && read_chrome
+  sleep 0.05
+done
+[ -z "$chrome" ] && read_chrome
+if [ -n "$chrome" ]; then
+  kill -TERM "$chrome" 2>/dev/null || true
+  i=0
+  while [ "$i" -lt 10 ] && kill -0 "$chrome" 2>/dev/null; do
+    sleep 0.05
+    i=$((i + 1))
+  done
+  if kill -0 "$chrome" 2>/dev/null; then
+    kill -KILL "$chrome" 2>/dev/null || true
+    i=0
+    while [ "$i" -lt 10 ] && kill -0 "$chrome" 2>/dev/null; do
+      sleep 0.05
+      i=$((i + 1))
+    done
+  fi
+fi
+rm_owner() {
+  i=0
+  while [ "$i" -lt 20 ] && [ -e "$owner" ]; do
+    rm -rf -- "$owner" 2>/dev/null || true
+    [ -e "$owner" ] && sleep 0.05
+    i=$((i + 1))
+  done
+}
+rm_owner
+sleep 0.2
+rm_owner
+) </dev/null >/dev/null 2>&1 &
+`;
+
+type Scratch = {
+  readonly runs: string;
+  readonly owner: string;
+  readonly directory: string;
+};
+
+export type ScratchEnv = {
+  readonly temp: string;
+  readonly pid: number;
+  readonly uid: number | undefined;
+  readonly host: () => string;
+  readonly isAlive: (pid: number) => boolean;
+  readonly watch: (scratch: Scratch, env: ScratchEnv) => void;
+};
+
+const isAlive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== "ESRCH";
+  }
+};
+
+const swept = (
+  runs: string,
+  pid: number,
+  alive: (pid: number) => boolean,
+): void => {
+  let names: string[];
+  try {
+    names = readdirSync(runs);
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    if (!/^\d+$/.test(name)) continue;
+    const owner = Number(name);
+    if (owner !== pid && alive(owner)) continue;
+    try {
+      rmSync(join(runs, name), {
+        recursive: true,
+        force: true,
+        maxRetries: 5,
+        retryDelay: 50,
+      });
+    } catch {}
+  }
+};
+
+export const watchScratch = (scratch: Scratch, env: ScratchEnv): void => {
+  Bun.spawnSync(
+    [
+      "/bin/sh",
+      "-c",
+      REAP_AFTER_EXIT,
+      "reap",
+      String(env.pid),
+      scratch.owner,
+      join(scratch.directory, "SingletonLock"),
+      env.host(),
+    ],
+    {
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "ignore",
+    },
+  );
+};
+
+const defaultScratchEnv = (): ScratchEnv => ({
+  temp: tmpdir(),
+  pid: process.pid,
+  uid: process.getuid?.(),
+  host: hostname,
+  isAlive,
+  watch: watchScratch,
+});
+
+const scratchRuns = (temp: string, uid: number | undefined): string => {
+  const normalized = resolve(temp);
+  const label = `tend-tests-${uid}`;
+  return /^\d+$/.test(basename(normalized)) &&
+    basename(dirname(normalized)) === label
+    ? dirname(normalized)
+    : join(normalized, label);
+};
+
+export const createScratchProfiles = (env: ScratchEnv) => {
+  let current: Scratch | null = null;
+  return {
+    directory(): string {
+      if (current === null) {
+        const runs = scratchRuns(env.temp, env.uid);
+        const owner = join(runs, String(env.pid));
+        const directory = join(owner, "c");
+        mkdirSync(runs, { recursive: true });
+        swept(runs, env.pid, env.isAlive);
+        mkdirSync(owner, { recursive: true, mode: 0o700 });
+        mkdirSync(directory, { recursive: true, mode: 0o700 });
+        current = { runs, owner, directory };
+        env.watch(current, env);
+      }
+      return current.directory;
+    },
+  };
+};
+
+let processScratch: ReturnType<typeof createScratchProfiles> | null = null;
+
+const scratchProfile = (): string => {
+  processScratch ??= createScratchProfiles(defaultScratchEnv());
+  return processScratch.directory();
+};
+
+const openChrome = <View>(
   Browser: new (options: Bun.WebView.ConstructorOptions) => View,
   options: Pick<Bun.WebView.ConstructorOptions, "width" | "height" | "console">,
-  ...[home]: [] | [Home]
+  home?: Home,
 ): View => {
-  if (platform === "darwin")
-    return new Browser({ ...options, backend: "webkit" });
   const previous = opened.get(Browser);
   const under = home?.under ?? null;
   if (previous !== undefined && previous !== under)
@@ -262,11 +429,25 @@ export const openOwnView = <View>(
         argv: [`--tend-browser=${launch.program}`],
       }),
     },
-    ...(launch && { dataStore: { directory: launch.directory } }),
+    dataStore: { directory: launch ? launch.directory : scratchProfile() },
   });
   opened.set(Browser, under);
   return view;
 };
+
+export const openOwnChrome = (
+  options: Pick<Bun.WebView.ConstructorOptions, "width" | "height" | "console">,
+): Bun.WebView => openChrome(Bun.WebView, options);
+
+export const openOwnView = <View>(
+  platform: string,
+  Browser: new (options: Bun.WebView.ConstructorOptions) => View,
+  options: Pick<Bun.WebView.ConstructorOptions, "width" | "height" | "console">,
+  ...[home]: [] | [Home]
+): View =>
+  platform === "darwin"
+    ? new Browser({ ...options, backend: "webkit" })
+    : openChrome(Browser, options, home);
 
 export const boardHome = (under: string, env: Pick<Env, "var">): Home => ({
   under,

@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { openOwnView } from "./real";
-import { boardHome } from "./real-browser";
+import { boardHome, createScratchProfiles } from "./real-browser";
 
 const size = { width: 160, height: 100 };
 
@@ -257,4 +257,86 @@ test("WebKit never needs a profile and unsupported Linux launchers do not open p
     );
   }
   expect(await readdir(f.home.under)).toEqual([]);
+});
+
+test("scratch Chrome profiles live under tend-tests-<uid>/<pid>, sweep only dead owners, and start one exit watcher", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "scratch-")));
+  const uid = process.getuid?.();
+  try {
+    const runs = join(root, `tend-tests-${uid}`);
+    const dead = join(runs, "10");
+    const live = join(runs, "20");
+    const foreign = join(runs, "note");
+    await mkdir(dead, { recursive: true });
+    await mkdir(live, { recursive: true });
+    await mkdir(foreign, { recursive: true });
+    const watched: string[] = [];
+    const profiles = createScratchProfiles({
+      temp: root,
+      pid: 30,
+      uid,
+      host: () => "my-host",
+      isAlive: (pid) => pid === 20,
+      watch: (scratch) => {
+        watched.push(scratch.owner);
+      },
+    });
+    const first = profiles.directory();
+    expect(first).toBe(join(runs, "30", "c"));
+    expect(profiles.directory()).toBe(first);
+    expect((await lstat(first)).mode & 0o777).toBe(0o700);
+    expect((await readdir(runs)).sort()).toEqual(["20", "30", "note"]);
+    expect(watched).toEqual([join(runs, "30")]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("the scratch profile watcher stops an orphaned locked process after its owner exits and removes the folder", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "scratch-watch-")));
+  const uid = process.getuid?.();
+  try {
+    const runs = join(root, `tend-tests-${uid}`);
+    const pidFile = join(root, "sleeper.pid");
+    const child = Bun.spawn(
+      [
+        process.execPath,
+        "-e",
+        `import { createScratchProfiles, watchScratch } from ${JSON.stringify(join(import.meta.dir, "real-browser.ts"))};
+         import { symlinkSync, writeFileSync } from "node:fs";
+         import { join } from "node:path";
+         const sleeper = Bun.spawn(["/bin/sleep", "30"], { stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true });
+         sleeper.unref();
+         writeFileSync(${JSON.stringify(pidFile)}, String(sleeper.pid));
+         const profiles = createScratchProfiles({
+           temp: ${JSON.stringify(join(runs, "999999"))},
+           pid: process.pid,
+           uid: ${JSON.stringify(uid)},
+           host: () => "my-host",
+           isAlive: (pid) => pid === 999999,
+           watch: watchScratch,
+         });
+         symlinkSync("my-host-" + sleeper.pid, join(profiles.directory(), "SingletonLock"));`,
+      ],
+      { stdout: "ignore", stderr: "ignore" },
+    );
+    expect(await child.exited).toBe(0);
+    const sleeperPid = Number(await Bun.file(pidFile).text());
+    const deadline = Date.now() + 3_000;
+    while (
+      (await readdir(runs)).includes(String(child.pid)) &&
+      Date.now() < deadline
+    )
+      await Bun.sleep(50);
+    expect(await readdir(runs)).toEqual([]);
+    let alive = true;
+    try {
+      process.kill(sleeperPid, 0);
+    } catch {
+      alive = false;
+    }
+    expect(alive).toBe(false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

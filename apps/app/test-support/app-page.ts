@@ -2,11 +2,11 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compile } from "tailwindcss";
 
+import { openOwnChrome } from "../../../packages/world/src/real";
 import { read } from "./motion-bed";
 
 const SOURCE = fileURLToPath(new URL("../src/", import.meta.url));
 const FONT = "/fonts/geist-latin.woff2";
-const CHROME = { type: "chrome", url: false } as const;
 
 const bundled = async (entry: string) => {
   const built = await Bun.build({
@@ -50,7 +50,7 @@ const styled = async () => {
 export type AppPage = { readonly code: Blob; readonly css: string };
 
 export const builtPage = async (entry: string): Promise<AppPage> => {
-  const starting = new Bun.WebView({ width: 1, height: 1, backend: CHROME });
+  const starting = openOwnChrome({ width: 1, height: 1 });
   try {
     const [code, css] = await Promise.all([
       bundled(entry),
@@ -99,7 +99,7 @@ export const onPage = async <T>(
   run: (view: Bun.WebView) => Promise<T>,
 ): Promise<T> => {
   const server = served(page, board);
-  const view = new Bun.WebView({ width, height, backend: CHROME });
+  const view = openOwnChrome({ width, height });
   try {
     await view.navigate("data:text/html,<title>Tend</title>");
     await view.cdp("Emulation.setDeviceMetricsOverride", {
