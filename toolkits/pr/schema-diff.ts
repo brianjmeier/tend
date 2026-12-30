@@ -56,6 +56,7 @@ export type SchemaDiff = {
 type Open<T> = { -readonly [K in keyof T]: T[K] };
 
 type OpenBox = Omit<Open<Box>, "rows" | "notes"> & {
+  key: string;
   rows: Row[];
   notes: Note[];
 };
@@ -96,8 +97,8 @@ const splitTop = (words: string): readonly string[] => {
   for (const one of words) {
     if (quoted !== "") quoted = one === quoted ? "" : quoted;
     else if (one === "'" || one === '"') quoted = one;
-    else if (one === "(") depth += 1;
-    else if (one === ")") depth -= 1;
+    else if (one === "(" || one === "[") depth += 1;
+    else if (one === ")" || one === "]") depth -= 1;
     if (one === "," && depth === 0 && quoted === "") {
       parts.push(so.trim());
       so = "";
@@ -215,7 +216,7 @@ const boxIn = (
     if (had.is === "same") had.is = is;
     return had;
   }
-  const made: OpenBox = { name, what, is, rows: [], notes: [] };
+  const made: OpenBox = { key: name, name, what, is, rows: [], notes: [] };
   into.boxes.set(name, made);
   return made;
 };
@@ -228,6 +229,11 @@ const bothKeys = (was: string, now: string): string =>
     .sort((one) => (one === "PK" ? -1 : 0))
     .join(" ");
 
+const isAfter = (was: Is, now: Is): Is => {
+  if (was === "added") return "added";
+  return was === "removed" && now === "added" ? "changed" : now;
+};
+
 const put = (box: OpenBox, row: Row): void => {
   const so = box.is === "added" ? { ...row, is: "same" as const } : row;
   const at = box.rows.findIndex((one) => one.name === row.name);
@@ -238,7 +244,7 @@ const put = (box: OpenBox, row: Row): void => {
       ...so,
       type: so.type || was.type,
       key: bothKeys(was.key, so.key),
-      is: was.is === "added" ? "added" : so.is,
+      is: isAfter(was.is, so.is),
     };
   }
 };
@@ -261,6 +267,18 @@ const refer = (
   if (!same) into.links.push({ from, to, label: column, is, runs: false });
 };
 
+const failsWithRows = (column: string): string =>
+  `${column} has no default, so this fails if there are rows`;
+
+const taken = (into: Reading, box: OpenBox, column: string): void => {
+  box.rows = box.rows.filter((one) => one.name !== column);
+  box.notes = box.notes.filter((one) => one.says !== failsWithRows(column));
+  const kept = into.links.filter(
+    (one) => one.from !== box || one.label !== column,
+  );
+  into.links.splice(0, into.links.length, ...kept);
+};
+
 const columnIn = (
   into: Reading,
   box: OpenBox,
@@ -276,8 +294,7 @@ const columnIn = (
     /\bnot null\b/i.test(rest) &&
     !/\bdefault\b/i.test(rest);
   put(box, { name, type: typeIn(rest), key: keyIn(rest), is });
-  if (mustFill)
-    noted(box, `${name} has no default, so this fails if there are rows`, true);
+  if (mustFill) noted(box, failsWithRows(name), true);
   const to = REFERS.exec(rest);
   if (to !== null) refer(into, box, name, to[1]!, to[2], "added");
   return true;
@@ -343,8 +360,8 @@ const ACTIONS: readonly Action[] = [
     whole(`drop (?:column )?${IF_THERE}(${WORD})(?: cascade| restrict)?`),
     (into, box, [, column]) => {
       const name = nameOf(column!);
-      if (box.is === "added")
-        box.rows = box.rows.filter((one) => one.name !== name);
+      const was = box.rows.find((one) => one.name === name);
+      if (box.is === "added" || was?.is === "added") taken(into, box, name);
       else {
         put(box, { name, type: "", key: "", is: "removed" });
         into.losesData = true;
@@ -388,8 +405,20 @@ const RENAMES: readonly Action[] = [
     whole(`rename to (${WORD})`),
     (into, box, [, name]) => {
       const now = nameOf(name!);
+      const there = into.boxes.get(now);
+      if (there !== undefined && there !== box) {
+        there.key = `${now} (${into.boxes.size})`;
+        into.boxes.set(there.key, there);
+      }
+      into.boxes.delete(box.key);
       into.boxes.set(now, box);
-      box.name = `${box.name} → ${now}`;
+      const access = into.access.get(box.key);
+      if (access !== undefined) {
+        into.access.delete(box.key);
+        into.access.set(now, access);
+      }
+      box.key = now;
+      box.name = box.is === "added" ? now : `${box.name} → ${now}`;
       box.is = box.is === "added" ? "added" : "changed";
     },
   ],
@@ -425,12 +454,14 @@ const act = (
 
 const SECURED = /^(enable|force|disable) row level security$/i;
 
-const accessIn = (into: Reading, written: string): OpenAccess => {
-  const table = nameOf(written);
+const accessTo = (into: Reading, table: string): OpenAccess => {
   const had = into.access.get(table) ?? { security: "", rules: [] };
   into.access.set(table, had);
   return had;
 };
+
+const accessIn = (into: Reading, written: string): OpenAccess =>
+  accessTo(into, nameOf(written));
 
 const alterTable = (into: Reading, name: string, actions: string): void => {
   const all = splitTop(actions);
@@ -492,13 +523,31 @@ const WRITES = new RegExp(
   "gi",
 );
 
+const reachOf = (statement: string, from: number): string => {
+  let depth = 0;
+  let quoted = "";
+  let so = "";
+  for (const one of statement.slice(from)) {
+    if (quoted !== "") quoted = one === quoted ? "" : quoted;
+    else if (one === "'" || one === '"') quoted = one;
+    else if (one === "(") depth += 1;
+    else if (one === ")") depth -= 1;
+    else if (depth === 0) so += one;
+    if (depth < 0) return so;
+  }
+  return so;
+};
+
 const writes = (into: Reading, statement: string): boolean => {
-  const rows = [...statement.matchAll(WRITES)].filter(
-    ([, , name]) => !/^(?:set|skip|nowait|of)$/i.test(name!),
+  const found = [...statement.matchAll(WRITES)].filter(
+    ([, , name]) => !/^(?:set|skip|nowait|of|from)$/i.test(name!),
   );
-  const some = /\bwhere\b/i.test(statement) ? "some rows" : "every row";
-  for (const [, how, name] of rows) {
+  for (const one of found) {
+    const [, how, name] = one;
     const box = boxIn(into, TABLE, name!);
+    const reach = reachOf(statement, one.index);
+    const some = /\bwhere\b/i.test(reach) ? "some rows" : "every row";
+    const replaces = /\bdo update\b/i.test(reach);
     if (/^delete/i.test(how!)) {
       noted(box, `Deletes ${some}`, true);
       into.losesData = true;
@@ -507,13 +556,11 @@ const writes = (into: Reading, statement: string): boolean => {
     else
       noted(
         box,
-        /\bdo update\b/i.test(statement)
-          ? "Adds rows, or overwrites ones already there"
-          : "Adds rows",
-        box.is !== "added" && /\bdo update\b/i.test(statement),
+        replaces ? "Adds rows, or overwrites ones already there" : "Adds rows",
+        box.is !== "added" && replaces,
       );
   }
-  return rows.length > 0;
+  return found.length > 0;
 };
 
 const DROPS: Readonly<Record<string, string>> = {
@@ -789,7 +836,7 @@ const READERS: readonly Reader[] = [
       for (const one of splitTop(bare)) {
         const box = boxIn(into, what, one.replace(/ ?\(.*$/, ""), "removed");
         box.is = "removed";
-        if (what === TABLE) into.access.delete(box.name);
+        if (what === TABLE) into.access.delete(box.key);
         box.rows = box.rows.map((row) => ({ ...row, is: "removed" }));
         if (cascades)
           noted(box, "Takes everything that depends on it with it", true);
@@ -840,6 +887,12 @@ const usesOfEnums = (into: Reading, boxes: readonly OpenBox[]): void => {
           });
 };
 
+const isBackAsItWas = ({ what, is, name, key, rows }: OpenBox): boolean =>
+  what === TABLE &&
+  is === "changed" &&
+  name === key &&
+  rows.every((row) => row.is === "same");
+
 export const schemaDiff = (statements: readonly string[]): SchemaDiff => {
   const into: Reading = {
     boxes: new Map(),
@@ -850,11 +903,12 @@ export const schemaDiff = (statements: readonly string[]): SchemaDiff => {
   };
   statements.forEach((one) => read(into, one));
   const boxes = [...new Set(into.boxes.values())];
+  for (const box of boxes) if (isBackAsItWas(box)) box.is = "same";
   usesOfEnums(into, boxes);
   if (into.access.size > 0)
     for (const box of boxes)
       if (box.what === TABLE && box.is === "added") {
-        const access = accessIn(into, `"${box.name}"`);
+        const access = accessTo(into, box.key);
         access.security ||= "off";
       }
   return {

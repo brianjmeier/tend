@@ -20,6 +20,11 @@ describe("the statements of a migration", () => {
       ["select ''", "select E''"],
     ],
     [
+      "a name with dollars in it is not the start of a body",
+      "select foo$bar$baz; select 2;",
+      ["select foo$bar$baz", "select 2"],
+    ],
+    [
       "a parameter is not the start of a body",
       "select $1, a$b; select 2;",
       ["select $1, a$b", "select 2"],

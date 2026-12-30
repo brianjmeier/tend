@@ -31,10 +31,11 @@ const clipped = (said: string, most: number): string => {
     .map((word) =>
       word.length > WORD_CHARS ? `${word.slice(0, WORD_CHARS - 1)}…` : word,
     );
-  if (kept.length === 0) return "…";
-  return words.length > most
-    ? `${kept.join(" ").slice(0, -1).trimEnd()}…`
-    : kept.join(" ");
+  const last = kept.at(-1);
+  if (last === undefined) return "…";
+  if (words.length <= most) return kept.join(" ");
+  const cut = last.endsWith("…") ? last : `${last.slice(0, WORD_CHARS - 1)}…`;
+  return [...kept.slice(0, -1), cut].join(" ");
 };
 
 const isListed = ({ what }: Box): boolean =>
@@ -59,7 +60,10 @@ const rowsOf = ({ what, is, rows }: Box): readonly Row[] => {
       : rows.length === 0
         ? [{ name: "values", type: "", key: "", is }]
         : rows;
-  if (is === "added") return rows;
+  if (is === "added")
+    return rows.length === 0
+      ? [{ name: "no columns", type: "", key: "", is: "same" }]
+      : rows;
   if (is === "removed")
     return rows.length === 0
       ? [{ name: "all columns and rows", type: "", key: "", is }]
@@ -185,12 +189,20 @@ const accessLines = ({ table, security, rules }: Access): readonly string[] => [
   ...rules.map(ruleLine),
 ];
 
+const named = (name: string): string => (name.trim() === "" ? "…" : name);
+
 const accessText = (access: readonly Access[]): string =>
   `Policies(${written(
     access.map(({ table, security, rules }) => [
-      table,
+      named(table),
       security,
-      rules.map(({ name, who, may, rows, is }) => [name, who, may, rows, is]),
+      rules.map(({ name, who, may, rows, is }) => [
+        named(name),
+        who,
+        may,
+        rows,
+        is,
+      ]),
     ]),
   )})`;
 

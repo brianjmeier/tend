@@ -139,7 +139,9 @@ function StackedBox({
   const points = pointsFrom(model, node.id);
   const named = new Set(fields.map((field) => field.name));
   const loose = points.filter((one) => !named.has(one.label));
-  const pins = model.pins.filter((pin) => pin.target === node.id);
+  const pins = model.pins.filter(
+    (pin) => pin.target === node.id || pin.target.startsWith(`${node.id}->`),
+  );
   const marked = fields.some((field) => field.change !== "same");
   const kind = node.kind === "entity" ? node.state?.words : node.lines[0];
   return (

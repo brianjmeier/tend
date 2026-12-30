@@ -177,8 +177,8 @@ export const DrawnPolicies = drawn(Policies, ({ props }) => {
     );
   return (
     <div data-policies="" className="flex w-full min-w-0 flex-col gap-2.5">
-      {tables.value.map((one) => (
-        <TableBox key={one.table} one={one} />
+      {tables.value.map((one, at) => (
+        <TableBox key={`${one.table}-${at}`} one={one} />
       ))}
     </div>
   );

@@ -54,7 +54,8 @@ const pieceAt = (sql: string, at: number): Piece | null => {
     const end = quotedEnd(sql, at, false);
     return { end, bare: end === -1 ? "" : sql.slice(at, end) };
   }
-  const tag = one === "$" ? DOLLAR.exec(sql.slice(at, at + 64))?.[0] : null;
+  const opens = one === "$" && !/[\w$]/.test(sql[at - 1] ?? "");
+  const tag = opens ? DOLLAR.exec(sql.slice(at, at + 64))?.[0] : null;
   if (tag == null) return null;
   const close = sql.indexOf(tag, at + tag.length);
   return { end: close === -1 ? -1 : close + tag.length, bare: "$$" };

@@ -263,9 +263,107 @@ describe("the schema diff of a migration", () => {
       "create table a (id int, up int references a (id), down int references a (id));",
     ],
     ["nothing at all", "begin; commit;"],
+    [
+      "a new table left with no columns",
+      "create table t (id int); alter table t drop column id;",
+    ],
+    [
+      "a policy and a table with blank names",
+      'create policy " " on plots using (true); alter table " " enable row level security;',
+    ],
+    [
+      "a name whose last kept word is as long as a word may be",
+      `create table t ("a b ${"x".repeat(40)} c d" int);`,
+    ],
   ])("%s still draw", (_name, sql) => {
     const { visual, policies } = drawn(sql);
     expect(visual + policies).toMatch(/^(?:Migration|Policies)\(/);
+  });
+
+  test("a name with a quote in it is one table, in the tables and in the policies", () => {
+    const { visual, policies } = drawn(
+      `create table "a""b" (id int); create policy own on "a""b" using (true);`,
+    );
+    expect(visual).toContain(String.raw`"a\"b"`);
+    expect(policies).toBe(
+      String.raw`Policies([["a\"b","off",[["own","everyone",["select","insert","update","delete"],"every row","added"]]]])`,
+    );
+  });
+
+  test("a table keeps its policies when it is renamed", () => {
+    const { visual, policies } = drawn(
+      "create table a (id int); alter table a enable row level security; alter table a rename to b; create policy own on b using (true);",
+    );
+    expect(visual).toContain(
+      'Entity("t0", "b", [["id","int",""]], "", "added")',
+    );
+    expect(policies).toStartWith('Policies([["b","turned on",[["own"');
+    expect(policies.match(/"turned on"|"off"/g)).toHaveLength(1);
+  });
+
+  test("tables that trade places are each drawn", () => {
+    expect(
+      linesOf(
+        "alter table plots rename to plots_old; alter table plots_new rename to plots; drop table plots_old;",
+      ),
+    ).toEqual(["- table plots → plots_old", "~ table plots_new → plots"]);
+    expect(
+      linesOf("drop table plots; alter table plots_new rename to plots;"),
+    ).toEqual(["~ table plots_new → plots", "- table plots"]);
+  });
+
+  test("a list as a default is part of its column", () => {
+    const { lines } = drawn(
+      "alter table plots add column tags text[] default array['a', 'b'] not null, add column n int;",
+    );
+    expect(lines.slice(1)).toEqual([
+      "~ table plots:",
+      "    + tags text[]",
+      "    + n int",
+    ]);
+  });
+
+  test.each([
+    [
+      "a condition inside a value narrows nothing",
+      "update plots set name = (select name from keepers where id = 1);",
+      "    ! Overwrites values in every row",
+    ],
+    [
+      "a condition beside a value narrows",
+      "update plots set name = (select name from keepers) where id = 1;",
+      "    ! Overwrites values in some rows",
+    ],
+    [
+      "a condition after a write inside it narrows only its own",
+      "with old as (delete from plots returning *) update kept set a = 1 where id = 1;",
+      "    ! Deletes every row",
+    ],
+  ])("%s", (_name, sql, line) => {
+    expect(linesOf(sql)).toContain(line);
+  });
+
+  test("a column called update is no table", () => {
+    expect(linesOf("insert into a select x as update from b;")).toEqual([
+      "table a",
+      "    ! Adds rows",
+    ]);
+  });
+
+  test("a column dropped and added again has changed, and what it held is lost", () => {
+    const { visual, lines } = drawn(
+      "alter table plots drop column c; alter table plots add column c uuid;",
+    );
+    expect(lines).toContain("    ~ c uuid");
+    expect(visual).toStartWith('Migration("7.sql", "removes"');
+  });
+
+  test("a column added and dropped again leaves no trace", () => {
+    const { visual, lines } = drawn(
+      "alter table plots add column c uuid not null references keepers (id); alter table plots drop column c;",
+    );
+    expect(lines.slice(1)).toEqual(["table plots", "table keepers:", "    id"]);
+    expect(visual).toStartWith('Migration("7.sql", "changes"');
   });
 
   test("a migration too large to draw whole still draws, and names what is left out", () => {

@@ -23,12 +23,9 @@ const fieldsOf = (box: Element) =>
 
 const PLOTS = '[data-diagram-entity="plot"]';
 
-const inRoomOf = (width: number) =>
-  drawnOnCanvas(
-    Migration.sample.text,
-    { width: 320, height: 600 },
-    (element) =>
-      element.hasAttribute("data-migration") ? { width, height: 0 } : null,
+const inRoomOf = (width: number, text = Migration.sample.text) =>
+  drawnOnCanvas(text, { width: 320, height: 600 }, (element) =>
+    element.hasAttribute("data-migration") ? { width, height: 0 } : null,
   );
 
 test("a Migration draws its tables with only the fields that differ marked, its risk, and what it leaves out", () => {
@@ -56,6 +53,16 @@ test("in a narrow room a Migration stacks its tables full size, each relation on
   expect(
     view.container.querySelectorAll('[data-diagram-edge="plot->keeper"]'),
   ).toHaveLength(1);
+});
+
+test("in a narrow room a note on a relation stands in the table the relation starts from", () => {
+  const view = inRoomOf(
+    320,
+    Migration.sample.text.replace('Pin("plot"', 'Pin("plot->keeper"'),
+  );
+  expect(view.container.querySelector(PLOTS)!.textContent).toContain(
+    "Every row is rewritten.",
+  );
 });
 
 test("a Migration that draws nothing still names what it leaves out", () => {

@@ -329,8 +329,8 @@ export function EntityFieldRow({
           )}
         >
           {field.type}
-          {points.map((to) => (
-            <span key={to} className="block">{`→ ${to}`}</span>
+          {points.map((to, at) => (
+            <span key={`${to}-${at}`} className="block">{`→ ${to}`}</span>
           ))}
         </dd>
       )}
