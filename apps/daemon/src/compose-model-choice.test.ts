@@ -1726,7 +1726,10 @@ const heardAfterAChange = async (
   const heard = () =>
     live.program.deliveries().some(({ text }) => text.includes(words));
   expect(
-    await rpcAnswer(live, "tendies.rename", live.app, { tendy: named, name }),
+    await rpcAnswer(live, "tendies.rename", live.app, {
+      tendy: named,
+      name: `Delivery check ${name}`,
+    }),
   ).toMatchObject({ kind: "done" });
   for (let turn = 0; turn < 40 && !heard(); turn += 1)
     await new Promise<void>((resolve) => setTimeout(resolve, 5));

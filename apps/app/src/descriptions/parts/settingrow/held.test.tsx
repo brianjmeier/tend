@@ -509,6 +509,10 @@ test("a proposed garden default is displayed without an account order or a direc
   const row = await heldRow(view, DEFAULTS_ID);
   expect(row.textContent).toContain("gpt-5.4");
   expect(row.textContent).toContain("high");
+  await act(async () => {
+    fireEvent.click(within(row).getByRole("button", { name: "Use default" }));
+  });
+  expect(row.textContent).not.toContain("gpt-5.4");
   expect(client.calls.filter((c) => c.name === "settings.change")).toHaveLength(
     0,
   );

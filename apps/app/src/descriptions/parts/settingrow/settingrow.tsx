@@ -245,6 +245,10 @@ const heldIn = (
     held.onEdit({ kind: "value", value });
     return null;
   },
+  saveResult: async (_setting, value) => {
+    held.onEdit({ kind: "value", value });
+    return { kind: "saved" };
+  },
   replaceSecret: async () => false,
   removeSecret: async () => false,
   refuse: (setting, why) => note(setting.id, { words: why, tone: "error" }),

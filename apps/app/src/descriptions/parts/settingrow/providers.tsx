@@ -43,6 +43,21 @@ type EditorProps = Props & {
   readonly elsewhere: readonly ModelOptions[];
 };
 type Editor = (p: EditorProps) => ReactNode;
+const saveChoice = async (
+  state: DeclaredState,
+  setting: ListedSetting["setting"],
+  value: Json,
+) => {
+  const result = await state.saveResult(setting, value);
+  if (result.kind === "notice") {
+    state.unsay(setting);
+    return result.notice;
+  }
+  return result.kind === "saved"
+    ? null
+    : { tone: "info" as const, words: "Nothing was changed." };
+};
+
 const choiceWords = (value: Json) => {
   if (value === null) return "No reviewer";
   const read = decodeWith(providerChoice, value);
@@ -73,7 +88,7 @@ function Reviewer({ listed, state, at, picks, options }: EditorProps) {
       picks={pick}
       chosen={read.value}
       host={at.calls.picker}
-      onChoose={(next) => state.save(setting, next)}
+      onChoose={(next) => saveChoice(state, setting, next)}
     />
   );
 }
@@ -109,7 +124,7 @@ function Defaults({
       elsewhere={elsewhere}
       held={false}
       own={here.value}
-      write={(rows) => state.save(listed.setting, rows)}
+      write={(rows) => saveChoice(state, listed.setting, rows)}
     />
   );
 }
