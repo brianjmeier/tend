@@ -27,6 +27,7 @@ import {
   listedAt,
   type Choice,
   type Data,
+  type Rest,
   type TendyRowHead,
   type MoveAsked,
   type TendyRowView,
@@ -323,6 +324,20 @@ const sameLineProps = (prev: LineProps, next: LineProps): boolean => {
   );
 };
 
+function RowRest({ rest }: { readonly rest: Rest }) {
+  return (
+    <>
+      <span aria-hidden="true"> · </span>
+      <span
+        data-row-rest={rest.kind}
+        className={cx(rest.kind === "nothing" && "text-faint")}
+      >
+        {rest.words}
+      </span>
+    </>
+  );
+}
+
 const Line = memo(function Line({
   seen,
   line,
@@ -337,7 +352,9 @@ const Line = memo(function Line({
   const { row, depth, fold } = line;
   const here = row.id === seen.chosen;
   const name = row.name;
-  const told = toldOf(look);
+  const described = [toldOf(look), row.rest?.words ?? null]
+    .filter((words) => words !== null)
+    .join(", ");
   const mobile = useTouched();
   const leaf = (
     <Leaf
@@ -365,13 +382,11 @@ const Line = memo(function Line({
         aria-expanded={fold === "leaf" ? undefined : fold === "open"}
         aria-label={[
           name,
-          ...[
-            moving,
-            row.wake,
-            wakes === null ? null : `wakes ${wakes}`,
-          ].filter((words) => words !== null),
+          ...[moving, wakes === null ? null : `wakes ${wakes}`].filter(
+            (words) => words !== null,
+          ),
         ].join(", ")}
-        {...(told === null ? {} : { "aria-description": told })}
+        {...(described === "" ? {} : { "aria-description": described })}
         tabIndex={stop ? 0 : -1}
         data-garden={row.id}
         data-name-spot={sideSpot(row.id)}
@@ -444,23 +459,13 @@ const Line = memo(function Line({
           >
             {name}
           </NameInPlace>
-          <span
-            data-garden-role=""
-            className="text-fact font-normal text-muted touch:text-meta"
-          >
-            {row.role}
+          <span className="min-w-0 text-fact font-normal text-muted touch:text-meta">
+            <span data-garden-role="">{row.role}</span>
+            {row.rest === null ? null : <RowRest rest={row.rest} />}
           </span>
           {moving === null ? null : (
             <span className="basis-full text-meta font-normal text-muted">
               {moving}
-            </span>
-          )}
-          {row.wake === null ? null : (
-            <span
-              data-row-wake=""
-              className="basis-full text-meta font-normal text-muted"
-            >
-              {row.wake}
             </span>
           )}
           {row.unrevived === null ? null : (

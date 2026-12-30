@@ -62,7 +62,7 @@ import {
 import { isShown } from "../../../../packages/view/src/backyards";
 import { machineWords } from "../../../../packages/view/src/machines";
 import { MoveGarden } from "../spawn/move";
-import { movableRow } from "../../../../packages/view/src/fill";
+import { movableRow, tendyRowOf } from "../../../../packages/view/src/fill";
 import {
   type Acts,
   type BoxAnswer,
@@ -70,6 +70,7 @@ import {
   type Tendy,
 } from "../../../../packages/view/src/index";
 import { Begin } from "../kit/begin";
+import { AtRest } from "./at-rest";
 import { readsHomeCopy } from "../../../../packages/view/src/set-up";
 import { stampOf, type Ids } from "../../../../packages/world/src/index";
 import { isAboutTendy, isWaiting } from "../../../../packages/view/src/waiting";
@@ -538,6 +539,11 @@ const aboutToBegin = (
   queued.some(
     ({ waits }) => waits.kind === "queued" || waits.kind === "steering",
   );
+
+const SAYS_ITS_OWN: ReadonlySet<WorkState["kind"]> = new Set([
+  "held",
+  "stoppedByDaemon",
+]);
 
 const messagesWords = (
   count: number,
@@ -1579,6 +1585,16 @@ export function Talk({
     asks.length === 0 &&
     boxAnswer === null &&
     nothingOnTheWay;
+  const rest =
+    nothingOnTheWay &&
+    !cutOff &&
+    shared === null &&
+    asks.length === 0 &&
+    boxAnswer === null &&
+    !isDraftState(tendy.state) &&
+    !SAYS_ITS_OWN.has(tendy.state.kind)
+      ? (tendyRowOf(data, now, tendy.id)?.rest ?? null)
+      : null;
   const carriedOn = carryOnOf({
     going: goingOn,
     offered,
@@ -1877,6 +1893,14 @@ export function Talk({
                 />
               </div>
             ) : null}
+            {rest === null ? null : (
+              <AtRest
+                tendy={tendy.id}
+                rest={rest}
+                archives={offers.tendTendies}
+                act={onAct}
+              />
+            )}
             {pending(going) ? (
               <p
                 role="status"

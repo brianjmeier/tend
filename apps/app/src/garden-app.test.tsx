@@ -2050,7 +2050,7 @@ describe("the garden shell on the daemon's data", () => {
     await waitFor(() => gardenLine(MOSS));
     await menuOf(gardenLine(MOSS), "Archive");
     expect(callsTo(client, "tendies.end")).toEqual([
-      { tendy: MOSS, why: "Archived from its row's menu." },
+      { tendy: MOSS, why: "Archived by hand." },
     ]);
     await waitFor(() =>
       expect(strip()?.textContent).toContain("Moss is archived."),

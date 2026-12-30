@@ -63,8 +63,11 @@ import {
 } from "../../protocol/src/index";
 import {
   faceOf,
+  IDLE,
   WAITS_FOR_THE_WAKE,
   WAITS_FOR_A_FREE_TURN,
+  type Face,
+  type Rest,
   restingPose,
   type Pose,
   HOME_NAME,
@@ -788,6 +791,29 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     };
   };
 
+  const restOf = (tendy: Tendy, face: Face): Rest | null => {
+    if (face === WAITS_FOR_THE_WAKE || face === WAITS_FOR_A_FREE_TURN)
+      return { kind: "reason", words: face.word };
+    if (
+      face.state !== "idle" ||
+      snoozeOf(data, tendy.id) !== null ||
+      unrevivedOf(tendy) !== null ||
+      heardOf(tendy) !== null
+    )
+      return null;
+    if (face !== IDLE) return { kind: "reason", words: face.word };
+    return tendy.state.kind !== "idle" ||
+      tendy.parent === null ||
+      yards.has(tendy.id) ||
+      startedOf(tendy.id).length > 0
+      ? null
+      : {
+          kind: "nothing",
+          words: `${face.word} ${ageOf(tendy.activeAt, now)}`,
+          quietFor: now - Date.parse(tendy.activeAt),
+        };
+  };
+
   const { rowHeads } = viewsAt(index, now);
   const rowHeadOf = (tendy: Tendy): TendyRowHead => {
     const ownerKey = tendy.parent === null ? owner.id : "";
@@ -809,10 +835,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
       heard: heardOf(tendy),
       callsHeld: waits.get(tendy.id) ?? EMPTY_STRINGS,
       unrevived: snoozeOf(data, tendy.id) === null ? unrevivedOf(tendy) : null,
-      wake:
-        face === WAITS_FOR_THE_WAKE || face === WAITS_FOR_A_FREE_TURN
-          ? face.word
-          : null,
+      rest: restOf(tendy, face),
       snooze: snoozeIn(tendy),
       moves: movesOf(tendy),
     };

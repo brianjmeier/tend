@@ -183,7 +183,7 @@ const rowsUnder = (scene: Scene, parent: TendyId): readonly TendyRowView[] =>
     heard: null,
     callsHeld: [],
     unrevived: null,
-    wake: null,
+    rest: null,
     snooze: { kind: "snoozable", backyard: null },
     moves: {
       role: seed.role.id,

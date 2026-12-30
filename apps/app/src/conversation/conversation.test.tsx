@@ -6210,6 +6210,62 @@ describe("what waits beside a Tendy at rest", () => {
     };
   };
 
+  const DRAWN_AT = Date.parse("2026-11-11T12:00:00.000Z");
+  const restLine = (): HTMLElement | null =>
+    document.querySelector<HTMLElement>("[data-at-rest]");
+  const restingFor = (
+    state: Data["tendies"][number]["state"],
+    minutes: number,
+  ): Data => ({
+    ...QUIET,
+    tendies: QUIET.tendies.map((each) =>
+      each.id === REED
+        ? {
+            ...each,
+            state,
+            activeAt: new Date(DRAWN_AT - minutes * 60_000).toISOString(),
+          }
+        : each,
+    ),
+  });
+  const chatOf = async (
+    data: Data,
+    queued: readonly QueuedSay[],
+  ): Promise<readonly Act[]> => {
+    const { acts } = talking(hostingScript(HOSTING), REED, data, SAID, queued);
+    await body().findByText("Jam is on the shelf.");
+    await act(async () => {});
+    return acts;
+  };
+
+  test("idle for hours with nothing to wait for, it says so and archives on a press, even with a note it has not read", async () => {
+    const acts = await chatOf(restingFor({ kind: "idle" }, 13 * 60), [
+      waitingAs({ kind: "fyi" }),
+    ]);
+    expect(restLine()!.textContent).toBe(
+      "Idle 13h, with nothing to wait forArchive",
+    );
+    fireEvent.click(body().getByRole("button", { name: "Archive" }));
+    expect(acts).toEqual([{ kind: "archive", tendy: REED }]);
+  });
+
+  test("a turn that ended minutes ago offers no Archive: the person may still be reading it", async () => {
+    await chatOf(restingFor({ kind: "idle" }, 10), []);
+    expect(restLine()).toBeNull();
+  });
+
+  test("one that waits says what for at once, with nothing to archive", async () => {
+    await chatOf(restingFor({ kind: "waits", forStep: "Fern" }, 1), []);
+    expect(restLine()!.textContent).toBe("Waits for Fern");
+  });
+
+  test("a message about to begin its next turn takes the place of the rest line", async () => {
+    await chatOf(restingFor({ kind: "idle" }, 13 * 60), [
+      waitingAs({ kind: "queued" }),
+    ]);
+    expect(restLine()).toBeNull();
+  });
+
   test("a note it reads at its next turn starts nothing: no loader and no Stop, and Continue and Edit message stay", async () => {
     expect(await drawn(QUIET, { kind: "fyi" })).toEqual({
       loads: false,

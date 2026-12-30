@@ -135,10 +135,31 @@ test("each row's leaf says what its Tendy is doing: working, waiting on you, not
   ]).toEqual([
     { look: "working", told: "working", ground: "" },
     { look: "waits", told: "waits on you", ground: "" },
-    { look: "stuck", told: "not moving", ground: "" },
-    { look: "resting", told: null, ground: "" },
+    {
+      look: "stuck",
+      told: "not moving, interrupted by a restart",
+      ground: "",
+    },
+    { look: "resting", told: "idle 10m", ground: "" },
   ]);
   expect(view.container.querySelector(".bg-waits")).toBeNull();
+});
+
+test("a row at rest says beside its role what it waits for, or how long it has had nothing to wait for; one at work or waiting on you says neither", () => {
+  const { view } = drawnLive(GARDENS, fixture());
+  const restIn = (tendy: string) => {
+    const row = view.container.querySelector(`[data-garden="${tendy}"]`)!;
+    const rest = row.querySelector<HTMLElement>("[data-row-rest]");
+    return rest === null ? null : [rest.dataset.rowRest, rest.textContent];
+  };
+  expect(
+    ["t-quiet-heron", "t-dusk-otter", "t-moss", "t-tidal-wren"].map(restIn),
+  ).toEqual([
+    ["reason", "waits for spec"],
+    ["nothing", "idle 10m"],
+    null,
+    null,
+  ]);
 });
 
 test("the current garden alone sways and every row changes its highlight immediately", () => {
@@ -171,7 +192,7 @@ test("a folded garden says for what it hides who waits on you inside, and an ope
   const { view } = drawnLive(GARDENS, fixture());
   expect(leafOf(view, "t-quiet-heron")).toEqual({
     look: "resting",
-    told: null,
+    told: "waits for spec",
     ground: "",
   });
   fireEvent.keyDown(tree(view).getByRole("treeitem", { name: "Rowan" }), {
@@ -179,7 +200,7 @@ test("a folded garden says for what it hides who waits on you inside, and an ope
   });
   expect(leafOf(view, "t-quiet-heron")).toEqual({
     look: "waits",
-    told: "inside, waits on you: Maple",
+    told: "inside, waits on you: Maple, waits for spec",
     ground: "",
   });
 });
@@ -220,9 +241,9 @@ test("a folded garden says what it does itself and what is under it, so a screen
     foldedRowan(quiet({ kind: "held", until: { kind: "checking" } })),
   ]).toEqual([
     "waits on you, and inside: Maple",
-    "working inside",
-    "working inside",
-    "not moving inside",
+    "working inside, waits for spec",
+    "working inside, waits for spec",
+    "not moving inside, waits for spec",
   ]);
 });
 
@@ -1137,7 +1158,7 @@ test("every machine's Backyard is one shelf after the tree and no row of it: a h
     asleep(view)
       .getByRole("treeitem", { name: /^Rowan/ })
       .getAttribute("aria-label"),
-  ).toBe("Rowan, waits for the wake, wakes Fri 9:00");
+  ).toBe("Rowan, wakes Fri 9:00");
 });
 
 test("with no Backyard on any machine there is no shelf", () => {
@@ -1153,8 +1174,9 @@ test("a snoozed garden's wake time stands on its own line under the name, so a l
   const wakes = row?.querySelector<HTMLElement>("[data-row-wakes]");
   expect([
     wakes?.textContent,
-    wakes?.parentElement ===
-      row?.querySelector("[data-garden-role]")?.parentElement,
+    wakes?.parentElement?.contains(
+      row?.querySelector("[data-garden-role]") ?? null,
+    ),
     wakes?.classList.contains("basis-full"),
   ]).toEqual(["Fri 9:00", true, true]);
 });
