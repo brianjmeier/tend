@@ -322,6 +322,35 @@ export const namespaceStatements = (
   return { statements, entry: `${prefix}root` };
 };
 
+export type FirstWords = {
+  readonly start: number;
+  readonly end: number;
+  readonly words: string;
+};
+
+export const firstWordsOf = (
+  text: string,
+  part: string,
+): readonly (FirstWords | null)[] => {
+  const tokens = tokenize(text);
+  return tokens.flatMap((token, at) => {
+    if (
+      !NAMED.has(token.t) ||
+      token.v !== part ||
+      token.start === undefined ||
+      tokens[at + 1]?.t !== CALLED
+    )
+      return [];
+    const words = tokens[at + 2]?.v;
+    const quoted = /^\w+\s*\(\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')/.exec(
+      text.slice(token.start),
+    );
+    if (quoted === null || typeof words !== "string") return [null];
+    const end = token.start + quoted[0].length;
+    return [{ start: end - quoted[1]!.length, end, words }];
+  });
+};
+
 export const mergedText = (kept: string, sent: string): string =>
   mergeStatements(kept, sent);
 

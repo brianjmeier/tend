@@ -3283,8 +3283,8 @@ function Shell(props: ShellProps) {
               }
             >
               <DrawEvidence.Provider
-                value={(text) => (
-                  <LiveData live={nextLive()}>
+                value={(text, by) => (
+                  <LiveData live={{ ...nextLive(), here: by }}>
                     <PressesIn presses={presses}>
                       {drawStaticNote(text)}
                     </PressesIn>

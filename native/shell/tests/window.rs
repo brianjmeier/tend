@@ -113,6 +113,18 @@ fn the_window_frames_nothing_but_a_pages_words_on_the_mac_and_on_the_phone() {
     }
 }
 
+#[test]
+fn a_video_plays_only_from_what_the_page_itself_holds_on_every_system() {
+    for config in ["tauri.conf.json", "tauri.ios.conf.json", "tauri.android.conf.json"] {
+        let read = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(config)).expect("the window's configuration");
+        let parsed: serde_json::Value = serde_json::from_str(&read).expect("configuration as JSON");
+        let policy = parsed["app"]["security"]["csp"].as_str().expect("a policy");
+        for expected in ["img-src 'self' data: blob:", "media-src blob:"] {
+            assert!(policy.split(';').any(|rule| rule.trim() == expected), "{config}: {policy}");
+        }
+    }
+}
+
 const SYSTEM_LIGHTS_ACROSS: f64 = 54.0;
 
 #[test]

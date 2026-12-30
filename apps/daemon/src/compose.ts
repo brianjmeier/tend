@@ -23,6 +23,7 @@ import {
   typedIn,
   typesGateWords,
   pageFileGone,
+  mediaIdsIn,
   raisedInName,
   SAFETY_REVIEWER,
   SAVE_REVIEW,
@@ -238,6 +239,7 @@ import {
 } from "./diagnostics/start-phases";
 import { draws, drawnIn, forgotten } from "./draws/index";
 import { pageFiles } from "./draws/files";
+import { mediaFiles } from "./draws/media";
 import { KIT_DESCRIBER, refusedIn } from "../../../packages/kit/src/index";
 import { descriptions } from "./descriptions/index";
 import { takesSentCards } from "./descriptions/sent";
@@ -576,6 +578,7 @@ import { holderLine, holderWords, type Holder } from "./state/holder";
 import {
   fellBackWords,
   importedWords,
+  directKeysUnder,
   keptWords,
   namedLandings,
   lastUsedWith,
@@ -1102,6 +1105,19 @@ const composeIn = async (
   });
   const hashing = { files: world.files, digest: world.crypto.digest };
   const keptPages = pageFiles(hashing, `${under}/pages`, report);
+  const keptMedia = mediaFiles(
+    hashing,
+    `${under}/media`,
+    () => {
+      const doc = writer.doc();
+      return new Set(
+        ["descriptions/", "asks/"]
+          .flatMap((prefix) => directKeysUnder(doc, prefix))
+          .flatMap((key) => mediaIdsIn(JSON.stringify(doc.part(key)))),
+      );
+    },
+    report,
+  );
   await recoverHomeInstall({
     writer: own,
     files: world.files,
@@ -2184,6 +2200,7 @@ const composeIn = async (
     shownOn: readingsOn,
   });
   await keptPages.sweep(drawing.files());
+  await keptMedia.sweep();
   if (here.kind === "dialing") {
     pagesNearby = farPages({
       files: pageFiles(hashing, `${under}/far-pages`, report),
@@ -3045,7 +3062,16 @@ const composeIn = async (
         starter,
       ),
     draft: async (by, parent, role, name, cards) =>
-      roster.startDraft({ name, role, parent }, by, describing.opening(cards)),
+      keptMedia.cards(
+        cards,
+        (kept) =>
+          roster.startDraft(
+            { name, role, parent },
+            by,
+            describing.opening(kept),
+          ),
+        (answer) => answer,
+      ),
     begin: async (by, made, tendy, brief, signal) =>
       linkWaited(
         outcomeIn(
@@ -3194,8 +3220,9 @@ const composeIn = async (
         ? telling
         : believed(standsOn(tendy) as MachineId, telling);
     },
-    ask: (by, ask) => asks.raise(by, ask),
-    revise: (by, revision) => asks.revise(by, revision),
+    ask: (by, ask) => keptMedia.asking(ask, (kept) => asks.raise(by, kept)),
+    revise: (by, revision) =>
+      keptMedia.asking(revision, (kept) => asks.revise(by, kept)),
     show: async (by, look) => {
       if (by.kind === "tendy" && look.key === SAVE_REVIEW) {
         const invalid = await checkExplanation(drafts, by.tendy, look.context);
@@ -3251,7 +3278,10 @@ const composeIn = async (
           tendy,
         }),
       ),
-    describe: describing.write,
+    describe: (tendy, asked, writtenBy) =>
+      keptMedia.describing(asked, (kept) =>
+        describing.write(tendy, kept, writtenBy),
+      ),
     exportBoard: (by, format, scope, signal) =>
       exportBoard(
         world,
@@ -4119,7 +4149,12 @@ const composeIn = async (
       roster.isDraft(to)
         ? roster.cardRefusal(to, { kind: "tendy", tendy: by }, null)
         : null,
-    take: describing.take,
+    take: (tendy, sender, cards, refusing) =>
+      keptMedia.cards(
+        cards,
+        (kept) => describing.take(tendy, sender, kept, refusing),
+        (answer) => ({ kind: "refused", answer }),
+      ),
     mail: mailedBy,
   });
 
@@ -4263,7 +4298,14 @@ const composeIn = async (
       procedure("tendies.card", opens, async ({ tendy, ...card }, as) => {
         const refusing = (): Answer | null =>
           roster.cardRefusal(tendy, handOf(as), pressedBy(as));
-        return refusing() ?? describing.card(tendy, card, refusing);
+        return (
+          refusing() ??
+          keptMedia.cards(
+            [card],
+            ([kept]) => describing.card(tendy, kept!, refusing),
+            (answer) => answer,
+          )
+        );
       }),
     ]),
     ...(["app", "runtime"] as const).map((opens) =>
@@ -5309,6 +5351,12 @@ const composeIn = async (
       if (body.kind !== "file" || body.hash !== input.hash)
         return unread(refusalWith("invalid", pageFileGone(input.page)));
       const piece = await keptPages.piece(input.hash, input.at);
+      return piece.kind === "piece"
+        ? answered(piece.piece)
+        : unread(refusalWith("unreachable", piece.why));
+    }),
+    reading("boards.media", "app", async (input) => {
+      const piece = await keptMedia.piece(input.media, input.at);
       return piece.kind === "piece"
         ? answered(piece.piece)
         : unread(refusalWith("unreachable", piece.why));

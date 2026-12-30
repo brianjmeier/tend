@@ -63,7 +63,7 @@ const scrollsAside = (
 };
 
 const CONTROLS =
-  "button, a, input, textarea, select, label, summary, iframe, [contenteditable]";
+  "button, a, input, textarea, select, label, summary, iframe, video, [contenteditable]";
 
 const OWN_TOUCH =
   'iframe, [aria-modal="true"], input[type="range"], [role="slider"], input:focus, textarea:focus, select:focus, [contenteditable]:focus-within';

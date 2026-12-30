@@ -162,6 +162,12 @@ const PIECES: ReadonlyMap<string, Decoder<unknown>> = new Map<
     }),
   ],
   [
+    "boards.media",
+    union<{ kind: "read"; answer: PageFilePiece }>({
+      read: { answer: pageFilePiece },
+    }),
+  ],
+  [
     "boards.pageFile",
     union<{ kind: "read"; answer: PageFilePiece }>({
       read: { answer: pageFilePiece },

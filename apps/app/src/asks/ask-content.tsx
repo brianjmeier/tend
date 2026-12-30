@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { staticNote } from "../../../../packages/kit/src/index";
+import type { TendyId } from "../../../../packages/protocol/src/index";
 import type { Acts, AskView } from "../../../../packages/view/src/index";
 import { PagePreview } from "../descriptions/page-preview";
 import { DrawnLive } from "../transcript/markdown";
@@ -8,9 +9,9 @@ import { AskStanding } from "./standing";
 import { cx } from "../kit/icons";
 import { Fold } from "../kit/fold";
 
-export const DrawEvidence = createContext<((text: string) => ReactNode) | null>(
-  null,
-);
+export type DrawsEvidence = (text: string, by: TendyId) => ReactNode;
+
+export const DrawEvidence = createContext<DrawsEvidence | null>(null);
 
 export const hasContent = (view: AskView): boolean =>
   view.wants.kind === "answer" &&
@@ -129,7 +130,9 @@ function Evidence({
     [view.visual],
   );
   const visual =
-    note?.kind === "drawn" && draw !== null ? draw(note.text) : null;
+    note?.kind === "drawn" && draw !== null
+      ? draw(note.text, view.who.id as TendyId)
+      : null;
   const report =
     why === null ? null : (
       <Context

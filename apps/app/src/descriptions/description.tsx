@@ -21,7 +21,8 @@ import {
   type Writer,
 } from "../../../../packages/kit/src/index";
 import { Fold } from "../kit/fold";
-import { DrawEvidence } from "../asks/ask-content";
+import { DrawEvidence, type DrawsEvidence } from "../asks/ask-content";
+import type { TendyId } from "../../../../packages/protocol/src/index";
 import { usePairedApp } from "../kit/offered";
 import { Icon } from "../kit/icons";
 import { KIT_DRAWN } from "./drawn";
@@ -248,6 +249,23 @@ export const drawStaticNote = (text: string) => (
   <Description text={text} writer="garden" onDo={() => {}} />
 );
 
+function StaticNote({
+  text,
+  by,
+}: {
+  readonly text: string;
+  readonly by: TendyId;
+}) {
+  const live = useLive();
+  return (
+    <LiveData live={{ ...live, here: by }}>{drawStaticNote(text)}</LiveData>
+  );
+}
+
+export const drawEvidence: DrawsEvidence = (text, by) => (
+  <StaticNote text={text} by={by} />
+);
+
 export type FrameHeld =
   | { readonly kind: "own"; readonly screen: FrameScreen }
   | {
@@ -345,7 +363,7 @@ function LiveWordsHere({
       draw={draw}
       access={phone ? null : access}
     >
-      <DrawEvidence.Provider value={drawStaticNote}>
+      <DrawEvidence.Provider value={drawEvidence}>
         {children}
       </DrawEvidence.Provider>
     </LiveWordsIn>

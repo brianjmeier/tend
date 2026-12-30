@@ -2769,6 +2769,25 @@
         }
       }
     },
+    "boards.media": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "media": {
+            "refined": "text"
+          },
+          "at": "whole"
+        }
+      },
+      "answer": {
+        "struct": {
+          "data": "text",
+          "total": "whole"
+        }
+      }
+    },
     "boards.page": {
       "input": {
         "struct": {

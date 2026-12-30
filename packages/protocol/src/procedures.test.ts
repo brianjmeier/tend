@@ -1437,6 +1437,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "boards.page": tendy("t-quiet-heron"),
   "boards.phonePage": tendy("t-quiet-heron"),
   "boards.pageFile": tendy("t-quiet-heron"),
+  "boards.media": tendy("t-quiet-heron"),
   "boards.press": ROOT,
   "boards.tell": ROOT,
   "boards.again": ROOT,

@@ -15,7 +15,7 @@ import { answersOn } from "../answers";
 import { draftsOf, KeptDrafts } from "../asks/answering";
 import { DrawEvidence } from "../asks/ask-content";
 import { pressesOf } from "../descriptions/acts";
-import { drawStaticNote } from "../descriptions/description";
+import { drawEvidence } from "../descriptions/description";
 import { PressesIn } from "../descriptions/presses";
 import { namingIn, NO_NAMING } from "../comments/naming";
 import type { Appearances } from "../settings/appearance";
@@ -878,10 +878,10 @@ export function OverlayApp({
     () => askedHere(given, stashes(ASKED_KEY), () => cardsHere.current),
     [given, stashes],
   );
-  const drawEvidence = useMemo(() => {
+  const drawPressed = useMemo(() => {
     const presses = pressesOf(() => {}, answersOn(client.call), ids);
-    return (text: string) => (
-      <PressesIn presses={presses}>{drawStaticNote(text)}</PressesIn>
+    return (text: string, by: TendyId) => (
+      <PressesIn presses={presses}>{drawEvidence(text, by)}</PressesIn>
     );
   }, [client.call, ids]);
   const isAskedHere = useCallback(
@@ -1265,7 +1265,7 @@ export function OverlayApp({
                   act: onAct,
                 }}
               >
-                <DrawEvidence.Provider value={drawEvidence}>
+                <DrawEvidence.Provider value={drawPressed}>
                   {cards.held === null ? null : (
                     <KeptDrafts.Provider value={drafts}>
                       <WaitingCard

@@ -20,6 +20,7 @@ export * from "./view";
 export * from "./described";
 export * from "./page-contract";
 export * from "./page-file";
+export * from "./media";
 export * from "./page-look";
 export * from "./press-input";
 export * from "./tendies";

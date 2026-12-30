@@ -55,6 +55,7 @@ import {
 import { letter, mailAbout, pointed, type Letter } from "./comments";
 import { letterFromCodec, type LetterFrom } from "./letter-from";
 import { pageToldRefusal } from "./page-contract";
+import { mediaAsked } from "./media";
 import { pageFileAsked, pageFilePiece } from "./page-file";
 import { boardEdit, cardPlace, type CardPlace } from "./garden-board";
 import type { BoardEdit } from "./garden-template";
@@ -1596,6 +1597,7 @@ export const PROCEDURES = {
     pageFilePiece,
     itsTendy,
   ),
+  "boards.media": reading("anyMachine", mediaAsked, pageFilePiece, itsTendy),
   "boards.press": procedure(
     "theirMachine",
     boardPress,

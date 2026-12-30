@@ -66,6 +66,7 @@ import { DrawnOutlet } from "./parts/outlet/outlet";
 import { DrawnSourceMark } from "./parts/sourcemark/sourcemark";
 import { DrawnCodeLine } from "./parts/codeline/codeline";
 import { DrawnMarkdown } from "./parts/markdown/markdown";
+import { DrawnMedia } from "./parts/media/media";
 import { DrawnTable } from "./parts/table/table";
 import { DrawnChart } from "./parts/chart/chart";
 import { DrawnGraph } from "./parts/graph/graph";
@@ -169,6 +170,7 @@ const DRAWINGS = {
   SourceMark: DrawnSourceMark,
   CodeLine: DrawnCodeLine,
   Markdown: DrawnMarkdown,
+  Media: DrawnMedia,
   Table: DrawnTable,
   Chart: DrawnChart,
   Graph: DrawnGraph,

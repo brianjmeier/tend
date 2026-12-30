@@ -15,8 +15,9 @@ import {
 } from "../../../../packages/protocol/src/index";
 import type { DrawnPage } from "../../../../packages/view/src/index";
 import type { PhoneWords } from "../../../../packages/view/src/phone-line";
-import { bytesOf } from "../base64";
 import { outcomeOf, type Outcome } from "../outcome";
+import { watchMedia, type WatchMedia } from "./media";
+import { PIECES_TOGETHER, pieceRead, wholeRead, type Unread } from "./pieces";
 
 export type ShownFile = {
   readonly kind: "file";
@@ -41,44 +42,32 @@ type ShownGot =
       readonly said: string;
     };
 
-const PIECES_TOGETHER = 8;
-
-const UNREADABLE = {
+const UNREADABLE: Unread = {
   kind: "refused",
   cause: "undecodable",
   why: "Tend could not read the page file.",
-} as const;
+};
 
 const fileRead = async (
   call: Call,
   asked: PageAsked,
   file: PageFile,
 ): Promise<Outcome<string>> => {
-  const read = await pageFileWhole<
-    Exclude<Outcome<string>, { kind: "answer" }>
-  >(
-    file.bytes,
-    async (at) => {
-      const outcome = outcomeOf(
-        await call("boards.pageFile", { ...asked, hash: file.hash, at }),
-      );
-      if (outcome.kind !== "answer")
-        return { kind: "stopped", stopped: outcome };
-      try {
-        return {
-          kind: "piece",
-          bytes: bytesOf(outcome.answer.data),
-          total: outcome.answer.total,
-        };
-      } catch {
-        return { kind: "stopped", stopped: UNREADABLE };
-      }
-    },
-    PIECES_TOGETHER,
+  const read = wholeRead(
+    await pageFileWhole<Unread>(
+      file.bytes,
+      async (at) =>
+        pieceRead(
+          await call("boards.pageFile", { ...asked, hash: file.hash, at }),
+          UNREADABLE,
+        ),
+      PIECES_TOGETHER,
+    ),
+    UNREADABLE,
   );
-  if (read.kind === "stopped") return read.stopped;
-  if (read.kind === "torn") return UNREADABLE;
-  return { kind: "answer", answer: new TextDecoder().decode(read.bytes) };
+  return read.kind === "answer"
+    ? { kind: "answer", answer: new TextDecoder().decode(read.answer) }
+    : read;
 };
 
 export type PageGot =
@@ -134,6 +123,7 @@ export type PageShown =
   | { readonly kind: "notCrossed"; readonly said: string };
 
 export type PageBook = {
+  readonly media: WatchMedia;
   readonly shown: (tendy: TendyId, page: PageId) => PageShown;
   readonly want: (tendy: TendyId, page: PageId, revision: number) => void;
   readonly retry: (tendy: TendyId, page: PageId) => void;
@@ -265,6 +255,7 @@ export const pageBook = (call: Call, read: PageReader): PageBook => {
   };
 
   return {
+    media: watchMedia(call),
     shown: (tendy, page) => entries.get(keyOf(tendy, page))?.shown ?? LOADING,
     want: (tendy, page, revision) => {
       const key = keyOf(tendy, page);

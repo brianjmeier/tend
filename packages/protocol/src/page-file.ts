@@ -39,16 +39,16 @@ export type WholeRead<S> =
   | { readonly kind: "stopped"; readonly stopped: S }
   | { readonly kind: "torn" };
 
-export const pageFileWhole = async <S>(
-  total: number,
+export const readWhole = async <S>(
+  sized: (total: number) => boolean,
   ask: (at: number) => Promise<PieceRead<S>>,
   together: number,
 ): Promise<WholeRead<S>> => {
-  if (total > PAGE_FILE_BYTES) return { kind: "torn" };
   const first = await ask(0);
   if (first.kind === "stopped") return first;
+  const { total } = first;
   const step = first.bytes.length;
-  if (first.total !== total || step > total || (step === 0 && total > 0))
+  if (!sized(total) || step > total || (step === 0 && total > 0))
     return { kind: "torn" };
   const whole = new Uint8Array(total);
   whole.set(first.bytes);
@@ -71,6 +71,15 @@ export const pageFileWhole = async <S>(
   await Promise.all(Array.from({ length: together }, reading));
   return ended ?? { kind: "whole", bytes: whole };
 };
+
+export const pageFileWhole = async <S>(
+  total: number,
+  ask: (at: number) => Promise<PieceRead<S>>,
+  together: number,
+): Promise<WholeRead<S>> =>
+  total > PAGE_FILE_BYTES
+    ? { kind: "torn" }
+    : readWhole((sent) => sent === total, ask, together);
 
 export const pageFileGone = (page: string): string =>
   `page ${page} shows another file now: read the page again`;

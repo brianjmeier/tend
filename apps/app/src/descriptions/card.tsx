@@ -163,7 +163,7 @@ export const useCommentClaim = (seat: CardSeat, commenter: Commenter): void => {
 };
 
 const PRESSES =
-  "button, a, input, textarea, select, label, summary, iframe, [contenteditable], [role=button]";
+  "button, a, input, textarea, select, label, summary, iframe, video, [contenteditable], [role=button]";
 
 const landsInside = (target: EventTarget | null): boolean =>
   target instanceof Element &&

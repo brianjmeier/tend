@@ -1,0 +1,171 @@
+import "../../../../test-support/dom";
+
+import { afterEach, describe, expect, test } from "bun:test";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/react";
+
+import {
+  answered,
+  failed,
+  fakeClient,
+  type Script,
+} from "../../../../../../packages/client/src/fake";
+import { answersOf } from "../../../../../../packages/protocol/src/index";
+import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake";
+import type { Act, Data } from "../../../../../../packages/view/src/index";
+import {
+  drawnWith,
+  portsFor,
+  pressPort,
+  windowOn,
+} from "../../../../test-support/descriptions/ports";
+import {
+  MOSS_GARDEN,
+  WREN,
+  wrenHelpsMoss,
+} from "../../../../test-support/descriptions/seen-live";
+import { fakeVisibility } from "../../../../test-support/visibility";
+import { GARDEN_IN_VIEW } from "../../live";
+
+afterEach(cleanup);
+
+const FRAME = `media-${"a".repeat(64)}.png`;
+const CLIP = `media-${"b".repeat(64)}.mp4`;
+const BOARD = `root = Stack("stack", [Media("${FRAME}", "Week view"), Media("${CLIP}", "Picking a week")])`;
+
+const draw = (
+  text: string,
+  read: Required<Script>["boards.media"],
+  data: Data = fixture(),
+) => {
+  const client = fakeClient({
+    live: [],
+    reachable: true,
+    script: { "boards.media": read },
+    stream: [],
+  });
+  const acts: Act[] = [];
+  const ports = portsFor(
+    { data, now: FIXTURE_NOW, here: MOSS_GARDEN, inView: GARDEN_IN_VIEW },
+    pressPort({ sent: (one) => void acts.push(one), answers: client.call }),
+    () => {},
+  );
+  const visibility = fakeVisibility();
+  const window = { ...windowOn(client.call, []), visibility };
+  const given = { ...ports, window };
+  const view = drawnWith(text, given);
+  return {
+    view,
+    acts,
+    visibility,
+    redraw: (next: string) => view.redraw(next, given),
+  };
+};
+
+const inHalves = ({ at }: { readonly at: number }) =>
+  answered({ data: at === 0 ? "YWJj" : "ZGVm", total: 6 });
+
+describe("a Media", () => {
+  test("plays a video in place with its own controls, never by itself, and says its caption", async () => {
+    const reads: string[] = [];
+    const { view, acts } = draw(BOARD, (asked) => {
+      reads.push(`${asked.tendy}/${asked.media}/${asked.at}`);
+      return inHalves(asked);
+    });
+    const video = await waitFor(() => view.getByLabelText("Picking a week"));
+    expect([
+      video.tagName,
+      video.hasAttribute("controls"),
+      video.hasAttribute("playsinline"),
+      video.hasAttribute("autoplay"),
+      video.getAttribute("src")?.startsWith("blob:"),
+      view.getAllByText("Picking a week").length,
+    ]).toEqual(["VIDEO", true, true, false, true, 1]);
+    expect(reads.sort()).toEqual(
+      [FRAME, CLIP].flatMap((one) =>
+        [0, 3].map((at) => `${MOSS_GARDEN}/${one}/${at}`),
+      ),
+    );
+    fireEvent.keyDown(video, { key: "A" });
+    expect(acts).toEqual([]);
+  });
+
+  test("opens an image whole and closes it on Escape", async () => {
+    const { view } = draw(BOARD, inHalves);
+    fireEvent.click(
+      await waitFor(() => view.getByRole("button", { name: /Week view/ })),
+    );
+    const whole = view.getByRole("dialog", { name: "Week view" });
+    expect(within(whole).getByAltText("Week view")).toBeTruthy();
+    fireEvent.keyDown(whole, { key: "Escape" });
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+  });
+
+  test("is read only once it comes into view, and stays once it has", async () => {
+    let reads = 0;
+    const { view, visibility, redraw } = draw(
+      'root = Stack("stack", [Title("Preview")])',
+      (asked) => {
+        reads += 1;
+        return inHalves(asked);
+      },
+    );
+    act(() => visibility.hideBoxes());
+    redraw(BOARD);
+    expect([reads, view.getAllByRole("status").length]).toEqual([0, 2]);
+    act(() => visibility.showBoxes());
+    const video = await waitFor(() => view.getByLabelText("Picking a week"));
+    act(() => visibility.hideBoxes());
+    expect(view.getByLabelText("Picking a week")).toBe(video);
+  });
+
+  test("that cannot be read, stops short or does not play says so and tries again on a press", async () => {
+    let linked = false;
+    const { view } = draw(BOARD, (asked) => {
+      if (asked.media === CLIP) return answered({ data: "", total: 4 });
+      return linked
+        ? inHalves(asked)
+        : failed(503, "unreachable", "devbox is out of reach.");
+    });
+    await waitFor(() => expect(view.getAllByRole("alert")).toHaveLength(2));
+    expect(view.getByText("devbox is out of reach.")).toBeTruthy();
+    linked = true;
+    fireEvent.click(view.getAllByRole("button", { name: "Try again" })[0]!);
+    const image = await waitFor(() => view.getByAltText("Week view"));
+    fireEvent.error(image);
+    expect(view.getByText("This image could not be shown.")).toBeTruthy();
+  });
+
+  test("on a question is read from the Tendy that asked, wherever the question shows", async () => {
+    const first = wrenHelpsMoss(fixture());
+    const data: Data = {
+      ...first,
+      asks: first.asks.map((ask) => ({
+        ...ask,
+        wants: {
+          ...answersOf(ask.wants)!,
+          argument: {
+            kind: "visual",
+            statements: `Media("${CLIP}", "Picking a week")`,
+          },
+        },
+      })),
+    };
+    const from = new Set<string>();
+    const { view } = draw(
+      'root = Stack("stack", [Decision("ask-cap", [])])',
+      (asked) => {
+        from.add(asked.tendy);
+        return inHalves(asked);
+      },
+      data,
+    );
+    await waitFor(() => view.getByLabelText("Picking a week"));
+    expect([...from]).toEqual([WREN]);
+  });
+});

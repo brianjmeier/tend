@@ -1,19 +1,14 @@
 import { outsideAddressesIn } from "../../../../packages/protocol/src/page-check";
 import {
   PAGE_FILE_BYTES,
-  PAGE_PIECE_BYTES,
   type PageFile,
   type PageFilePiece,
   type PageGiven,
 } from "../../../../packages/protocol/src/index";
-import {
-  FileError,
-  hexOf,
-  type Files,
-  type RegularRead,
-} from "../../../../packages/world/src/index";
+import { hexOf, type RegularRead } from "../../../../packages/world/src/index";
 import { serially } from "../scope/serial";
 import type { Report } from "../scope/task";
+import { keptFiles, nameOf, orNull, type Hashing } from "./kept-files";
 
 export type GivenFile = Extract<PageGiven, { readonly kind: "file" }>;
 
@@ -53,21 +48,11 @@ export type PageFiles = {
   holding<T>(work: () => Promise<T>): Promise<T>;
 };
 
-export type Hashing = {
-  readonly files: Files;
-  readonly digest: (bytes: Uint8Array) => Promise<Uint8Array>;
-};
-
 const HASH = /^[0-9a-f]{64}$/;
 
 const HTML = /\.html?$/i;
 
 const MIB = 1024 * 1024;
-
-const missing = (error: unknown): boolean =>
-  error instanceof FileError && error.kind === "missing";
-
-const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 
 const gone = (hash: string): Pieced => ({
   kind: "refused",
@@ -103,31 +88,26 @@ export const pageFiles = (
   under: string,
   report: Report,
 ): PageFiles => {
-  const keptAt = (hash: string): string => `${under}/${hash}.html`;
+  const kept = keptFiles(
+    files,
+    under,
+    report,
+    "sweeping page files no page names",
+  );
 
-  const realOf = async (path: string): Promise<string | null> => {
-    try {
-      return await files.canonicalize(path);
-    } catch (error) {
-      if (missing(error)) return null;
-      throw error;
-    }
-  };
+  const keptAs = (hash: string): string => `${hash}.html`;
 
   const holds = async (hash: string): Promise<boolean> =>
-    HASH.test(hash) && (await files.size(keptAt(hash))) !== null;
-
-  const write = async (hash: string, bytes: Uint8Array): Promise<void> => {
-    if (await holds(hash)) return;
-    await files.createDirAll(under);
-    await files.writeAtomic(keptAt(hash), bytes);
-  };
+    HASH.test(hash) && (await kept.holds(keptAs(hash)));
 
   const take = async (folder: string, given: GivenFile): Promise<Taken> => {
     const written = given.file.startsWith("/")
       ? given.file
       : `${folder}/${given.file}`;
-    const [home, real] = await Promise.all([realOf(folder), realOf(written)]);
+    const [home, real] = await Promise.all([
+      orNull(files.canonicalize(folder)),
+      orNull(files.canonicalize(written)),
+    ]);
     if (real === null)
       return {
         kind: "refused",
@@ -150,7 +130,7 @@ export const pageFiles = (
       return { kind: "refused", why: unreadWords(given.file, folder, read) };
     const bytes = read.bytes;
     const hash = hexOf(await digest(bytes));
-    await write(hash, bytes);
+    await kept.write(keptAs(hash), bytes);
     return {
       kind: "kept",
       outside: outsideAddressesIn(new TextDecoder().decode(bytes)),
@@ -165,17 +145,8 @@ export const pageFiles = (
     };
   };
 
-  const sweep = async (named: ReadonlySet<string>): Promise<void> => {
-    try {
-      if ((await files.kind(under)).kind !== "folder") return;
-      const gone = (await files.list(under)).filter(
-        (path) => !named.has(nameOf(path).replace(/\.html$/, "")),
-      );
-      await Promise.all(gone.map((path) => files.remove(path)));
-    } catch (error) {
-      report("sweeping page files no page names", error);
-    }
-  };
+  const sweep = (named: ReadonlySet<string>): Promise<void> =>
+    kept.sweep(new Set([...named].map(keptAs)));
 
   const filing = serially();
 
@@ -184,12 +155,12 @@ export const pageFiles = (
     keep: (hash, bytes) =>
       filing(async () => {
         if (hexOf(await digest(bytes)) !== hash) return false;
-        await write(hash, bytes);
+        await kept.write(keptAs(hash), bytes);
         return true;
       }),
     forget: (hash) =>
       filing(async () => {
-        if (await holds(hash)) await files.remove(keptAt(hash));
+        if (HASH.test(hash)) await kept.remove(keptAs(hash));
       }),
     sweep: (named) => filing(() => sweep(named)),
     holding: (work) => filing(work),
@@ -207,33 +178,24 @@ export const pageFiles = (
         return { kind: "drawn", answer, outside: taken.outside };
       }),
     piece: async (hash, at) => {
-      const total = HASH.test(hash) ? await files.size(keptAt(hash)) : null;
-      if (total === null) return gone(hash);
-      if (at > total)
-        return {
-          kind: "refused",
-          why: `the page file has ${total} bytes, so no piece starts at ${at}`,
-        };
-      const bytes = await files
-        .readRange(keptAt(hash), at, Math.min(PAGE_PIECE_BYTES, total - at))
-        .catch((error: unknown) => {
-          if (missing(error)) return null;
-          throw error;
-        });
-      if (bytes === null) return gone(hash);
-      return {
-        kind: "piece",
-        piece: { data: Buffer.from(bytes).toString("base64"), total },
-      };
+      const read = HASH.test(hash)
+        ? await kept.piece(keptAs(hash), at)
+        : { kind: "gone" as const };
+      switch (read.kind) {
+        case "piece":
+          return read;
+        case "gone":
+          return gone(hash);
+        case "past":
+          return {
+            kind: "refused",
+            why: `the page file has ${read.total} bytes, so no piece starts at ${at}`,
+          };
+      }
     },
     html: async (hash) => {
-      if (!HASH.test(hash)) return null;
-      try {
-        return new TextDecoder().decode(await files.read(keptAt(hash)));
-      } catch (error) {
-        if (missing(error)) return null;
-        throw error;
-      }
+      const bytes = HASH.test(hash) ? await kept.read(keptAs(hash)) : null;
+      return bytes === null ? null : new TextDecoder().decode(bytes);
     },
   };
 };
