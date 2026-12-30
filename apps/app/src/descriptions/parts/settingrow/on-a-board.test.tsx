@@ -421,9 +421,7 @@ const pickedReviewer = async (
         within(picker).getByRole("button", { name: /Fern Large/ }),
       ),
   );
-  await act(async () =>
-    fireEvent.click(within(picker).getByRole("button", { name: "Save" })),
-  );
+  await act(async () => {});
 };
 
 test("on a board, picking what the reviewer runs on asks first naming Fallbacks and Home, and Cancel writes nothing to Home's Fallbacks", async () => {

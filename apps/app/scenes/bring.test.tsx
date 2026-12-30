@@ -63,9 +63,9 @@ describe("the bring scene on the landing page", () => {
     ).toBeNull();
     for (const name of names) {
       const opener = document.querySelector(
-        `[data-program-row="${name}"] [aria-expanded]:not([aria-haspopup])`,
-      )!;
-      await act(async () => void fireEvent.click(opener));
+        `[data-program="${name}"] [aria-expanded="false"]:not([aria-haspopup])`,
+      );
+      if (opener !== null) await act(async () => void fireEvent.click(opener));
     }
     await waitFor(() =>
       expect(accountRows()).toEqual(["claude/work", "pi/deepseek"]),

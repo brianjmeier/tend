@@ -817,7 +817,7 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
       card.words,
     ]).toEqual([
       refused("denied", notThisGardens("roles.gardener.models")),
-      refused("denied", notThisGardens("Model presets")),
+      refused("denied", notThisGardens("Default models")),
       refused("denied", notThisGardens("no.such")),
       none("pull request"),
       none("databases.checkout"),

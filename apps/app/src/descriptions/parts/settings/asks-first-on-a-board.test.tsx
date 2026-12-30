@@ -334,8 +334,8 @@ test("on the Settings page too, Remove on an account asks first, because Safety 
 test("on a board, Cancel on adding an account keeps the form open with the name typed, and adds nothing", async () => {
   const client = daemon();
   const { view } = await onBoard(client, 'JobSection("models")', null);
-  await chooseForAccount(view.container, "work-pi", "Pi", "Add key tag");
-  fireEvent.change(view.getByRole("textbox", { name: "New Pi key tag name" }), {
+  await chooseForAccount(view.container, "work-pi", "Pi", "Add key");
+  fireEvent.change(view.getByRole("textbox", { name: "New Pi key name" }), {
     target: { value: "night" },
   });
   await press(view.getByRole("button", { name: "Add" }));
@@ -349,7 +349,7 @@ test("on a board, Cancel on adding an account keeps the form open with the name 
     title,
     (
       view.getByRole("textbox", {
-        name: "New Pi key tag name",
+        name: "New Pi key name",
       }) as HTMLInputElement
     ).value,
     asked(client, "accounts.add"),

@@ -54,7 +54,7 @@ type Scope = () => ParentNode | null;
 const pressedOn = (page: Document, clock: Clock, scope: Scope): Pressing => {
   const presses = (): readonly HTMLElement[] => [
     ...(scope()?.querySelectorAll<HTMLElement>(
-      '[role="tab"], [role="treeitem"], button',
+      '[role="tab"], [role="treeitem"], button:not([role="combobox"])',
     ) ?? []),
   ];
   const walked = (

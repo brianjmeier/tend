@@ -1726,7 +1726,10 @@ const heardAfterAChange = async (
   const heard = () =>
     live.program.deliveries().some(({ text }) => text.includes(words));
   expect(
-    await rpcAnswer(live, "tendies.rename", live.app, { tendy: named, name }),
+    await rpcAnswer(live, "tendies.rename", live.app, {
+      tendy: named,
+      name: `Delivery check ${name}`,
+    }),
   ).toMatchObject({ kind: "done" });
   for (let turn = 0; turn < 40 && !heard(); turn += 1)
     await new Promise<void>((resolve) => setTimeout(resolve, 5));
@@ -1859,6 +1862,19 @@ test("a choice at Home that frees a garden leaves the trouble its Tendy has with
       (read) => !JSON.stringify(read).includes("unconfigured"),
     );
     expect(await issue()).toEqual(exited);
+  } finally {
+    await daemon.stop();
+  }
+});
+
+test("following the default is agreed to when the Tendy already follows it", async () => {
+  const daemon = await withLocalSignIns();
+  try {
+    const answer = await rpcAnswer(daemon, "tendy.pick", daemon.app, {
+      tendy: daemon.home,
+      change: { kind: "inherit" },
+    });
+    expect(answer.kind).toBe("done");
   } finally {
     await daemon.stop();
   }

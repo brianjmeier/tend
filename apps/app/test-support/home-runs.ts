@@ -44,5 +44,5 @@ export const HOME_RUNS: readonly ListedSetting[] = [
       on: true,
     },
   ]),
-  kept("models.defaults", "Model presets", { ...NAMED, titledBy: "role" }, []),
+  kept("models.defaults", "Default models", { ...NAMED, titledBy: "role" }, []),
 ];

@@ -540,7 +540,7 @@ describe("garden.about", () => {
     ]).toEqual([true, false, false]);
   });
 
-  test("you says what the Tendy runs on and the account it stands on: one the person added by its name, a key tag as a key tag, the machine's own sign-in in those words, and nothing of an account a build before did not tell", async () => {
+  test("you says what the Tendy runs on and the account it stands on: one the person added by its name, a key as a key, the machine's own sign-in in those words, and nothing of an account a build before did not tell", async () => {
     const g = planted();
     const builder = g.wear("builder");
     const entry = g.roster
@@ -572,7 +572,7 @@ describe("garden.about", () => {
       await told(null),
     ]).toEqual([
       "You run on pi on the account seat one with the model wick-2 at the effort high.",
-      "You run on pi on the key tag team with the model wick-2 at the effort high.",
+      "You run on pi on the key team with the model wick-2 at the effort high.",
       "You run on pi on the machine's own sign-in with the model wick-2 at the effort high.",
       "You run on pi with the model wick-2 at the effort high.",
     ]);

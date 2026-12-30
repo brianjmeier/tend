@@ -129,6 +129,63 @@ describe("BannedModelsEditor", () => {
     ]);
   });
 
+  test("two API keys of one program are told apart by the names they were given", () => {
+    const tag = (name: string) => ({ kind: "tag" as const, name });
+    const pickable: Pickable = {
+      ...PICKABLE,
+      entries: PICKABLE.entries.map((entry) =>
+        entry.name === PI
+          ? { ...entry, accounts: [tag("api.k1"), tag("api.k2")] }
+          : entry,
+      ),
+    };
+    const options = optionsFor(pickable);
+    const keys = ["Team", "Backup"].map((label, at) => ({
+      program: PI,
+      tag: `api.k${at + 1}`,
+      label,
+      endpoint: "",
+    }));
+    render(
+      <BannedModelsEditor
+        items={[
+          {
+            value: {
+              model: "opus",
+              on: { kind: "account", program: PI, credential: tag("api.k2") },
+            },
+            keptAbove: null,
+          },
+        ]}
+        picks={
+          new Map([
+            [
+              "local",
+              {
+                kind: "read",
+                options: {
+                  ...options,
+                  providers: { ...options.providers, keys },
+                },
+                pickable: options.catalog,
+                readFor: new Map(),
+              },
+            ],
+          ])
+        }
+        readOnly={false}
+        write={async () => null}
+      />,
+      { wrapper: Timed },
+    );
+    const page = within(document.body);
+    expect(page.getByText("on pi (Backup)")).toBeTruthy();
+    fireEvent.click(page.getByRole("button", { name: /Add banned model/i }));
+    fireEvent.click(page.getByRole("radio", { name: "Account" }));
+    for (const name of ["Pi · Team", "Pi · Backup"])
+      expect(page.getByRole("button", { name })).toBeTruthy();
+  });
+
   test("removes an existing ban on click", async () => {
     const written: (readonly Json[])[] = [];
     render(

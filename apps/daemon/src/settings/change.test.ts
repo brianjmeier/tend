@@ -214,7 +214,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     ),
     shownOf(
       "models.defaults",
-      "Model presets",
+      "Default models",
       { kind: "list", starts: {}, fields: [], titledBy: "model", shows: [] },
       "it changes the model",
     ),

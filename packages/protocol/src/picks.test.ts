@@ -15,7 +15,7 @@ const PICKED = {
 describe("a pin holds a model choice, or one route picked for the Tendy", () => {
   const pin = PROCEDURES["tendies.pin"].input;
 
-  test("a pin can name just a model, and a pin on a route names its program, the machine's own sign-in or an account home or key tag, its model or null for the program's own, and its effort or null for the model's own", () => {
+  test("a pin can name just a model, and a pin on a route names its program, the machine's own sign-in or an account home or key, its model or null for the program's own, and its effort or null for the model's own", () => {
     const pins = [
       {
         tendy: "t-1",

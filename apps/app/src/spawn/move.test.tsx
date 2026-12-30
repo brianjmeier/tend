@@ -1,3 +1,4 @@
+import { chooseOption, optionsIn } from "../../test-support/select";
 import "../../test-support/dom";
 import { afterEach, expect, test } from "bun:test";
 import {
@@ -53,8 +54,8 @@ test("Move garden… in the palette asks for a new parent above the composer, wi
       .closest(".overflow-y-auto")
       ?.parentElement?.hasAttribute("data-composer-column"),
   ).toBe(true);
-  expect(within(target).queryByRole("option", { name: "Linden" })).toBeNull();
-  fireEvent.change(target, { target: { value: "t-fern" } });
+  expect(await optionsIn(target)).not.toContain("Linden");
+  await chooseOption(target, "Fern");
   expect(callsTo(client, "tendies.move")).toEqual([]);
   fireEvent.change(move.getByRole("textbox", { name: "Why" }), {
     target: { value: "These tasks belong together" },

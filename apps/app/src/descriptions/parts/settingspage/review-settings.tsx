@@ -1,3 +1,4 @@
+import { Select } from "../../../kit/select";
 import { useEffect, useState, type ReactNode } from "react";
 import { byReviewPriority } from "../../../../../../toolkits/reviewers/ownership";
 import { githubProjectOf } from "../../../../../../packages/world/src/github";
@@ -385,9 +386,9 @@ function ReviewPreference({
           onFlip={(next) => commit({ kind: "value", value: next })}
         />
       ) : (
-        <select
+        <Select
           className={FIELD + " max-w-full"}
-          aria-label={label}
+          label={label}
           value={
             home || here
               ? options
@@ -397,33 +398,31 @@ function ReviewPreference({
                   : "off"
               : "follow"
           }
-          onChange={(event) => {
-            const next = event.target.value;
+          options={[
+            ...(home
+              ? []
+              : [
+                  {
+                    value: "follow",
+                    label: follow,
+                    disabled: listed.above.kind === "unheard",
+                  },
+                ]),
+            ...(options
+              ? options.map((o) => ({ value: o.value, label: o.words }))
+              : [
+                  { value: "on", label: "Always on" },
+                  { value: "off", label: "Always off" },
+                ]),
+          ]}
+          onChoose={(next) =>
             commit(
               next === "follow"
                 ? { kind: "default" }
                 : { kind: "value", value: options ? next : next === "on" },
-            );
-          }}
-        >
-          {!home && (
-            <option value="follow" disabled={listed.above.kind === "unheard"}>
-              {follow}
-            </option>
-          )}
-          {options ? (
-            options.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.words}
-              </option>
-            ))
-          ) : (
-            <>
-              <option value="on">Always on</option>
-              <option value="off">Always off</option>
-            </>
-          )}
-        </select>
+            )
+          }
+        />
       )}
       {approval && (
         <Confirm
@@ -770,29 +769,26 @@ export function ReviewSettings({
                   label="Set up or change reviews"
                   sub="Open a garden to choose its repository and review permissions."
                 />
-                <select
+                <Select
                   className={FIELD + " max-w-full"}
-                  aria-label="Set up reviews for a garden"
-                  value=""
-                  onChange={(e) => {
-                    const id = e.target.value;
+                  label="Set up reviews for a garden"
+                  value={null}
+                  placeholder="Open garden settings"
+                  options={[
+                    { value: home, label: "Home" },
+                    ...at.facts.gardens.map((g) => ({
+                      value: g.id,
+                      label: g.name,
+                    })),
+                  ]}
+                  onChoose={(id) => {
                     if (id === home) selectHome(true);
                     else {
                       const g = at.facts.gardens.find((g) => g.id === id);
                       if (g) open(g.id, "pullRequests");
                     }
                   }}
-                >
-                  <option value="" disabled>
-                    Open garden settings
-                  </option>
-                  <option value={home}>Home</option>
-                  {at.facts.gardens.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
             </Group>
           </div>

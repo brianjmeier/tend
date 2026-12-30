@@ -1,5 +1,7 @@
+import type { ApiKey } from "../auth";
 import {
   gated,
+  keyNameOf,
   renderGuidance,
   type Capabilities,
   type Helper,
@@ -8,7 +10,6 @@ import {
   type LaunchPlan,
   type LaunchRefusal,
   type McpServer,
-  type Takes,
 } from "../index";
 import type { Home } from "../home";
 import { onDaemon, type Daemon, type Vars } from "../environment";
@@ -46,8 +47,6 @@ export const HOME: HomeKind = {
     elsewhere: { file: ".claude.json", key: "oauthAccount" },
   },
 };
-
-export const TAKES: Takes = { kind: "home", home: HOME };
 
 export const GATED_FROM = [2, 1, 295] as const;
 
@@ -254,7 +253,6 @@ export const launchEnv = (
     Object.entries(plan.hook?.env ?? {}),
   );
 
-export type ApiConnection = { readonly endpoint: string; readonly key: string };
 const providerVariable = (name: string) =>
   name.startsWith("ANTHROPIC_") ||
   name.startsWith("CLAUDE_CODE_USE_") ||
@@ -262,7 +260,7 @@ const providerVariable = (name: string) =>
   name === "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST";
 export const externallyManaged = (env: Daemon) =>
   Object.keys(env).some((name) => !!env[name] && providerVariable(name));
-export const apiEnvironment = (base: Vars, connection: ApiConnection): Vars => [
+export const apiEnvironment = (base: Vars, connection: ApiKey): Vars => [
   ...base.filter(([name]) => !providerVariable(name)),
   ["ANTHROPIC_BASE_URL", connection.endpoint],
   ["ANTHROPIC_API_KEY", connection.key],
@@ -280,9 +278,9 @@ export const refusal = (
     );
   if (plan.resume?.kind === "fork" && !can.fork)
     return invalid("Claude Code here does not fork");
-  if (plan.route.credential.kind === "tag" && !managed)
+  if (keyNameOf(plan.route.credential) !== null && !managed)
     return invalid(
-      `Claude Code runs on an account home or its own sign-in, not on the key tag ${plan.route.credential.name}`,
+      `Claude Code runs on an account home or its own sign-in, not on the key ${keyNameOf(plan.route.credential)}`,
     );
   return placesRefusal(plan, plan.hook);
 };

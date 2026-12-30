@@ -14,6 +14,10 @@ import {
   type SignInStanding,
   type SignInStarted,
   type SignsIn,
+  type PickedCredential,
+  type ProgramProvider,
+  type ProgramProviders,
+  heldBy,
 } from "../../../../packages/protocol/src/index";
 import {
   shownNamesOf,
@@ -27,6 +31,7 @@ import {
 } from "../../../../packages/programs/src/home";
 import {
   CredentialName,
+  keyNameOf,
   type Credential,
   type HomeKind,
   type Takes,
@@ -35,10 +40,10 @@ import { done, refused } from "../../../../packages/tend/src/answers";
 import type { World } from "../../../../packages/world/src/index";
 import type { DaemonScope } from "../scope/daemon-runtime";
 import type { Report } from "../scope/task";
-import { parseReset, sameAccount, type Account } from "./ledger";
+import { parseReset, sameAccount, SIGNED_OUT, type Account } from "./ledger";
 import type { Added, Models } from "./index";
 import { signIns, type Signing } from "./sign-in";
-import { publicKeys } from "./providers";
+import { publicKeys, signInOf } from "./providers";
 
 export type AccountsOptions = {
   readonly world: Pick<World, "files" | "env" | "clock" | "processes">;
@@ -56,6 +61,9 @@ export type AccountsOptions = {
     | "signedIn"
     | "mark"
   >;
+  readonly signIns: (
+    program: ProgramName,
+  ) => readonly Omit<ProgramProvider, "spent">[];
   readonly scope: DaemonScope;
   readonly report: Report;
   readonly key: () => string;
@@ -63,12 +71,13 @@ export type AccountsOptions = {
 
 export type Accounts = {
   list(): Promise<readonly ProgramAccounts[]>;
+  providers(program: ProgramName): ProgramProviders;
   retryable(): readonly RetryOffer[];
   add(program: ProgramName, name: string): Promise<Answer>;
   remove(program: ProgramName, name: string): Promise<Answer>;
   retry(
     program: ProgramName,
-    account: SignInAccount,
+    account: PickedCredential,
     spent: QuotaSnapshot,
   ): Promise<Answer>;
   schedule(
@@ -111,7 +120,8 @@ export const accounts = (options: AccountsOptions): Accounts => {
 
   const entryOf = (program: ProgramName): ProgramEntry | null =>
     programs().find((entry) => entry.name === program) ?? null;
-  const takesOf = (entry: ProgramEntry): Takes => adapters[entry.kind].takes;
+  const takesOf = (entry: ProgramEntry): Takes =>
+    adapters[entry.kind].auth.takes;
 
   const exists = async (path: string): Promise<boolean> =>
     (await world.files.kind(path)).kind !== "missing";
@@ -160,14 +170,10 @@ export const accounts = (options: AccountsOptions): Accounts => {
             reason: snapshot.reason,
           };
     const credential = account.credential;
-    if (credential.kind === "own") return { kind: "own", spent };
-    if (credential.kind === "tag")
-      return {
-        kind: "tag",
-        name: credential.name,
-        reset: resetOf(account),
-        spent,
-      };
+    const key = keyNameOf(credential);
+    if (key !== null)
+      return { kind: "tag", name: key, reset: resetOf(account), spent };
+    if (credential.kind !== "home") return { kind: "own", spent };
     const home = accountHome(homes, account.program, credential.name);
     if (takes.kind !== "home")
       return {
@@ -188,13 +194,48 @@ export const accounts = (options: AccountsOptions): Accounts => {
       .map((setup) => setup.account);
     return [{ program: entry.name, credential: { kind: "own" } }, ...added];
   };
+  const providers: Accounts["providers"] = (program) => {
+    const entry = entryOf(program);
+    const keys = entry === null ? null : adapters[entry.kind].auth.keys;
+    return {
+      keys: keys?.taken ?? null,
+      named: models.accounts().flatMap(({ account, api }) => {
+        const tag = keyNameOf(account.credential);
+        return account.program === program && tag !== null
+          ? [
+              {
+                tag,
+                provider: api?.provider ?? null,
+                spent: models.spent(account),
+              },
+            ]
+          : [];
+      }),
+      providers: options.signIns(program).flatMap((one) => {
+        const account = signInOf(program, one.id);
+        return account === null
+          ? []
+          : [{ ...one, spent: models.spent(account) }];
+      }),
+    };
+  };
+  const startsSignIn = (program: ProgramName): boolean => {
+    const entry = entryOf(program);
+    const takes = entry === null ? null : takesOf(entry);
+    return takes?.kind === "home" && takes.home.signIn !== null;
+  };
+  const signsBackIn = ({ program, credential }: Account): boolean => {
+    const { kind } = heldBy(credential);
+    return (kind === "program" || kind === "folder") && startsSignIn(program);
+  };
   const retryable = (): readonly RetryOffer[] =>
     programs()
       .flatMap(accountsOf)
       .flatMap(({ program, credential }) => {
-        if (credential.kind === "tag") return [];
         const spent = models.spent({ program, credential });
-        return spent !== null && retryableQuota(spent)
+        return (credential.kind === "own" || credential.kind === "home") &&
+          spent !== null &&
+          (retryableQuota(spent) || !signsBackIn({ program, credential }))
           ? [{ program, account: credential, spent }]
           : [];
       });
@@ -203,8 +244,7 @@ export const accounts = (options: AccountsOptions): Accounts => {
     const rows = await Promise.all(
       accountsOf(entry).map((account) => rowOf(account, takes)),
     );
-    const signsIn: SignsIn =
-      takes.kind === "home" && takes.home.signIn !== null ? "here" : "none";
+    const signsIn: SignsIn = startsSignIn(entry.name) ? "here" : "none";
     const keys = publicKeys(models.accounts()).filter(
       (k) => k.program === entry.name,
     );
@@ -254,16 +294,18 @@ export const accounts = (options: AccountsOptions): Accounts => {
     if (takes.kind === "none")
       return refused(
         "invalid",
-        `${program} takes no accounts: it runs on its own sign-in.`,
+        adapters[entry.kind].auth.keys === null
+          ? `${program} takes no accounts: it runs on its own sign-in.`
+          : `${program} takes no accounts. Add an API key instead.`,
       );
     const wrong = nameRefusal(name);
     if (wrong !== null) return refused("invalid", wrong);
     const credential: Added = {
-      kind: takes.kind,
+      kind: "home",
       name: CredentialName.spelled(name),
     };
     const answer = await models.addAccount(program, credential);
-    if (answer.kind !== "done" || takes.kind !== "home") return answer;
+    if (answer.kind !== "done") return answer;
     const prepared = await prepareHome(
       takes.home,
       program,
@@ -298,11 +340,21 @@ export const accounts = (options: AccountsOptions): Accounts => {
         "invalid",
         `This machine lists no program named ${program}.`,
       );
-    const found =
-      target.kind === "own"
-        ? ({ kind: "found", account: { program, credential: target } } as const)
-        : named(program, target.name);
+    const held = heldBy(target);
+    const itsOwn =
+      held.kind === "signIn"
+        ? signInOf(program, held.provider)
+        : target.kind === "own"
+          ? { program, credential: target }
+          : null;
+    const found = itsOwn
+      ? ({ kind: "found", account: itsOwn } as const)
+      : named(program, target.kind === "own" ? "" : target.name);
     if (found.kind === "refused") return refused("invalid", found.why);
+    if (spent.window === SIGNED_OUT && !signsBackIn(found.account)) {
+      await models.signedIn(found.account);
+      return done("retrying", spent.window);
+    }
     if (
       found.account.credential.kind !== target.kind ||
       !(await models.retryQuota(found.account, spent))
@@ -415,6 +467,7 @@ export const accounts = (options: AccountsOptions): Accounts => {
 
   return {
     list: () => Promise.all(programs().map(listOne)),
+    providers,
     retryable,
     add,
     remove,

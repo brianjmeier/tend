@@ -1,3 +1,4 @@
+import { chooseOption, optionsIn } from "../../test-support/select";
 import { reviewerFixture } from "../../../../packages/view/src/fake";
 import { providerReply } from "../../test-support/providers";
 import "../../test-support/dom";
@@ -524,7 +525,7 @@ describe("Settings opened from the frame", () => {
     ]).toEqual(["safety", "Safety and permissions"]);
   });
 
-  test("searching for Model presets finds the model row and Escape restores all rows with focus still in search", async () => {
+  test("searching for Default models finds the model row and Escape restores all rows with focus still in search", async () => {
     pageOn(fixture(), SETTINGS);
     await settingsFromTheFoot();
     await waitFor(() => expect(row("models.defaults")).toBeDefined());
@@ -532,10 +533,10 @@ describe("Settings opened from the frame", () => {
       name: "Search settings",
     });
     field.focus();
-    fireEvent.change(field, { target: { value: "model presets" } });
+    fireEvent.change(field, { target: { value: "default models" } });
     expect(
       within(panel()).getByRole("button", {
-        name: /Model presets.*Programs and models/,
+        name: /Default models.*Programs and models/,
       }),
     ).toBeTruthy();
     await act(async () => void fireEvent.keyDown(field, { key: "Escape" }));
@@ -545,9 +546,9 @@ describe("Settings opened from the frame", () => {
     ]).toEqual([true, HOME_RUNS.map((one) => one.setting.id).sort()]);
   });
 
-  test("Jump opens the model presets row", async () => {
+  test("Jump opens the default models row", async () => {
     const { scroll } = pageOn(fixture(), SETTINGS);
-    await jumpedTo("model presets");
+    await jumpedTo("default models");
     await waitFor(() => expect(row("models.defaults")).toBeDefined());
     act(() => scroll.resize());
     await waitFor(() =>
@@ -690,11 +691,10 @@ describe("Settings opened from the frame", () => {
     ).toBe("gardens");
     expect(gardenShown(WILLOW)).toBeNull();
     expect(
-      (
-        within(panel()).getByRole("combobox", {
-          name: "Garden",
-        }) as HTMLSelectElement
-      ).value,
+      within(panel())
+        .getByRole("combobox", { name: "Garden" })
+        .querySelector("[data-select-value]")
+        ?.getAttribute("data-select-value"),
     ).toBe(MOSS);
   });
 
@@ -782,9 +782,9 @@ describe("what Settings keeps while it is open and when it opens again", () => {
     const program = await waitFor(() =>
       panel().querySelector<HTMLElement>('[data-account-program="work-pi"]')!,
     );
-    await chooseForAccount(panel(), "work-pi", "Pi", "Add key tag");
+    await chooseForAccount(panel(), "work-pi", "Pi", "Add key");
     fireEvent.change(
-      within(program).getByRole("textbox", { name: "New Pi key tag name" }),
+      within(program).getByRole("textbox", { name: "New Pi key name" }),
       { target: { value: "night-shift" } },
     );
     await act(
@@ -793,10 +793,41 @@ describe("what Settings keeps while it is open and when it opens again", () => {
     expect(
       (
         within(program).getByRole("textbox", {
-          name: "New Pi key tag name",
+          name: "New Pi key name",
         }) as HTMLInputElement
       ).value,
     ).toBe("night-shift");
+  });
+
+  test("an API key for a program on this computer is added from its menu in Settings, and is gone from the page once kept", async () => {
+    const { callsTo } = pageOn(fixture(), {
+      ...SETTINGS,
+      "accounts.providers": () =>
+        answered({
+          keys: { kind: "known" },
+          providers: [{ id: "litellm", how: "key", models: 40, spent: null }],
+          named: [],
+        }),
+      "accounts.addKey": () =>
+        answered({ kind: "done", done: { added: "api.k1" } }),
+    });
+    await settingsFromTheFoot();
+    await rail("Programs and models");
+    await chooseForAccount(panel(), "work-pi", "Pi", "Add API key");
+    fireEvent.change(within(panel()).getByLabelText("API key value"), {
+      target: { value: "example-private" },
+    });
+    await press(within(panel()).getByRole("button", { name: "Keep" }));
+    expect(callsTo("accounts.addKey")).toEqual([
+      expect.objectContaining({
+        program: "work-pi",
+        provider: "litellm",
+        name: "LiteLLM 2",
+        key: "example-private",
+      }),
+    ]);
+    expect(within(panel()).queryByLabelText("API key value")).toBeNull();
+    expect(panel().textContent).not.toContain("example-private");
   });
 
   test("Cancel in a list's opened item closes it, sends nothing, and puts focus back on the item that opened it", async () => {
@@ -2904,9 +2935,9 @@ describe("Settings by topic", () => {
     const name = "Choose whether these beds get watered";
     const home = await within(panel()).findByRole("switch", { name });
     expect(home.getAttribute("aria-description")).toBe(words);
-    fireEvent.change(
+    await chooseOption(
       within(panel()).getByRole("combobox", { name: "Garden" }),
-      { target: { value: MOSS } },
+      "Moss",
     );
     const garden = await within(panel()).findByRole("combobox", { name });
     expect(garden.getAttribute("aria-description")).toBe(words);
@@ -3061,9 +3092,9 @@ describe("Settings by topic", () => {
     expect(
       view.getAllByRole("radiogroup", { name: /^Safety on / }),
     ).toHaveLength(2);
-    expect(
-      view.getByRole("option", { name: "Machine defaults" }),
-    ).toBeDefined();
+    expect(view.getByRole("combobox", { name: "Garden" }).textContent).toBe(
+      "Machine defaults",
+    );
     expect(view.queryByText(/Gardens and roles/)).toBeNull();
     await press(
       within(remote).getByRole("radio", { name: "Lets every call through" }),
@@ -3084,9 +3115,7 @@ describe("Settings by topic", () => {
     ]);
     expect(callsTo("settings.changeHere")).toHaveLength(0);
     expect(callsTo("settings.change")).toHaveLength(0);
-    fireEvent.change(view.getByRole("combobox", { name: "Garden" }), {
-      target: { value: MOSS },
-    });
+    await chooseOption(view.getByRole("combobox", { name: "Garden" }), "Moss");
     await view.findByRole("button", { name: "See machine defaults" });
   });
 
@@ -3248,10 +3277,10 @@ describe("Settings by topic", () => {
     const choice = await here.findByRole("combobox", {
       name: "Live progress on GitHub",
     });
-    expect((choice as HTMLSelectElement).value).toBe("on");
-    expect(choice.textContent).toContain("Follow Home");
+    expect(choice.textContent).toBe("Always on");
+    expect((await optionsIn(choice)).join()).toContain("Follow Home");
     expect(callsTo("settings.change")).toHaveLength(0);
-    fireEvent.change(choice, { target: { value: "off" } });
+    await chooseOption(choice, "Always off");
     await waitFor(() => expect(callsTo("settings.change")).toHaveLength(1));
     expect(callsTo("settings.change")[0]).toMatchObject({
       garden: MOSS,
@@ -3889,9 +3918,9 @@ describe("Review settings in the frame", () => {
   });
   test("a shared guardian change previews the affected gardens and respects an explicit Off", async () => {
     const { page, writes } = await open(null);
-    fireEvent.change(
+    await chooseOption(
       page.getByRole("combobox", { name: "Ask guardians to review" }),
-      { target: { value: "show" } },
+      "Show",
     );
     const sheet = within(document.body).getByRole("alertdialog");
     expect(sheet.textContent).toContain("Uses this default · Moss");
@@ -3914,7 +3943,7 @@ describe("Review settings in the frame", () => {
       name: "Ask guardians to review",
     });
     expect(field.textContent).toContain("Follow Home");
-    fireEvent.change(field, { target: { value: "off" } });
+    await chooseOption(field, "Off");
     await waitFor(() =>
       expect(writes()).toEqual([
         {
@@ -3952,10 +3981,13 @@ describe("Review settings in the frame", () => {
     await press(within(sheet).getByRole("button", { name: "Cancel" }));
     expect(writes()).toHaveLength(0);
     await press(moss);
-    fireEvent.change(
-      await page.findByRole("combobox", { name: "Live progress on GitHub" }),
-      { target: { value: "follow" } },
-    );
+    const following = await page.findByRole("combobox", {
+      name: "Live progress on GitHub",
+    });
+    const follow = (await optionsIn(following)).find((one) =>
+      one.startsWith("Follow Home"),
+    )!;
+    await chooseOption(following, follow);
     await waitFor(() =>
       expect(writes()).toEqual([
         {

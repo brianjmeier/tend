@@ -1261,14 +1261,22 @@
     },
     "accounts.addKey": {
       "input": {
-        "struct": {
-          "machine": "text",
-          "program": {
-            "id": "ProgramName"
-          },
-          "name": "text",
-          "key": "text",
-          "endpoint": "text"
+        "filledSince": {
+          "provider": null
+        },
+        "of": {
+          "struct": {
+            "machine": "text",
+            "program": {
+              "id": "ProgramName"
+            },
+            "provider": {
+              "nullable": "text"
+            },
+            "name": "text",
+            "key": "text",
+            "endpoint": "text"
+          }
         }
       },
       "answer": {
@@ -1608,6 +1616,80 @@
         }
       }
     },
+    "accounts.providers": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "program": {
+            "id": "ProgramName"
+          }
+        }
+      },
+      "answer": {
+        "struct": {
+          "keys": {
+            "nullable": {
+              "union": {
+                "asked": {
+                  "name": "text",
+                  "address": "text"
+                },
+                "known": {}
+              }
+            }
+          },
+          "providers": {
+            "list": {
+              "struct": {
+                "id": "text",
+                "how": {
+                  "words": ["key", "signIn", "unknown"]
+                },
+                "models": "whole",
+                "spent": {
+                  "nullable": {
+                    "struct": {
+                      "window": "text",
+                      "until": {
+                        "nullable": "at"
+                      },
+                      "reason": {
+                        "nullable": "text"
+                      },
+                      "occurrence": "whole"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "named": {
+            "list": {
+              "struct": {
+                "tag": "text",
+                "provider": {
+                  "nullable": "text"
+                },
+                "spent": {
+                  "nullable": {
+                    "struct": {
+                      "window": "text",
+                      "until": {
+                        "nullable": "at"
+                      },
+                      "reason": {
+                        "nullable": "text"
+                      },
+                      "occurrence": "whole"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "accounts.remove": {
       "input": {
         "struct": {
@@ -1633,6 +1715,9 @@
             "union": {
               "own": {},
               "home": {
+                "name": "text"
+              },
+              "tag": {
                 "name": "text"
               }
             }

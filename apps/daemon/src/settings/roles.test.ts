@@ -10,7 +10,7 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { UNSAID } from "../../../../packages/programs/src/models";
 
-test("settings.read includes the provider-specific release, deployment and current evidence needed for a match proposal", () => {
+test("settings.read includes the provider-specific release, deployment, who serves it in which region and the current evidence needed for a match proposal", () => {
   const program = ProgramName.spelled("claude-code");
   const account = { program, credential: { kind: "own" as const } };
   const offer = {
@@ -21,13 +21,19 @@ test("settings.read includes the provider-specific release, deployment and curre
     efforts: [],
     defaultEffort: null,
   };
+  const routed = {
+    ...offer,
+    id: ModelId.spelled("litellm/fireworks/global/kimi-k3"),
+    name: "Kimi K3",
+    preferred: false,
+  };
   const c = {
     account,
     instance: null,
     billing: "subscription" as const,
     defaultAllowed: true,
     lockable: true,
-    offers: [offer],
+    offers: [offer, routed],
   };
   const options: ModelOptions = {
     machine: "local",
@@ -74,8 +80,10 @@ test("settings.read includes the provider-specific release, deployment and curre
             id: "claude-opus-4-6",
             offer: "opus",
             provider: providerId("local", c),
+            servedBy: null,
             evidence: expect.any(String),
           },
+          { offer: routed.id, servedBy: "Fireworks · Global" },
         ],
       },
     ],

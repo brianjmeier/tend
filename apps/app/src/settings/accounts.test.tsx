@@ -1,3 +1,4 @@
+import { chooseOption } from "../../test-support/select";
 import { openMenu, ringOf } from "../../test-support/dom";
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -22,6 +23,7 @@ import {
   type Answer,
   type DailyReset,
   type ProgramAccounts,
+  type QuotaSnapshot,
   type SignInAccount,
   type SignInStanding,
   type SignInStarted,
@@ -167,6 +169,8 @@ const kept = (start: readonly ProgramAccounts[], signing: Signing) => {
   const calls: AccountCalls = {
     list: async () => held,
     retryable: async () => [],
+    providers: async () => ({ keys: null, providers: [], named: [] }),
+    addKey: async () => refused("This test adds no key."),
     add: async (program, name) => {
       sent.push(`add ${program} ${name}`);
       if (!NAME.test(name))
@@ -348,8 +352,8 @@ describe("a machine's accounts", () => {
         { now: NOW, viewer: TEST_VIEWER },
       ),
     ]).toEqual([
-      "spend-limit limit · no end known",
-      "five-hour window · no end known",
+      "spend-limit limit · no reset time given",
+      "five-hour window · no reset time given",
     ]);
   });
 
@@ -369,12 +373,12 @@ describe("a machine's accounts", () => {
     expect([
       rowsOf("claude-code"),
       opener("claude-code")?.getAttribute("aria-expanded"),
-    ]).toEqual([["night | account | signed out"], "true"]);
+    ]).toEqual([["night | Account | signed out"], "true"]);
     await press(opener("claude-code")!);
     expect(rowsOf("claude-code")).toEqual([]);
   });
 
-  test("a program whose accounts are all fine says signed in, or ready for key tags, in the fine tone; two that need you are counted", async () => {
+  test("a program whose accounts are all fine says signed in, one with keys alone claims nothing, and two that need you are counted", async () => {
     const fine: readonly ProgramAccounts[] = [
       {
         ...STARTING[0]!,
@@ -391,6 +395,14 @@ describe("a machine's accounts", () => {
       },
       {
         ...STARTING[1]!,
+        keys: [
+          {
+            program: STARTING[1]!.program,
+            tag: "team",
+            label: "team",
+            endpoint: "https://proxy.example.com/v1",
+          },
+        ],
         accounts: [
           { kind: "own", spent: null },
           { kind: "tag", name: "team", reset: null, spent: null },
@@ -425,7 +437,7 @@ describe("a machine's accounts", () => {
     ];
     expect([status("claude-code"), status("work-pi"), status("two")]).toEqual([
       ["signed in", "fine"],
-      ["ready", "fine"],
+      [undefined, undefined],
       ["2 signed out", "waits"],
     ]);
   });
@@ -527,23 +539,23 @@ describe("a machine's accounts", () => {
     );
   });
 
-  test("opened, a home is its name and its state, a key tag says so with its daily reset, a spent one what it is under, and the machine's own sign-in shows only once it needs you", async () => {
+  test("opened, a home is its name and its state, a key says so with its daily reset, a spent one what it is under, and the machine's own sign-in shows only once it needs you", async () => {
     await shown(kept(STARTING, NO_SIGN_IN).calls);
     expect([
       rowsOf("claude-code"),
       rowsOf("work-pi"),
       rowsOf("opencode"),
     ]).toEqual([
-      ["night | account | signed out"],
+      ["night | Account | signed out"],
       [
-        "team | key tag · resets daily 09:00 Europe/Berlin",
-        "spare | key tag · budget · frees at 11:00 AM | budget exceeded",
+        "team | Key · resets daily 09:00 Europe/Berlin",
+        "spare | Key · budget · frees at 11:00 AM | budget exceeded",
       ],
       [],
     ]);
   });
 
-  test("a program that takes a home offers Add account in its ⋯, one that takes a key tag Add key tag, and one that takes none has no ⋯", async () => {
+  test("a program that takes a home offers Add account in its ⋯, one that takes a key Add key, and one that takes none has no ⋯", async () => {
     const view = await shown(kept(STARTING, NO_SIGN_IN).calls);
     const items = async (name: string, shown: string) =>
       [
@@ -558,7 +570,7 @@ describe("a machine's accounts", () => {
       await items("claude-code", "Claude Code"),
       await items("work-pi", "Pi"),
       within(program("opencode")).queryByRole("button", { name: /^More for/ }),
-    ]).toEqual([["Add account"], ["Add key tag"], null]);
+    ]).toEqual([["Add account"], ["Add key"], null]);
     expect(view.queryByRole("button", { name: /^Add/ })).toBeNull();
   });
 
@@ -567,12 +579,12 @@ describe("a machine's accounts", () => {
     await chosen(
       program("work-pi").querySelector("[data-program-row]") as HTMLElement,
       "Pi",
-      "Add key tag",
+      "Add key",
     );
     expect(
       ringOf(
         within(program("work-pi")).getByRole("textbox", {
-          name: "New Pi key tag name",
+          name: "New Pi key name",
         }),
       ),
     ).toEqual([[], false]);
@@ -584,21 +596,21 @@ describe("a machine's accounts", () => {
     const head = program("work-pi").querySelector(
       "[data-program-row]",
     ) as HTMLElement;
-    await chosen(head, "Pi", "Add key tag");
+    await chosen(head, "Pi", "Add key");
     const field = within(program("work-pi")).getByRole("textbox", {
-      name: "New Pi key tag name",
+      name: "New Pi key name",
     });
     expect(opener("work-pi")?.getAttribute("aria-expanded")).toBe("true");
     await key(field, "Escape");
     expect(within(program("work-pi")).queryByRole("textbox")).toBeNull();
-    await chosen(head, "Pi", "Add key tag");
+    await chosen(head, "Pi", "Add key");
     const again = within(program("work-pi")).getByRole("textbox", {
-      name: "New Pi key tag name",
+      name: "New Pi key name",
     });
     fireEvent.change(again, { target: { value: "night-shift" } });
     await key(again, "Enter");
     await waitFor(() =>
-      expect(rowsOf("work-pi").at(-1)).toBe("night-shift | key tag"),
+      expect(rowsOf("work-pi").at(-1)).toBe("night-shift | Key"),
     );
     expect([
       fake.sent,
@@ -694,7 +706,7 @@ describe("a machine's accounts", () => {
     expect(fake.sent).toEqual(["remove claude-code night"]);
   });
 
-  test("a key tag's daily reset opens from its ⋯ with its time and zone, Save sets it, No daily reset clears it, the time is picked as a time of day and the zone from the platform's zones, never typed", async () => {
+  test("a key's daily reset opens from its ⋯ with its time and zone, Save sets it, No daily reset clears it, the time is picked as a time of day and the zone from the platform's zones, never typed", async () => {
     const fake = kept(STARTING, NO_SIGN_IN);
     await shown(fake.calls);
     await chosen(rowOf("work-pi", "spare"), "spare", "Set daily reset");
@@ -733,7 +745,7 @@ describe("a machine's accounts", () => {
     await press(panel.getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(rowsOf("work-pi")[1]).toBe(
-        "spare | key tag · resets daily 06:30 Asia/Tokyo · budget · frees at 11:00 AM | budget exceeded",
+        "spare | Key · resets daily 06:30 Asia/Tokyo · budget · frees at 11:00 AM | budget exceeded",
       ),
     );
     await chosen(
@@ -748,14 +760,14 @@ describe("a machine's accounts", () => {
         ) as HTMLElement,
       ).getByRole("button", { name: "No daily reset" }),
     );
-    await waitFor(() => expect(rowsOf("work-pi")[0]).toBe("team | key tag"));
+    await waitFor(() => expect(rowsOf("work-pi")[0]).toBe("team | Key"));
     expect(fake.sent).toEqual([
       "schedule work-pi spare 06:30 Asia/Tokyo",
       "schedule work-pi team none",
     ]);
   });
 
-  test("Retry account removes both copies of a saved weekly limit without a turn", async () => {
+  test("Try again now removes both copies of a saved weekly limit without a turn", async () => {
     const reason = "You've hit your weekly limit";
     const rows: readonly ProgramAccounts[] = [
       {
@@ -791,9 +803,13 @@ describe("a machine's accounts", () => {
       clock,
     );
     expect(view.getAllByText(reason)).toHaveLength(2);
-    await chosen(rowOf(CLAUDE, "night"), "night", "Retry account");
+    await press(
+      within(rowOf(CLAUDE, "night")).getByRole("button", {
+        name: "Try again now",
+      }),
+    );
     expect(view.queryByText(reason)).toBeNull();
-    expect(rowsOf(CLAUDE)).toEqual(["night | account | signed in"]);
+    expect(rowsOf(CLAUDE)).toEqual(["night | Account | signed in"]);
     change(CLAUDE, () => rows[0]!.accounts);
     await act(async () => void clock.advance(60_000));
     expect(view.getAllByText(reason)).toHaveLength(2);
@@ -824,7 +840,9 @@ describe("a machine's accounts", () => {
     expect(view.getAllByText(reason)).toHaveLength(2);
     const menu = await menuOf(rowOf(CLAUDE, "night"), "night");
     expect(
-      within(menu).queryByRole("menuitem", { name: "Retry account" }),
+      within(rowOf(CLAUDE, "night")).queryByRole("button", {
+        name: "Try again now",
+      }),
     ).toBeNull();
     expect(within(menu).getByRole("menuitem", { name: "Remove" })).toBeTruthy();
   });
@@ -854,7 +872,7 @@ describe("a machine's accounts", () => {
     await act(async () => void clock.advance(60_000));
     expect([programRowOf(CLAUDE), rowsOf(CLAUDE)]).toEqual([
       "Claude Code | night | signed in",
-      ["night | account | signed in"],
+      ["night | Account | signed in"],
     ]);
   });
 
@@ -862,8 +880,8 @@ describe("a machine's accounts", () => {
     const clock = manualClock(Date.parse("2026-01-05T11:00:00.000Z"));
     await shownOn(kept(STARTING, NO_SIGN_IN).calls, clock);
     expect([programRowOf(PI), rowsOf(PI)[1]]).toEqual([
-      "Pi | team · spare | ready",
-      "spare | key tag",
+      "Pi | team · spare",
+      "spare | Key",
     ]);
   });
 
@@ -1064,7 +1082,7 @@ const waited = async (clock: ManualClock): Promise<void> =>
   act(async () => clock.advance(2_000));
 
 describe("an account signs in from its row", () => {
-  test("a signed-out account, one that reads unknown and a signed-out own sign-in offer Sign in; one signed in, a key tag and a program with no sign-in offer none", async () => {
+  test("a signed-out account, one that reads unknown and a signed-out own sign-in offer Sign in; one signed in, a key and a program with no sign-in offer none", async () => {
     await shown(kept(SIGNING_IN, NO_SIGN_IN).calls);
     const offered = [
       ["claude-code", "own"],
@@ -1127,7 +1145,7 @@ describe("an account signs in from its row", () => {
     });
     await press(panel.getByRole("button", { name: "Finish signing in" }));
     await waitFor(() =>
-      expect(rowsOf("claude-code")[1]).toBe("night | account | signed in"),
+      expect(rowsOf("claude-code")[1]).toBe("night | Account | signed in"),
     );
     expect([
       fake.sent,
@@ -1242,7 +1260,7 @@ describe("an account signs in from its row", () => {
     finished = true;
     await waited(clock);
     await waitFor(() =>
-      expect(rowsOf("work-device")[0]).toBe("box | account | signed in"),
+      expect(rowsOf("work-device")[0]).toBe("box | Account | signed in"),
     );
     expect(panel.queryByRole("link")).toBeNull();
   });
@@ -1499,8 +1517,17 @@ test("a local API key is submitted once and only the label and endpoint return i
   const inputs: string[] = [];
   const calls: AccountCalls = {
     ...backing.calls,
-    addKey: async (program, name, key, endpoint) => {
-      inputs.push([program, name, key, endpoint].join("|"));
+    providers: async () => ({
+      keys: {
+        kind: "asked",
+        name: "Anthropic API",
+        address: "https://api.anthropic.com",
+      },
+      providers: [],
+      named: [],
+    }),
+    addKey: async (...given) => {
+      inputs.push(given.map(String).join("|"));
       return done("added");
     },
   };
@@ -1518,19 +1545,149 @@ test("a local API key is submitted once and only the label and endpoint return i
       </TimersContext.Provider>
     </WordsContext.Provider>,
   );
-  const add = await view.findByRole("button", { name: "Add API key" });
-  fireEvent.click(add);
+  await waitFor(() => expect(program("claude-code")).not.toBeNull());
+  await chosen(
+    program("claude-code").querySelector("[data-program-row]") as HTMLElement,
+    "Claude Code",
+    "Add API key",
+  );
   const change = (label: string, value: string) =>
     fireEvent.change(view.getByLabelText(label), { target: { value } });
-  change("Provider name", "EU West");
-  change("Endpoint", "https://eu.example.com");
+  change("Name", "EU West");
+  change("Address", "https://eu.example.com");
   change("API key value", "example-private");
   await act(async () => {
     fireEvent.click(view.getByRole("button", { name: "Keep" }));
   });
   expect(inputs).toEqual([
-    "claude-code|EU West|example-private|https://eu.example.com",
+    "claude-code|EU West|example-private|https://eu.example.com|null",
   ]);
   expect(view.queryByLabelText("API key value")).toBeNull();
   expect(view.container.textContent).not.toContain("example-private");
+});
+
+test("each provider Pi is signed in to says how and how many models, one at its limit can be tried again, and a saved name is a key", async () => {
+  const [, pi] = STARTING;
+  const spent: QuotaSnapshot = {
+    window: "quota",
+    until: null,
+    reason: "usage limit reached",
+    occurrence: 3,
+  };
+  const retried: unknown[] = [];
+  const view = await shown({
+    ...kept(STARTING, NO_SIGN_IN).calls,
+    list: async () => [
+      {
+        ...pi!,
+        accounts: [{ kind: "tag", name: "base", reset: null, spent: null }],
+      },
+    ],
+    providers: async () => ({
+      keys: null,
+      named: [],
+      providers: [
+        { id: "openai-codex", how: "signIn", models: 9, spent },
+        { id: "litellm", how: "key", models: 1, spent: null },
+      ],
+    }),
+    retry: async (...asked) => {
+      retried.push(asked);
+      return done("retrying");
+    },
+  });
+  expect(
+    [...document.querySelectorAll("[data-account-row] [data-row-sub]")].map(
+      (sub) => sub.textContent,
+    ),
+  ).toEqual([
+    "Signed in · 9 models · quota limit · no reset time given",
+    "API key · 1 model",
+    "Key",
+  ]);
+  await press(view.getByRole("button", { name: "Try again now" }));
+  expect(retried).toEqual([
+    [pi!.program, { kind: "tag", name: "signin.openai-codex" }, spent],
+  ]);
+});
+
+test("a key for Pi names its provider and asks for no address, and is listed with the provider it is for", async () => {
+  const [, pi] = STARTING;
+  const inputs: unknown[][] = [];
+  const keyed = { program: pi!.program, tag: "api.k1", label: "LiteLLM 2" };
+  const calls: AccountCalls = {
+    ...kept(STARTING, NO_SIGN_IN).calls,
+    list: async () => [
+      {
+        ...pi!,
+        takes: "none",
+        ...(inputs.length === 0
+          ? {}
+          : { keys: [{ ...keyed, endpoint: "https://proxy.example.com/v1" }] }),
+        accounts:
+          inputs.length === 0
+            ? []
+            : [{ kind: "tag", name: "api.k1", reset: null, spent: null }],
+      },
+    ],
+    providers: async () => ({
+      keys: { kind: "known" },
+      named:
+        inputs.length === 0
+          ? []
+          : [{ tag: "api.k1", provider: "litellm", spent: null }],
+      providers: [
+        { id: "openai-codex", how: "signIn", models: 9, spent: null },
+        { id: "litellm", how: "key", models: 40, spent: null },
+      ],
+    }),
+    addKey: async (...given) => {
+      inputs.push(given);
+      return done("added");
+    },
+  };
+  const shownAt = (where: "here" | "away") =>
+    render(
+      <WordsContext.Provider value={WORDS}>
+        <TimersContext.Provider value={manualClock(0)}>
+          <AccountsSection
+            calls={calls}
+            machine="local"
+            on={null}
+            where={
+              where === "here"
+                ? { kind: "here" }
+                : { kind: "away", name: "box" }
+            }
+            now={NOW}
+            viewer={TEST_VIEWER}
+          />
+        </TimersContext.Provider>
+      </WordsContext.Provider>,
+    );
+  const head = () =>
+    program("work-pi").querySelector("[data-program-row]") as HTMLElement;
+  const away = shownAt("away");
+  await waitFor(() => expect(program("work-pi")).not.toBeNull());
+  const menu = await menuOf(head(), "Pi");
+  expect(menu.textContent).toBe("Add an API key on box itself.");
+  away.unmount();
+  const view = shownAt("here");
+  await waitFor(() => expect(program("work-pi")).not.toBeNull());
+  await chosen(head(), "Pi", "Add API key");
+  expect(view.queryByLabelText("Address")).toBeNull();
+  await chooseOption(
+    view.getByRole("combobox", { name: "Provider" }),
+    "LiteLLM",
+  );
+  fireEvent.change(view.getByLabelText("API key value"), {
+    target: { value: "example-private" },
+  });
+  await press(view.getByRole("button", { name: "Keep" }));
+  expect(inputs).toEqual([
+    ["work-pi", "LiteLLM 2", "example-private", "", "litellm"],
+  ]);
+  expect(
+    document.querySelector('[data-account-row="work-pi/api.k1"]')?.textContent,
+  ).toContain("LiteLLM 2Key · LiteLLM · proxy.example.com");
 });

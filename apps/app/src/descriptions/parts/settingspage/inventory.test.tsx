@@ -136,7 +136,7 @@ const INHERITED: readonly Row[] = [
     id: "models.defaults",
     heading: "Tend",
     job: "gardens",
-    label: "Model presets",
+    label: "Default models",
     control: LIST("role"),
     default: [],
   },
@@ -467,9 +467,9 @@ describe("every row of the inventory can be read and set on the one page", () =>
         document.querySelector('[data-setting="models.defaults"]'),
       ).not.toBeNull(),
     );
-    expect(view.getAllByRole("region", { name: "Model presets" })).toHaveLength(
-      1,
-    );
+    expect(
+      view.getAllByRole("region", { name: "Default models" }),
+    ).toHaveLength(1);
     expect(view.queryByText("Fallbacks")).toBeNull();
   });
 

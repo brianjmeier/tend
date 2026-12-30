@@ -835,9 +835,11 @@
     "program": "claude-code",
     "name": "work"
   },
+  "accounts.providers": { "machine": "mac", "program": "pi" },
   "accounts.addKey": {
     "machine": "mac",
     "program": "claude-code",
+    "provider": null,
     "name": "Regional",
     "endpoint": "https://eu.example.com",
     "key": "example"

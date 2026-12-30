@@ -24,7 +24,7 @@ const SEAT: Teller = {
 };
 const KEYED: Teller = {
   program: "Pi",
-  account: "key tag work",
+  account: "key work",
   paid: "metered",
 };
 
@@ -138,7 +138,7 @@ describe("the print line under the box", () => {
 });
 
 describe("which accounts are subscriptions", () => {
-  test("Claude Code on a seat or the machine's own sign-in is a subscription; a key tag, Pi and an unknown program are metered", () => {
+  test("Claude Code on a seat or the machine's own sign-in is a subscription; a key, Pi and an unknown program are metered", () => {
     expect([
       paidOn("claude-code", { kind: "home", name: "team-seat" }),
       paidOn("claude-code", { kind: "own" }),
@@ -367,7 +367,7 @@ describe("the limit vine", () => {
       note: null,
     };
     expect(vinesOf([], [], budget, KEYED)).toEqual([
-      { kind: "usage", title: "Pi · key tag work", lead: used, layers: [used] },
+      { kind: "usage", title: "Pi · key work", lead: used, layers: [used] },
     ]);
   });
 });

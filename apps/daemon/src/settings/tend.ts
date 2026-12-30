@@ -372,7 +372,7 @@ export const MODEL_DEFAULTS_SETTING: SettingDecl = {
   shownOn: "page",
   job: tendJobId("models"),
   id: MODEL_DEFAULTS,
-  label: "Model presets",
+  label: "Default models",
   default: [],
   control: {
     kind: "list",

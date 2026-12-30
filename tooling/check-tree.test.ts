@@ -373,3 +373,30 @@ test("compose and tracer scenarios cannot mistake a name they chose for one Tend
     "apps/daemon/src/compose.test.ts: Juniper is also a name Tend assigns",
   ]);
 });
+
+test("a native dropdown planted in the page fails by file and line, and one in a test passes", async () => {
+  expect(
+    await violations({
+      "apps/app/src/pick.tsx":
+        "export const a = 1\nexport const p = <select />\n",
+      "apps/app/src/hint.tsx": "export const h = <datalist />\n",
+      "apps/app/src/pick.test.tsx": "export const p = <select />\n",
+    }),
+  ).toEqual([
+    "apps/app/src/hint.tsx:1: draws a native <datalist>: use Select or SuggestField from apps/app/src/kit/",
+    "apps/app/src/pick.tsx:2: draws a native <select>: use Select or SuggestField from apps/app/src/kit/",
+  ]);
+});
+
+test("code that guesses what a sign-in is by its stored spelling fails by file and line", async () => {
+  expect(
+    await violations({
+      "apps/daemon/src/pay.ts":
+        'export const a = 1;\nexport const k = (credential: { kind: string }) =>\n  credential.kind === "tag";\n',
+      "apps/daemon/src/pay.test.ts":
+        'export const k = (credential: { kind: string }) => credential.kind === "tag";\n',
+    }),
+  ).toEqual([
+    "apps/daemon/src/pay.ts:3: guesses what a sign-in is: ask heldBy, runsOnKey or programHolds from packages/protocol/src/sign-ins.ts",
+  ]);
+});

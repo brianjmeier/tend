@@ -53,6 +53,22 @@ describe("a scene bringing its note into view", () => {
     expect(heard).toEqual(["sample settings"]);
   });
 
+  test("a press never opens a dropdown whose name starts with the same word", () => {
+    const { page, heard } = pageOf(1100);
+    const clock = manualClock(FIXTURE_NOW);
+    const dropdown = page.createElement("button");
+    dropdown.setAttribute("role", "combobox");
+    dropdown.setAttribute("aria-label", "Settings topic");
+    dropdown.onclick = () => {
+      heard.push("dropdown");
+    };
+    page.body.append(dropdown);
+    const { stage } = sceneClient(HERO, clock, page, () => page);
+    stage.press(["Settings"]);
+    clock.advance(4000);
+    expect(heard).toEqual([]);
+  });
+
   test("on a phone-wide page it presses the note, which brings it in, then once the note shows as selected lets it go so no ring is left", () => {
     const { page, heard } = pageOf(560);
     const clock = manualClock(FIXTURE_NOW);

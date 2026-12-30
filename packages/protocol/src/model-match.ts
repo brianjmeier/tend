@@ -10,6 +10,8 @@ import {
 import { Effort, ModelId, ProgramName } from "./ids";
 import { shortModel } from "./model-names";
 import type { ModelOffer, PickedCredential } from "./picks";
+import { holderOf, sameCredential } from "./sign-ins";
+
 export type ModelTarget =
   | { readonly kind: "model"; readonly model: ModelId }
   | { readonly kind: "default" };
@@ -114,10 +116,6 @@ export const modelBanCodec = <C>(
   );
 };
 
-const sameCred = (a: PickedCredential, b: PickedCredential): boolean =>
-  a.kind === b.kind &&
-  (a.kind === "own" || (b.kind !== "own" && a.name === b.name));
-
 export type BanContext<C = PickedCredential> = {
   readonly program: ProgramName;
   readonly credential: C;
@@ -131,7 +129,8 @@ export const banScopeMatches = <C extends PickedCredential>(
   if (scope.kind === "program") return context.program === scope.program;
   return (
     context.program === scope.program &&
-    sameCred(context.credential, scope.credential)
+    (sameCredential(context.credential, scope.credential) ||
+      sameCredential(holderOf(context.credential), scope.credential))
   );
 };
 

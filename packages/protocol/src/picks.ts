@@ -24,6 +24,7 @@ import {
   SettingId,
   TendyId,
 } from "./ids";
+import { heldBy, providerName, sameCredential } from "./sign-ins";
 import { modelBanCodec, type ModelBan } from "./model-match";
 
 export type PickedCredential =
@@ -42,20 +43,29 @@ export const OWN_SIGN_IN_WORDS = "The machine's own sign-in";
 
 export const CREDENTIAL_WORDS: Readonly<Record<"home" | "tag", string>> = {
   home: "account",
-  tag: "key tag",
+  tag: "key",
+};
+
+export const accountNamed = (credential: PickedCredential): string | null => {
+  const held = heldBy(credential);
+  switch (held.kind) {
+    case "program":
+      return null;
+    case "folder":
+      return held.name;
+    case "signIn":
+      return providerName(held.provider);
+    case "key":
+      return "an API key";
+    case "name":
+      return `${CREDENTIAL_WORDS.tag} ${held.name}`;
+  }
 };
 
 export const credentialWords = (credential: PickedCredential): string =>
-  credential.kind === "own"
-    ? OWN_SIGN_IN_WORDS
-    : `${CREDENTIAL_WORDS[credential.kind]} ${credential.name}`;
-
-export const accountNamed = (credential: PickedCredential): string | null => {
-  if (credential.kind === "own") return null;
-  return credential.kind === "home"
-    ? credential.name
-    : `${CREDENTIAL_WORDS.tag} ${credential.name}`;
-};
+  credential.kind === "home"
+    ? `${CREDENTIAL_WORDS.home} ${credential.name}`
+    : (accountNamed(credential) ?? OWN_SIGN_IN_WORDS);
 
 export const standsOnWords = (credential: PickedCredential): string =>
   accountNamed(credential) ?? OWN_SIGN_IN_WORDS.toLowerCase();
@@ -72,13 +82,6 @@ export const picked = struct<Picked>({
   model: nullable(ModelId),
   effort: nullable(Effort),
 });
-
-export const sameCredential = (
-  a: PickedCredential,
-  b: PickedCredential,
-): boolean =>
-  a.kind === b.kind &&
-  (a.kind === "own" || (b.kind !== "own" && a.name === b.name));
 
 export const samePicked = (a: Picked, b: Picked): boolean =>
   a.program === b.program &&

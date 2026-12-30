@@ -1,6 +1,6 @@
 import {
   MCP_SIGN_IN_QUESTION,
-  opensAsSignIn,
+  keepsSecretsPrivate,
   type SignInStatus,
 } from "../../../../packages/protocol/src/index";
 import type { Handed, Signer } from "../secrets/sign-in";
@@ -41,7 +41,7 @@ export const mcpServerSigner = (
       const begun = await proxy.beginSignIn(name);
       if (begun.kind === "refused") return begun;
       const { key, url } = begun.value;
-      if (!opensAsSignIn(url)) {
+      if (!keepsSecretsPrivate(url)) {
         proxy.endSignIn(key);
         return {
           kind: "refused",

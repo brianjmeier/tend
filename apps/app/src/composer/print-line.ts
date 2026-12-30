@@ -5,6 +5,7 @@ import {
   limitOf,
   limitsReportedBy,
   MODEL_FACT,
+  runsOnKey,
   tokensOf,
   type At,
   type Fact,
@@ -68,7 +69,8 @@ export const paidOn = (
   kind: string | null,
   credential: PickedCredential | null,
 ): Paid => {
-  if (kind === null || credential?.kind === "tag") return "metered";
+  if (kind === null || (credential !== null && runsOnKey(credential)))
+    return "metered";
   const reported = limitsReportedBy(kind);
   return SUBSCRIPTION_WINDOWS.some((window) => reported.includes(window))
     ? "subscription"

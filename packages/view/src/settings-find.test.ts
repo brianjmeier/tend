@@ -94,7 +94,7 @@ describe("a search over settings, the palette's own matcher, the same for a Tend
   test("model presets can be found by their picker controls in Settings, Jump and settings.read", () => {
     const defaults = listed(
       "models.defaults",
-      "Model presets",
+      "Default models",
       "Tend",
       "models",
       { kind: "list", titledBy: "role", shows: [], starts: {}, fields: [] },

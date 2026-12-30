@@ -22,7 +22,7 @@ import type {
 } from "./picks";
 import type { ProviderConnection } from "./model-choice";
 import { markOf } from "./marked";
-import { isRegionPath } from "./model-names";
+import { namesARegion, regionless } from "./served-by";
 
 export const providerId = (
   machine: string,
@@ -39,6 +39,15 @@ export const providerId = (
     instance,
   ]);
 
+const ownListing = (provider: string): string => {
+  const [machine, program]: readonly string[] = provider.startsWith("[")
+    ? JSON.parse(provider)
+    : [];
+  return machine === undefined || program === undefined
+    ? provider
+    : JSON.stringify([machine, program, "own", null, null]);
+};
+
 export const MODEL_MATCHES = SettingId.spelled("models.matches");
 export const modelMatch = message({
   program: ProgramName,
@@ -50,8 +59,11 @@ export const modelMatch = message({
 export type ModelMatch = MessageOf<typeof modelMatch>;
 export const readModelMatches = (value: Json) =>
   decodeWith(list(modelMatch), value);
-export const matchEvidence = (m: ModelOffer) =>
-  markOf([
+const evidences = new WeakMap<ModelOffer, string>();
+export const matchEvidence = (m: ModelOffer): string => {
+  const known = evidences.get(m);
+  if (known !== undefined) return known;
+  const evidence = markOf([
     m.name,
     m.route,
     m.context,
@@ -60,6 +72,9 @@ export const matchEvidence = (m: ModelOffer) =>
     m.images,
     [...m.efforts].sort(),
   ]);
+  evidences.set(m, evidence);
+  return evidence;
+};
 
 const claudeId = (family: string, major: string, minor?: string): ModelId =>
   ModelId.spelled(
@@ -69,6 +84,7 @@ const claudeId = (family: string, major: string, minor?: string): ModelId =>
   );
 
 export function releaseId(id: ModelId): ModelId {
+  if (namesARegion(id)) return id;
   const anthropic =
     /^(?:(?:[^/]+\/)*anthropic\/)?claude-(opus|sonnet|haiku|fable)-(\d{1,2})(?:[.-](\d+))?$/i.exec(
       id,
@@ -79,16 +95,11 @@ export function releaseId(id: ModelId): ModelId {
   return openai ? ModelId.spelled(openai[1]!.toLowerCase()) : id;
 }
 
-const releaseServed = (id: ModelId): ModelId =>
-  releaseId(
-    ModelId.spelled(
-      id.replace(
-        /((?:^|\/)(?:anthropic|openai)\/)([^/]+)\/(?=[^/]+$)/i,
-        (path, maker: string, region: string) =>
-          isRegionPath(region) ? maker : path,
-      ),
-    ),
-  );
+const releaseServed = (id: ModelId): ModelId => {
+  const plain = ModelId.spelled(regionless(id));
+  const release = releaseId(plain);
+  return release === plain ? id : release;
+};
 
 export function reportedIdentity(m: ModelOffer): ModelId {
   const alias =
@@ -126,15 +137,35 @@ export function compatibleAlias(offer: ModelOffer, target: ModelId): boolean {
   );
 }
 
+const namesItsProvider = (m: ModelOffer): boolean =>
+  !!m.route && m.id.startsWith(m.route + "/");
+
+export const listingOf = (provider: string, m: ModelOffer): string =>
+  namesItsProvider(m) ? ownListing(provider) : provider;
+
+const separates = new WeakMap<ModelOffer, Map<string, ModelId>>();
+export const separateFrom = (listing: string, m: ModelOffer): ModelId => {
+  const known = separates.get(m) ?? new Map<string, ModelId>();
+  separates.set(m, known);
+  const id =
+    known.get(listing) ??
+    ModelId.spelled("separate." + markOf([listing, m.id, matchEvidence(m)]));
+  known.set(listing, id);
+  return id;
+};
+
 const reviewOf = (
   program: ProgramName,
   m: ModelOffer,
   matches: readonly ModelMatch[],
   provider: string,
-): ModelMatch | undefined =>
-  matches.find(
-    (r) => r.provider === provider && r.program === program && r.id === m.id,
-  );
+): ModelMatch | undefined => {
+  const of = (listing: string) =>
+    matches.find(
+      (r) => r.provider === listing && r.program === program && r.id === m.id,
+    );
+  return of(provider) ?? of(listingOf(provider, m));
+};
 
 export function modelIdentity(
   program: ProgramName,
@@ -142,14 +173,12 @@ export function modelIdentity(
   matches: readonly ModelMatch[] = [],
   provider: string = program,
 ): ModelId {
+  const listing = listingOf(provider, m);
   const review = reviewOf(program, m, matches, provider);
   const pending = () =>
-    ModelId.spelled("review." + markOf([provider, m.id, matchEvidence(m)]));
+    ModelId.spelled("review." + markOf([listing, m.id, matchEvidence(m)]));
   if (review && review.evidence !== matchEvidence(m)) return pending();
-  if (review?.model === null)
-    return ModelId.spelled(
-      "separate." + markOf([provider, m.id, review.evidence]),
-    );
+  if (review?.model === null) return separateFrom(listing, m);
   if (review && compatibleAlias(m, review.model)) return review.model;
   const identity = reportedIdentity(m);
   if (
@@ -160,6 +189,7 @@ export function modelIdentity(
     return pending();
   if (
     identity === m.id &&
+    !namesItsProvider(m) &&
     !/(?:\d+[.-]\d+|\d{8}|^gpt-\d+(?:-mini|-nano)?$|^claude-[a-z]+-\d+$)/i.test(
       identity,
     )
@@ -167,9 +197,6 @@ export function modelIdentity(
     return separateFrom(provider, m);
   return identity;
 }
-
-export const separateFrom = (provider: string, m: ModelOffer): ModelId =>
-  ModelId.spelled("separate." + markOf([provider, m.id, matchEvidence(m)]));
 
 export type ProviderListing = {
   readonly program: ProgramName;
@@ -237,12 +264,14 @@ export function answersTo(
 ): readonly ModelId[] {
   const identity = modelIdentity(program, m, matches, provider);
   if (identity.startsWith("review.")) return [];
-  if (reviewOf(program, m, matches, provider)) return [identity];
   const served = releaseServed(m.id);
+  const reviewed = reviewOf(program, m, matches, provider);
   return [
     identity,
+    ...(namesItsProvider(m) ? [m.id] : []),
+    separateFrom(listingOf(provider, m), m),
     separateFrom(provider, m),
-    ...(served === m.id ? [] : [served]),
+    ...(reviewed || served === m.id ? [] : [served]),
   ];
 }
 

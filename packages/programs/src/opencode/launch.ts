@@ -4,8 +4,8 @@ import {
   type Hook,
   type LaunchPlan,
   type LaunchRefusal,
-  type Takes,
 } from "../index";
+import { heldBy, programHolds } from "../../../protocol/src/index";
 import { fieldsOf, isFields, type Fields } from "../fields";
 import { onDaemon, type Daemon, type Vars } from "../environment";
 import type { Generation } from "./generation";
@@ -25,8 +25,6 @@ export const GATED_PERMISSIONS = {
 export const toolsAt = (server: string): string =>
   `\`tools.${server}.<tool>\` in Code Mode or \`${server}_<tool>\` for direct calls`;
 
-export const TAKES: Takes = { kind: "none" };
-
 export type Admitted = { readonly kind: "admitted"; readonly hook: Hook };
 
 export const admitted = (plan: LaunchPlan): Admitted | LaunchRefusal => {
@@ -38,9 +36,9 @@ export const admitted = (plan: LaunchPlan): Admitted | LaunchRefusal => {
     return invalid(
       "OpenCode has no fork before a message: it copies a whole conversation, so a branch is a new conversation",
     );
-  if (plan.route.credential.kind !== "own")
+  if (!programHolds(plan.route.credential))
     return invalid(
-      `OpenCode signs in in its own home, so it runs on its own sign-in, not on the ${plan.route.credential.kind === "home" ? "account home" : "key tag"} ${plan.route.credential.name}`,
+      `OpenCode signs in in its own home, so it runs on its own sign-in, not on the ${heldBy(plan.route.credential).kind === "folder" ? "account home" : "key"} ${plan.route.credential.kind === "own" ? "" : plan.route.credential.name}`,
     );
   if (plan.route.effort !== null)
     return invalid(

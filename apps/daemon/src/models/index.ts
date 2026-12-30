@@ -14,6 +14,10 @@ import {
   at,
   banScopeWords,
   CREDENTIAL_WORDS,
+  programHolds,
+  heldBy,
+  providerName,
+  type HeldBy,
   decodeWith,
   dict,
   hand,
@@ -23,6 +27,7 @@ import {
   modelChoiceWords,
   list,
   pinnedOn,
+  filledSince,
   nullable,
   ProgramName,
   struct,
@@ -95,6 +100,7 @@ import {
   type Mark,
   type Reset,
   type RunAccount,
+  marksHolding,
 } from "./ledger";
 import { jitterOf, retryOf, type Retry, type RetryRecord } from "./retry";
 import {
@@ -230,6 +236,12 @@ export type Models = {
   isDefault(garden: TendyId, model: ModelId): boolean;
   freeFrom(tendy: TendyId, role: RoleId): At | null;
   providerStart(tendy: TendyId, role: RoleId): Spawn;
+  canDeliver(
+    tendy: TendyId,
+    role: RoleId,
+    on: Route,
+    steering: boolean,
+  ): boolean;
   resumes(tendy: TendyId, role: RoleId, on: Route): boolean;
   recovery(tendy: TendyId, role: RoleId, on: Route): { at: At | null } | null;
   choiceForRoute(
@@ -305,6 +317,10 @@ export type Models = {
   limit(tendy: TendyId, on: Route): LimitShown | null;
   lastRetry(tendy: TendyId): RetryRecord | null;
   forget(tendy: TendyId): Promise<void>;
+  holdKey(
+    of: Account,
+    api: NonNullable<CredentialSetup["api"]>,
+  ): Promise<Answer>;
   addAccount(
     program: ProgramName,
     credential: Added,
@@ -353,7 +369,15 @@ const signInSetup = struct(accountFields);
 const namedSetup = struct({ ...accountFields, instance: text });
 const apiSetup = struct({
   ...accountFields,
-  api: struct({ label: text, endpoint: text, executable: text }),
+  api: filledSince(
+    { provider: null },
+    struct({
+      label: text,
+      provider: nullable(text),
+      endpoint: text,
+      executable: text,
+    }),
+  ),
 });
 const credentialSetup = shaped<CredentialSetup>(
   { either: [signInSetup.shape, namedSetup.shape, apiSetup.shape] },
@@ -477,13 +501,24 @@ const REASONS: Readonly<Record<ModelRefusal["kind"], LandingReason>> = {
 const credentialWords = (credential: Credential): string =>
   credential.kind === "own" ? "own" : credential.name;
 
+const heldWords = (held: HeldBy, program: string): string => {
+  switch (held.kind) {
+    case "program":
+      return program;
+    case "signIn":
+      return `${program} · ${providerName(held.provider)}`;
+    case "folder":
+    case "name":
+      return held.name;
+    case "key":
+      return `an API key of ${program}`;
+  }
+};
+
 export const accountShown = (
   account: Account,
   program: (program: ProgramName) => string,
-): string =>
-  account.credential.kind === "own"
-    ? program(account.program)
-    : account.credential.name;
+): string => heldWords(heldBy(account.credential), program(account.program));
 
 export const models = (options: ModelsOptions): Models => {
   const {
@@ -588,7 +623,7 @@ export const models = (options: ModelsOptions): Models => {
         sameAccount(setup.account, source),
     );
   const has = (wanted: Account): boolean =>
-    wanted.credential.kind === "own" ||
+    programHolds(wanted.credential) ||
     setups().some((setup) => sameAccount(setup.account, wanted));
   const choiceParts = (tendy: TendyId, next: KeptTendy) =>
     new Map<PartKey, Json | null>([
@@ -800,7 +835,9 @@ export const models = (options: ModelsOptions): Models => {
           why ??
           (isFree(now, account)
             ? null
-            : marksOf(account).some((m) => m.window === SIGNED_OUT)
+            : marksHolding(now.marks, account).some(
+                  (m) => m.window === SIGNED_OUT,
+                )
               ? "Signed out"
               : "Account limit"),
         until: isFree(now, account) ? null : knownEnd(freeAt(now, account)),
@@ -832,7 +869,12 @@ export const models = (options: ModelsOptions): Models => {
       return denied("The selected route is outside the locked provider.");
     const offer = connection.offers.find((m) => m.id === route.model);
     const model = offer
-      ? modelIdentity(route.program, offer, plan.matches, id)
+      ? modelIdentity(
+          route.program,
+          offer,
+          plan.matches,
+          providerId(port.machine, connection),
+        )
       : route.model;
     return {
       kind: "choice",
@@ -1025,7 +1067,7 @@ export const models = (options: ModelsOptions): Models => {
     by: Hand,
   ): Promise<Answer> => {
     const was = activePin(tendy);
-    if (was === null) return refused("invalid", `${tendy} is not pinned.`);
+    if (was === null) return doneAll({ unpinned: null, by });
     await keep(tendy, (kept) => ({
       ...kept,
       pin: null,
@@ -1234,6 +1276,26 @@ export const models = (options: ModelsOptions): Models => {
     return doneAll({ added: name, program });
   };
 
+  const holdKey = async (
+    of: Account,
+    api: NonNullable<CredentialSetup["api"]>,
+  ): Promise<Answer> => {
+    await writer.commit(
+      (doc) =>
+        new Map<PartKey, Json | null>([
+          [
+            ACCOUNTS,
+            accountsIn(doc).map(({ account, resets, ...rest }) =>
+              sameAccount(account, of)
+                ? { account, resets, api }
+                : { account, resets, ...rest },
+            ),
+          ],
+        ]),
+    );
+    return doneAll({ added: api.label, program: of.program });
+  };
+
   const removeAccount = async (gone: Account): Promise<Answer> => {
     if (!added().some((setup) => sameAccount(setup.account, gone)))
       return refused(
@@ -1342,6 +1404,20 @@ export const models = (options: ModelsOptions): Models => {
     resolveSpawn,
     choiceForRoute,
     providerStart,
+    canDeliver: (tendy, role, on, steering) => {
+      const plan = planOf(tendy, role);
+      const next = startProvider(plan, role, tendy);
+      if (next.kind !== "route") return false;
+      if (sameRoute(on, next.route)) return true;
+      return (
+        steering &&
+        plan.pick.lock === null &&
+        on.model === null &&
+        on.credential.kind === "own" &&
+        heldBy(next.route.credential).kind === "signIn" &&
+        sameRoute(on, { ...next.route, credential: on.credential })
+      );
+    },
     blocked,
     isDefault,
     freeFrom,
@@ -1391,6 +1467,7 @@ export const models = (options: ModelsOptions): Models => {
       );
     },
     addAccount,
+    holdKey,
     removeAccount,
     schedule,
     connections: setups,

@@ -3122,7 +3122,7 @@ describe("the conversation region", () => {
         ...picking(HOSTING),
         "tendy.pick": (input) => {
           writes.push(input);
-          return answered({ kind: "done", done: {} });
+          return answered({ kind: "done", done: { picked: REED } });
         },
       },
       REED,
@@ -3130,12 +3130,14 @@ describe("the conversation region", () => {
       [],
     );
     const open = await picker();
-    fireEvent.click(await open.findByRole("button", { name: /Opus X/ }));
-    fireEvent.click(open.getByRole("button", { name: "high" }));
-    expect(writes).toHaveLength(0);
-    await act(async () =>
-      fireEvent.click(open.getByRole("button", { name: "Save" })),
+    const opusX = await open.findByRole("button", { name: /Opus X/ });
+    await act(async () => void fireEvent.click(opusX));
+    await act(
+      async () =>
+        void fireEvent.click(open.getByRole("button", { name: "high" })),
     );
+    writes.shift();
+    await act(async () => {});
     expect(writes).toEqual([
       {
         tendy: REED,
@@ -3333,7 +3335,7 @@ describe("the conversation region", () => {
           }),
         "tendy.pick": (input) => {
           writes.push(input);
-          return answered({ kind: "done", done: {} });
+          return answered({ kind: "done", done: { picked: REED } });
         },
       },
       REED,
@@ -3343,9 +3345,7 @@ describe("the conversation region", () => {
     const open = await picker();
     expect(await open.findByText(/No fallback/)).toBeDefined();
     fireEvent.click(open.getByRole("button", { name: /Haiku X/ }));
-    await act(async () =>
-      fireEvent.click(open.getByRole("button", { name: "Save" })),
-    );
+    await act(async () => {});
     expect(writes).toEqual([
       {
         tendy: REED,
@@ -3397,7 +3397,7 @@ describe("the conversation region", () => {
           }),
         "tendy.pick": (input) => {
           writes.push(input);
-          return answered({ kind: "done", done: {} });
+          return answered({ kind: "done", done: { picked: REED } });
         },
       },
       REED,
@@ -3408,9 +3408,7 @@ describe("the conversation region", () => {
     fireEvent.click(
       await open.findByRole("button", { name: /Use default.*Haiku X/ }),
     );
-    await act(async () =>
-      fireEvent.click(open.getByRole("button", { name: "Save" })),
-    );
+    await act(async () => {});
     expect(writes).toEqual([{ tendy: REED, change: { kind: "inherit" } }]);
   });
   for (const [cause, result] of [
@@ -3424,7 +3422,7 @@ describe("the conversation region", () => {
     ["waiting", waiting("call-7", "devbox")],
   ] as const) {
     test(
-      "a save that is " + cause + " leaves the choice open with the reason",
+      "a choice that is " + cause + " leaves the picker open with the reason",
       async () => {
         talking(
           { ...picking(HOSTING), "tendy.pick": () => result },
@@ -3434,9 +3432,7 @@ describe("the conversation region", () => {
         );
         const open = await picker();
         fireEvent.click(await open.findByRole("button", { name: /Opus X/ }));
-        await act(async () =>
-          fireEvent.click(open.getByRole("button", { name: "Save" })),
-        );
+        await act(async () => {});
         expect(
           await open.findByText(
             cause === "denied" ? /Cannot use this model/ : /devbox/,
@@ -4230,7 +4226,7 @@ describe("Tend's commands typed in the box", () => {
           }),
         "tendy.pick": (input) => {
           writes.push(input);
-          return answered({ kind: "done", done: {} });
+          return answered({ kind: "done", done: { picked: REED } });
         },
       },
       REED,
@@ -4360,7 +4356,6 @@ describe("Tend's commands typed in the box", () => {
           dlg.getByRole("button", { name: "high", pressed: true }),
         );
         fireEvent.click(await dlg.findByRole("button", { name: "low" }));
-        fireEvent.click(dlg.getByRole("button", { name: "Save" }));
       } else fireEvent.keyDown(await box(), { key: "ArrowDown", altKey: true });
       await waitFor(() => expect(writes).toHaveLength(1));
       expect(writes[0]).toMatchObject({
@@ -5465,7 +5460,7 @@ describe("a Tendy held with every rung of its ladder spent", () => {
     waited.push(document.querySelector("[data-waiting-for-agent]"));
     expect(waited).toEqual([
       "Waiting for an agent: free again at 21:00",
-      "Waiting for an agent: no end known",
+      "Waiting for an agent: no reset time given",
       "Waiting for a sign-in: moss is signed out on the machine you sit at. Settings › Accounts and secrets signs it in.",
       null,
     ]);

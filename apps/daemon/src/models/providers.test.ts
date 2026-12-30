@@ -71,6 +71,7 @@ const setup = {
       account: key,
       resets: [],
       api: {
+        provider: null,
         label: "EU",
         endpoint: "https://eu.example.com",
         executable: "/claude",
@@ -87,7 +88,7 @@ const input: ProviderInputs = {
   ...setup,
   entries: programConnections(
     program,
-    "subscription",
+    { kind: "one", billing: "subscription" },
     setup.setups,
     () => entries[0]!.models,
   ),

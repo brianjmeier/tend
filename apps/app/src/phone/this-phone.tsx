@@ -1,4 +1,5 @@
-import { useId, useState } from "react";
+import { Select } from "../kit/select";
+import { useState } from "react";
 
 import {
   buildCalled,
@@ -103,7 +104,6 @@ function TendyPick({
   readonly shown: Shown;
   readonly onAsk: (ask: SurfaceAsk) => void;
 }) {
-  const field = useId();
   return (
     <Reading
       find={(live) => live.data}
@@ -122,12 +122,9 @@ function TendyPick({
             hidden={!shown(DEVICE_SETTING.opens)}
             className={cx(ROW, "flex-wrap")}
           >
-            <label
-              htmlFor={field}
-              className="min-w-0 flex-[1_1_11rem] font-semibold"
-            >
+            <span className="min-w-0 flex-[1_1_11rem] font-semibold">
               Tendy the widget and bubble open
-            </label>
+            </span>
             <div className="relative flex min-w-0 flex-[1_1_10rem] items-center gap-2 tablet:max-w-xs">
               <Sprite
                 palette={pinnedPalette(
@@ -137,27 +134,16 @@ function TendyPick({
                 size="mark"
                 ahead={null}
               />
-              <select
-                id={field}
+              <Select
+                label="Tendy the widget and bubble open"
+                className={cx(FIELD, "min-w-0 flex-1 touch:h-11")}
                 value={pickedIn(choices, read.pin)}
-                onChange={(event) => pick(event.target.value)}
-                className={cx(
-                  FIELD,
-                  "min-w-0 flex-1 cursor-pointer appearance-none pr-9 touch:h-11",
-                )}
-              >
-                {choices.map((one) => (
-                  <option key={one.id} value={one.id}>
-                    {one.name}
-                  </option>
-                ))}
-              </select>
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute right-3 flex text-muted"
-              >
-                <Icon name="chevron_d" size={16} />
-              </span>
+                options={choices.map((one) => ({
+                  value: one.id,
+                  label: one.name,
+                }))}
+                onChoose={pick}
+              />
             </div>
           </div>
         );

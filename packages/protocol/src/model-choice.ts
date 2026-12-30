@@ -14,7 +14,6 @@ import { message, variants, type MessageOf } from "./message";
 import { Effort, ModelId, ProgramName, TendyId } from "./ids";
 import {
   type MapCard,
-  sameCredential,
   mapCard,
   modelOffer,
   providerChoice,
@@ -24,6 +23,7 @@ import {
   picksOf,
 } from "./picks";
 
+import { sameCredential } from "./sign-ins";
 import { runsOn } from "./transcript";
 import { modelMatch } from "./provider-models";
 import { keyInfo } from "./accounts";
@@ -36,7 +36,7 @@ const selectFields = {
   program: nullable(ProgramName),
   account: said(
     nullable(text),
-    "The name of a sign-in or key tag, or 'own' for the program's own sign-in. Leave null for automatic provider selection.",
+    "The name of a sign-in or key, or 'own' for the program's own sign-in. Leave null for automatic provider selection.",
   ),
   model: nullable(ModelId),
   effort: nullable(Effort),

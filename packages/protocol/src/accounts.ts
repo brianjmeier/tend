@@ -19,7 +19,8 @@ import {
   type Json,
 } from "./decode";
 import { ProgramName, SettingId } from "./ids";
-import { message, type MessageOf } from "./message";
+import { message, variants, type MessageOf } from "./message";
+import { pickedCredential, type PickedCredential } from "./picks";
 
 export const keyInfo = message({
   program: ProgramName,
@@ -28,14 +29,16 @@ export const keyInfo = message({
   endpoint: text,
 });
 export type KeyInfo = MessageOf<typeof keyInfo>;
-export const addKeyOn = message({
+const addKeyFields = message({
   machine: text,
   program: ProgramName,
+  provider: nullable(text),
   name: text,
   key: text,
   endpoint: text,
 });
-export type AddKeyOn = MessageOf<typeof addKeyOn>;
+export type AddKeyOn = MessageOf<typeof addKeyFields>;
+export const addKeyOn = filledSince({ provider: null }, addKeyFields);
 
 export type HomeState = "signedIn" | "signedOut" | "unknown";
 
@@ -283,10 +286,40 @@ const retryFields = {
   spent: quotaSnapshot,
 };
 export const retryOffer = struct<RetryOffer>(retryFields);
-export const accountRetry = struct<AccountsOn & RetryOffer>({
+export type AccountRetry = AccountsOn &
+  Omit<RetryOffer, "account"> & { readonly account: PickedCredential };
+export const accountRetry = struct<AccountRetry>({
   machine: text,
   ...retryFields,
+  account: pickedCredential,
 });
+
+export const programProvider = message({
+  id: text,
+  how: words(["signIn", "key", "unknown"] as const),
+  models: whole,
+  spent: nullable(quotaSnapshot),
+});
+export type ProgramProvider = MessageOf<typeof programProvider>;
+export type SignedInHow = ProgramProvider["how"];
+export const keysTaken = variants({
+  asked: { name: text, address: text },
+  known: {},
+});
+export type KeysTaken = MessageOf<typeof keysTaken>;
+export const programProviders = message({
+  keys: nullable(keysTaken),
+  providers: list(programProvider),
+  named: list(
+    message({
+      tag: text,
+      provider: nullable(text),
+      spent: nullable(quotaSnapshot),
+    }),
+  ),
+});
+export type ProgramProviders = MessageOf<typeof programProviders>;
+export const providersAsked = message({ machine: text, program: ProgramName });
 
 export const signInOn = struct<SignInOn>({
   machine: text,
