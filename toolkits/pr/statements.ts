@@ -10,6 +10,8 @@ const READ_WHOLE =
 
 const LONGEST = 10_000;
 
+export const CUT = " … ";
+
 const quotedEnd = (sql: string, from: number, escapes: boolean): number => {
   const quote = sql[from]!;
   let at = from + 1;
@@ -55,7 +57,7 @@ const pieceAt = (sql: string, at: number): Piece | null => {
   }
   if (one === '"') {
     const end = quotedEnd(sql, at, false);
-    return { end, bare: end === -1 ? "" : sql.slice(at, end) };
+    return { end, bare: end === -1 ? "" : spelled(sql.slice(at, end)) };
   }
   const opens = one === "$" && !IN_NAME.test(sql[at - 1] ?? "");
   DOLLAR.lastIndex = at;
@@ -65,14 +67,18 @@ const pieceAt = (sql: string, at: number): Piece | null => {
   return { end: close === -1 ? -1 : close + tag.length, bare: "$$" };
 };
 
-const oneLine = (sql: string): string => sql.replace(/\s+/g, " ").trim();
+const oneLine = (sql: string): string =>
+  sql.replace(/[ \t\n\r\f\v]+/g, " ").replace(/^ | $/g, "");
+
+const spelled = (name: string): string =>
+  name.replace(/\s{2,}|[^\S ]/g, (gap) => "␣".repeat(gap.length));
 
 const kept = (bare: string, whole: string): string => {
   const said = oneLine(bare);
   if (KEEPS_TEXT.test(said)) return oneLine(whole);
   return READ_WHOLE.test(said) || said.length <= 2 * LONGEST
     ? said
-    : `${said.slice(0, LONGEST)} … ${said.slice(-LONGEST)}`;
+    : `${said.slice(0, LONGEST)}${CUT}${said.slice(-LONGEST)}`;
 };
 
 export const statementsIn = (sql: string): readonly string[] | null => {
@@ -85,7 +91,10 @@ export const statementsIn = (sql: string): readonly string[] | null => {
     if (piece?.end === -1) return null;
     if (piece !== null) {
       bare += piece.bare;
-      whole += piece.bare === " " ? " " : sql.slice(at, piece.end);
+      whole +=
+        sql[at] === '"' || piece.bare === " "
+          ? piece.bare
+          : sql.slice(at, piece.end);
       at = piece.end;
       continue;
     }

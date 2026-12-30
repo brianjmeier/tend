@@ -70,10 +70,68 @@ describe("what a migration makes only if it is missing may stand already", () =>
     ).toBe("+ table plots:");
   });
 
-  test("what the migration surely made and dropped leaves no trace", () => {
+  test("what the migration surely made and dropped is still named, and loses nothing", () => {
+    const { visual, lines } = drawn(
+      "create table tmp (id int); drop table tmp;",
+    );
+    expect(visual).toStartWith('Migration("7.sql", "changes", []');
+    expect(lines.slice(1)).toEqual([
+      "- table tmp:",
+      "    - id int",
+      "    ! Made and dropped here",
+    ]);
+  });
+});
+
+describe("a drop is never hidden by something else the migration makes", () => {
+  test.each([
+    ["a schema", "create schema users; drop table users;"],
+    ["an extension", "create extension users; drop table users;"],
+    ["a sequence", "create sequence users; drop table users;"],
+    [
+      "a schema, for a column",
+      "create schema users; alter table users drop column email;",
+    ],
+    ["two spaces in quotes", 'create table "a  b" (id int); drop table "a b";'],
+    [
+      "a quoted dot",
+      'create table "app.users" (id int); drop table app.users;',
+    ],
+    ["a no-break space", "create table users\u00a0(id int); drop table users;"],
+    [
+      "a letter that lowercases to ours",
+      "create table to\u212aens (id int); drop table tokens;",
+    ],
+    [
+      "a merge",
+      "with d as (insert into log select 1) merge into users using x on true when matched then delete;",
+    ],
+    [
+      "a cut statement",
+      `with a as (select ${"1, ".repeat(9_000)} 1), d as (delete from users), b as (select ${"1, ".repeat(9_000)} 1) insert into log select 1;`,
+    ],
+    [
+      "many writes",
+      `with ${"a as (update a set b = 1), ".repeat(200)} d as (delete from users) select 1;`,
+    ],
+  ])("%s", (_what, sql) => {
+    expect(drawn(sql).visual).toMatch(/^Migration\("7\.sql", "removes"/);
+  });
+
+  test("another schema on the search path still leaves the drop named", () => {
     expect(
-      drawn("create table tmp (id int); drop table tmp;").visual,
-    ).toContain("no statement that changes the schema");
+      linesOf(
+        "set search_path = app; create table users (id int); drop table public.users;",
+      ),
+    ).toContain("- table users:");
+  });
+
+  test("a policy made and dropped is still named", () => {
+    expect(
+      linesOf(
+        "create policy p on plots using (true); drop policy p on plots;",
+      ).join(),
+    ).toContain("- p");
   });
 });
 
@@ -457,9 +515,9 @@ describe("the schema diff of a migration", () => {
       ["~ table plots:", "    ~ a → b → bigint, required"],
     ],
     [
-      "a column added, renamed and dropped leaves no trace",
+      "a column added, renamed and dropped is named as made and dropped",
       "alter table plots add column x int not null; alter table plots rename column x to y; alter table plots drop column y;",
-      ["table plots"],
+      ["~ table plots:", "    - y int", "    ! y is made and dropped here"],
     ],
     [
       "a new column whose type is changed is only new",
@@ -467,14 +525,26 @@ describe("the schema diff of a migration", () => {
       ["~ table plots:", "    + x bigint"],
     ],
     [
-      "a table made and dropped leaves no trace",
+      "a table made and dropped is named as made and dropped",
       "create table scratch (id int); drop table scratch; create table kept (id int);",
-      ["+ table kept:", "    id int"],
+      [
+        "- table scratch:",
+        "    - id int",
+        "    ! Made and dropped here",
+        "+ table kept:",
+        "    id int",
+      ],
     ],
     [
-      "a policy that narrows, made and dropped, leaves no trace",
+      "a policy that narrows, made and dropped, is named as made and dropped",
       "create policy p on plots as restrictive using (a); drop policy p on plots; create table kept (id int);",
-      ["+ table kept:", "    id int"],
+      [
+        "+ table kept:",
+        "    id int",
+        "access to plots:",
+        "    - p (narrows the others) to everyone (select, insert, update, delete) on a",
+        "access to kept, row security off:",
+      ],
     ],
     [
       "a renamed policy is the same policy to what comes after it",
@@ -485,11 +555,17 @@ describe("the schema diff of a migration", () => {
     expect(linesOf(sql)).toEqual(lines);
   });
 
-  test("a column added and dropped again leaves no trace", () => {
+  test("a column added and dropped again is named as made and dropped", () => {
     const { visual, lines } = drawn(
       "alter table plots add column c uuid not null references keepers (id); alter table plots drop column c;",
     );
-    expect(lines.slice(1)).toEqual(["table plots", "table keepers:", "    id"]);
+    expect(lines.slice(1)).toEqual([
+      "~ table plots:",
+      "    - c uuid FK",
+      "    ! c is made and dropped here",
+      "table keepers:",
+      "    id",
+    ]);
     expect(visual).toStartWith('Migration("7.sql", "changes"');
   });
 

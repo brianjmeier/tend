@@ -1,3 +1,5 @@
+import { CUT } from "./statements";
+
 export type Is = "same" | "added" | "removed" | "changed";
 
 export type Row = {
@@ -96,13 +98,13 @@ const whole = (pattern: string): RegExp => new RegExp(`^${pattern}$`, "is");
 const bareWord = (word: string): string =>
   word.startsWith('"')
     ? word.slice(1, -1).replaceAll('""', '"')
-    : word.toLowerCase();
+    : word.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
 
 const nameOf = (written: string): string => {
   const parts = (written.match(new RegExp(WORD, "g")) ?? []).map(bareWord);
-  return (
-    parts.length > 1 && parts[0] === "public" ? parts.slice(1) : parts
-  ).join(".");
+  return (parts.length > 1 && parts[0] === "public" ? parts.slice(1) : parts)
+    .map((part) => (part.includes(".") ? `"${part}"` : part))
+    .join(".");
 };
 
 function* scanned(words: string) {
@@ -228,8 +230,14 @@ const TABLE = "table";
 
 const FUNCTION = "function";
 
-const keyFor = (what: string, name: string): string =>
+const titleFor = (what: string, name: string): string =>
   what === FUNCTION ? `${name}()` : name;
+
+const keyFor = (what: string, name: string): string => {
+  if (what === TABLE || what === "view" || what === FUNCTION)
+    return titleFor(what, name);
+  return `${what === "enum" ? "type" : what}\n${name}`;
+};
 
 const boxIn = (
   into: Reading,
@@ -237,8 +245,9 @@ const boxIn = (
   written: string,
   is: Is = "same",
 ): OpenBox => {
-  const name = keyFor(what, nameOf(written));
-  const had = into.boxes.get(name);
+  const key = keyFor(what, nameOf(written));
+  const name = titleFor(what, nameOf(written));
+  const had = into.boxes.get(key);
   if (had !== undefined) {
     if (had.is === "same") had.is = is;
     return had;
@@ -253,7 +262,7 @@ const boxIn = (
     mayStand: false,
     standing: new Set(),
   };
-  into.boxes.set(name, box);
+  into.boxes.set(key, box);
   return box;
 };
 
@@ -368,8 +377,12 @@ const refer = (
 };
 
 const taken = (into: Reading, box: OpenBox, column: string): void => {
-  box.rows = box.rows.filter((one) => one.name !== column);
+  const at = placeOf(box, column);
+  const gone = rowOf(column, "removed");
+  if (at === -1) box.rows.push(gone);
+  else box.rows[at] = { ...box.rows[at]!, is: "removed" };
   box.notes = box.notes.filter((one) => one.column !== column);
+  noted(box, "is made and dropped here", false, column);
   const kept = into.links.filter(
     (one) => one.from !== box || one.label !== column,
   );
@@ -632,10 +645,17 @@ const WRITES = new RegExp(
   "gi",
 );
 
+const WRITES_READ = 50;
+
 const writes = (into: Reading, statement: string): boolean => {
-  const found = [...statement.matchAll(WRITES)].filter(
+  const all = [...statement.matchAll(WRITES)].filter(
     ([, , name]) => !/^(?:set|skip|nowait|of|from)$/i.test(name!),
   );
+  const found = all.slice(0, WRITES_READ);
+  if (all.length > found.length || /\bmerge into\b/i.test(statement)) {
+    into.undrawn.push(`part of ${labelOf(statement)}`);
+    into.losesData ||= /\bdelete\b/i.test(statement);
+  }
   for (const one of found) {
     const [, how, name] = one;
     const box = boxIn(into, TABLE, name!);
@@ -741,7 +761,6 @@ const unruled = (into: Reading, table: string, name: string): void => {
   const access = accessIn(into, table);
   const { at, had } = ruleAt(access, name);
   if (had === undefined) access.rules.push({ ...UNSAID, name, is: "removed" });
-  else if (had.is === "added") access.rules.splice(at, 1);
   else access.rules[at] = { ...had, is: "removed" };
 };
 
@@ -940,15 +959,17 @@ const READERS: readonly Reader[] = [
       for (const one of splitTop(bare)) {
         const box = boxIn(into, what, one.replace(/ ?\(.*$/, ""), "removed");
         if (what === TABLE) into.access.delete(box.name);
-        if (isSurelyNew(box) && !box.notes.some((note) => note.loud)) {
-          into.boxes.delete(box.name);
-          continue;
-        }
+        const isUndone =
+          isSurelyNew(box) && !box.notes.some((note) => note.loud);
+        if (isUndone) noted(box, "Made and dropped here");
         box.is = "removed";
         box.rows = box.rows.map((row) => ({ ...row, is: "removed" }));
         if (cascades)
           noted(box, "Takes everything that depends on it with it", true);
-        if (what === TABLE || (cascades && LOSES_IF_CASCADED.has(what)))
+        if (
+          !isUndone &&
+          (what === TABLE || (cascades && LOSES_IF_CASCADED.has(what)))
+        )
           into.losesData = true;
       }
     },
@@ -970,6 +991,10 @@ const READERS: readonly Reader[] = [
 ];
 
 const read = (into: Reading, statement: string): void => {
+  if (statement.includes(CUT)) {
+    into.undrawn.push(`the middle of ${labelOf(statement)}`);
+    into.losesData ||= /^(?:with|delete)\b/i.test(statement);
+  }
   for (const [shape, does] of READERS) {
     const found = shape.exec(statement);
     if (found === null) continue;
