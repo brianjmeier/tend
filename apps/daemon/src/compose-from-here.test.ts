@@ -955,7 +955,11 @@ describe("Safety for a Tendy here", () => {
       input: { item: "jam" },
     });
     await pair.stop();
-    expect(whyOfBody(put.body)).toContain("locked provider");
+    const why = whyOfBody(put.body);
+    const guide =
+      "Choose a provider and model for the reviewer under Safety and permissions in Settings, or connect or turn on a provider for this machine under Programs and models in Settings.";
+    expect(why).toContain("locked provider");
+    expect(why.split(guide).length - 1).toBe(1);
   });
 
   test("is reviewed where no model may run the reviewer, and a call that needs a review is refused with the reason", async () => {

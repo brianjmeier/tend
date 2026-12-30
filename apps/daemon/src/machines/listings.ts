@@ -400,6 +400,7 @@ export const READS = {
   reach: true,
   maps: true,
   machineSafety: true,
+  localSafety: true,
   providers: true,
 } as const;
 
@@ -600,17 +601,22 @@ export const listingFor = (asked: Json, current: FarListing) => {
             ? beforeQuiet
             : (state) => beforeStalls(beforeQuiet(state)),
         );
-  switch (rowsReadOf(asked)) {
-    case "none":
-      return beforeKept(shaped);
-    case "words":
-      return beforeJobRecords(shaped);
-    case "records":
-    case "runs":
-    case "origins":
-    case "providers":
-      return shaped;
-  }
+  const framed = (() => {
+    switch (rowsReadOf(asked)) {
+      case "none":
+        return beforeKept(shaped);
+      case "words":
+        return beforeJobRecords(shaped);
+      case "records":
+      case "runs":
+      case "origins":
+      case "providers":
+        return shaped;
+    }
+  })();
+  if (reads["localSafety"] === true) return framed;
+  const { localSafety: _localSafety, ...withoutLocalSafety } = framed;
+  return withoutLocalSafety;
 };
 
 export const listingOf = (
@@ -1284,9 +1290,12 @@ export const listings = (options: ListingsOptions): Listings => {
       );
     },
     safety: (garden) => {
-      const found = speakingOf(garden)?.localSafety.find(
-        (one) => one.garden === garden,
-      );
+      const listing = speakingOf(garden);
+      if (listing === null) return null;
+      for (const [machine, receipt] of saved)
+        if (receipt.settings.garden === garden && held.get(machine) === listing)
+          return null;
+      const found = listing.localSafety.find((one) => one.garden === garden);
       return found === undefined
         ? null
         : { value: found.value, from: found.from };

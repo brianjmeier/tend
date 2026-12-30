@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 
 import {
+  SAT_AT_WORDS,
   tendJobListed,
+  type Json,
   type ListedSetting,
   type TendyId,
 } from "../../../../../../packages/protocol/src/index";
@@ -72,23 +74,47 @@ function LinkedGate({
   machine,
   at,
   reached,
+  gardens,
+  settingsAt,
 }: {
   readonly port: OpenPort;
   readonly machine: Choice<string>;
   readonly at: MachineRowAt;
   readonly reached: boolean;
+  readonly gardens: readonly Garden[];
+  readonly settingsAt: SettingsAt | null;
 }) {
   const state = useKeptOn(port.sections, machine, reached);
   const gate = gateOf(state);
+  const differs =
+    settingsAt === null || gardens.length === 0 ? null : (
+      <DifferingGardens
+        gardens={gardens}
+        at={settingsAt}
+        expectedValue={gate?.setting.value}
+        inset={true}
+      />
+    );
   if (!reached || state.listing.kind === "refused" || state.again !== null)
     return (
-      <p className="m-0 row-inset py-3 text-meta text-muted">{`Safety on ${machine.label} is unavailable.`}</p>
+      <>
+        <p className="m-0 row-inset py-3 text-meta text-muted">{`Safety on ${machine.label} is unavailable.`}</p>
+        {differs}
+      </>
     );
   if (gate === undefined)
     return state.listing.kind === "reading" ? null : (
-      <p className="m-0 row-inset py-3 text-meta text-muted">{`Update Tend on ${machine.label} to set its Safety default.`}</p>
+      <>
+        <p className="m-0 row-inset py-3 text-meta text-muted">{`Update Tend on ${machine.label} to set its Safety default.`}</p>
+        {differs}
+      </>
     );
-  return machineGate(state, { ...at, name: machine.label }, gate);
+  return (
+    <>
+      {machineGate(state, { ...at, name: machine.label }, gate)}
+      {differs}
+    </>
+  );
 }
 
 const gateWords = (gate: ListedSetting): string => {
@@ -104,11 +130,13 @@ const gateWords = (gate: ListedSetting): string => {
 function DifferingGarden({
   garden,
   at,
-  expected,
+  expectedValue,
+  inset,
 }: {
   readonly garden: Garden;
   readonly at: SettingsAt;
-  readonly expected: ListedSetting | undefined;
+  readonly expectedValue: Json | undefined;
+  readonly inset: boolean;
 }) {
   const state = useGardenSettings(
     at.readers,
@@ -123,14 +151,20 @@ function DifferingGarden({
   )
     return null;
   const baseline =
-    gate.aboveValue !== null && gate.above.kind !== "unheard"
-      ? gate.aboveValue
-      : expected?.setting.value;
+    expectedValue !== undefined
+      ? expectedValue
+      : gate.aboveValue !== null && gate.above.kind !== "unheard"
+        ? gate.aboveValue
+        : undefined;
   if (baseline === undefined || gate.setting.value === baseline) return null;
   return (
     <p
       data-safety-differs={garden.id}
-      className="m-0 row-inset py-1 text-meta text-muted"
+      className={
+        inset
+          ? "m-0 row-inset py-1 text-meta text-muted"
+          : "m-0 py-1 text-meta text-muted"
+      }
     >
       {`${garden.name}: ${gateWords(gate)}`}
     </p>
@@ -138,36 +172,48 @@ function DifferingGarden({
 }
 
 function DifferingGardens({
+  gardens,
   at,
-  expected,
+  expectedValue,
+  inset,
 }: {
+  readonly gardens: readonly Garden[];
   readonly at: SettingsAt;
-  readonly expected: ListedSetting | undefined;
+  readonly expectedValue: Json | undefined;
+  readonly inset: boolean;
 }) {
-  if (at.facts.gardens.length === 0) return null;
+  if (gardens.length === 0) return null;
   return (
     <>
-      {at.facts.gardens.map((garden) => (
+      {gardens.map((garden) => (
         <DifferingGarden
           key={garden.id}
           garden={garden}
           at={at}
-          expected={expected}
+          expectedValue={expectedValue}
+          inset={inset}
         />
       ))}
     </>
   );
 }
 
+const isLocalMachine = (machine: string, satAt: string): boolean =>
+  machine === SAT_AT_WORDS || machine === satAt;
+
 function HomesAndKeptHere({
   port,
   home,
   atHome,
+  settingsAt,
+  searching,
   rows,
 }: {
   readonly port: OpenPort;
   readonly home: GardenRowAt;
   readonly atHome: DeclaredState;
+  readonly settingsAt: SettingsAt;
+  readonly searching: boolean;
   readonly rows: ReactNode;
 }) {
   const kept = only(useKeptHere(port.sections), isSafetys);
@@ -190,10 +236,27 @@ function HomesAndKeptHere({
       ? at.name
       : facts.machines.find((one) => one.value === host)?.label;
   const linked = facts.machines.filter((machine) => machine.value !== here);
+  const localGardens = settingsAt.facts.gardens.filter((garden) =>
+    isLocalMachine(garden.machine, facts.satAt),
+  );
+  const linkedLabels = new Set(linked.map((machine) => machine.label));
+  const otherGardens = settingsAt.facts.gardens.filter(
+    (garden) =>
+      !isLocalMachine(garden.machine, facts.satAt) &&
+      !linkedLabels.has(garden.machine),
+  );
   const defaults =
     gate && (away || linked.length > 0) ? (
       <>
         {machineGate(kept, at, gate)}
+        {searching ? null : (
+          <DifferingGardens
+            gardens={localGardens}
+            at={settingsAt}
+            expectedValue={gate.setting.value}
+            inset={true}
+          />
+        )}
         {linked.map((machine) => (
           <LinkedGate
             key={machine.value}
@@ -206,8 +269,20 @@ function HomesAndKeptHere({
                   one.machine === machine.value && one.kind === "notConnected",
               )
             }
+            gardens={settingsAt.facts.gardens.filter(
+              (garden) => garden.machine === machine.label,
+            )}
+            settingsAt={searching ? null : settingsAt}
           />
         ))}
+        {searching ? null : (
+          <DifferingGardens
+            gardens={otherGardens}
+            at={settingsAt}
+            expectedValue={undefined}
+            inset={true}
+          />
+        )}
         <p className="m-0 row-inset py-2 text-meta text-muted">
           {location ? `Home runs on ${location}. ` : ""}
           {port.layout === "topics"
@@ -216,11 +291,22 @@ function HomesAndKeptHere({
         </p>
       </>
     ) : null;
+  const singleDiffers =
+    defaults !== null || searching ? null : (
+      <DifferingGardens
+        gardens={settingsAt.facts.gardens}
+        at={settingsAt}
+        expectedValue={gateOf(atHome)?.setting.value}
+        inset={false}
+      />
+    );
   return (
     <>
       <HomeAwayShown.Provider value={away}>
         <MachineDefaults.Provider value={defaults}>
-          {rows}
+          <SafetyDiffers.Provider value={singleDiffers}>
+            {rows}
+          </SafetyDiffers.Provider>
         </MachineDefaults.Provider>
       </HomeAwayShown.Provider>
       <KeptOnThisComputer
@@ -284,24 +370,18 @@ export function SafetyAround({
         <SafetyOff at={home} chosen={led} as="banner" />
       ) : null}
       <SafetyOffShown.Provider value={led}>
-        <SafetyDiffers.Provider
-          value={
-            !readsHere || searching ? null : (
-              <DifferingGardens at={at} expected={gateOf(atHome)} />
-            )
-          }
-        >
-          {readsHere ? (
-            <HomesAndKeptHere
-              port={port}
-              home={home}
-              atHome={atHome}
-              rows={rows}
-            />
-          ) : (
-            rows
-          )}
-        </SafetyDiffers.Provider>
+        {readsHere ? (
+          <HomesAndKeptHere
+            port={port}
+            home={home}
+            atHome={atHome}
+            settingsAt={at}
+            searching={searching}
+            rows={rows}
+          />
+        ) : (
+          rows
+        )}
       </SafetyOffShown.Provider>
       {searching ? null : (
         <Group level="h3" name="Reviewed now" note={null}>

@@ -2021,8 +2021,73 @@ describe("Safety, said for each machine in reach", () => {
       ).toBe("Moss: Reviews each call"),
     );
     expect(
+      document
+        .querySelector(`[data-safety-differs="${moss}"]`)
+        ?.className.includes("row-inset"),
+    ).toBe(false);
+    expect(
       document.querySelector(`[data-safety-differs="${fern}"]`),
     ).toBeNull();
+  });
+
+  test("compares a remote garden against its hosting machine's Safety default even when it matches Home", async () => {
+    const moss = TendyId.spelled("t-moss");
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: {
+        "settings.list": () => answered([listedOn(SAFETY, "yolo", false)]),
+        "settings.listHere": () => answered([listedOn(SAFETY, "yolo", false)]),
+        "settings.listOn": () =>
+          answered([listedOn(SAFETY, "reviewing", false)]),
+        "tendies.settings": ({ tendy }) =>
+          answered([
+            {
+              ...listedOn(SAFETY, "yolo", tendy === moss),
+              from:
+                tendy === moss
+                  ? { kind: "chosen", at: moss }
+                  : { kind: "chosen", at: HOME },
+              aboveValue: "yolo",
+            },
+          ]),
+      },
+    });
+    const base = dataOn("local", [
+      ...LOCAL,
+      { value: "devbox", label: "devbox" },
+    ]);
+    const builder = base.tendies.find((one) => one.id === BUILDER)!;
+    await drawnIn(
+      {
+        ...base,
+        tendies: [
+          ...base.tendies,
+          {
+            ...builder,
+            id: moss,
+            name: "Moss",
+            parent: HOME,
+            machine: "devbox",
+          },
+        ],
+      },
+      client,
+      atJob("safety"),
+      null,
+      () => {},
+    );
+    await waitFor(() =>
+      expect(
+        document.querySelector(`[data-safety-differs="${moss}"]`)?.textContent,
+      ).toBe("Moss: Lets every call through"),
+    );
+    expect(
+      document
+        .querySelector(`[data-safety-differs="${moss}"]`)
+        ?.className.includes("row-inset"),
+    ).toBe(true);
   });
 });
 
