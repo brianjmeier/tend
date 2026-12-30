@@ -11,7 +11,6 @@ import {
 import { tendyRowOf } from "../../../../packages/view/src/fill";
 import {
   ARCHIVE_OFFERED_AFTER_MS,
-  offersArchive,
   type Data,
   type Tendy,
 } from "../../../../packages/view/src/index";
@@ -62,6 +61,9 @@ export type IdleOffers = {
   close(): void;
 };
 
+const tellingWords = (parent: TendyId): string =>
+  `telling ${parent} which Tendies have nothing to wait for`;
+
 const restsKey = (resting: readonly Tendy[]): string =>
   new Bun.CryptoHasher("sha256")
     .update(
@@ -73,9 +75,12 @@ const restsKey = (resting: readonly Tendy[]): string =>
     .digest("hex")
     .slice(0, 32);
 
+type Since = { readonly activeAt: At; readonly from: number };
+
 type Resting = {
   readonly tendy: Tendy;
   readonly parent: TendyId;
+  readonly from: number;
   readonly due: boolean;
   readonly left: number;
 };
@@ -93,6 +98,7 @@ export const idleOffers = ({
 }: IdleOffersOptions): IdleOffers => {
   let look: { readonly at: number; readonly timer: unknown } | null = null;
   let looking = false;
+  let since: ReadonlyMap<TendyId, Since> = new Map();
   let closed = false;
 
   const disarm = (): void => {
@@ -107,9 +113,11 @@ export const idleOffers = ({
     look = { at, timer: clock.setTimeout(looked, within) };
   };
 
-  const restingIn = (seen: Data): readonly Resting[] => {
+  const restingNow = (): readonly Resting[] => {
+    const seen = data();
+    const now = clock.now();
     const told = offered();
-    return seen.tendies.flatMap((tendy) => {
+    const resting = seen.tendies.flatMap((tendy): readonly Resting[] => {
       if (
         tendy.machine !== machine ||
         tendy.parent === null ||
@@ -117,22 +125,23 @@ export const idleOffers = ({
         told.get(tendy.id) === tendy.activeAt
       )
         return [];
-      const rest = tendyRowOf(seen, clock.now(), tendy.id)?.rest ?? null;
-      return rest?.kind !== "nothing"
-        ? []
-        : [
-            {
-              tendy,
-              parent: tendy.parent,
-              due: offersArchive(rest),
-              left: ARCHIVE_OFFERED_AFTER_MS - rest.quietFor,
-            },
-          ];
+      if (tendyRowOf(seen, now, tendy.id)?.rest?.kind !== "nothing") return [];
+      const before = since.get(tendy.id);
+      const from = before?.activeAt === tendy.activeAt ? before.from : now;
+      const left = from + ARCHIVE_OFFERED_AFTER_MS - now;
+      return [{ tendy, parent: tendy.parent, from, due: left <= 0, left }];
     });
+    since = new Map(
+      resting.map(({ tendy, from }) => [
+        tendy.id,
+        { activeAt: tendy.activeAt, from },
+      ]),
+    );
+    return resting;
   };
 
   const dueUnder = (parent: TendyId): readonly Resting[] =>
-    restingIn(data()).filter((one) => one.due && one.parent === parent);
+    restingNow().filter((one) => one.due && one.parent === parent);
 
   const keepOffered = (due: readonly Resting[]): Promise<void> => {
     const here = new Set(data().tendies.map((tendy) => tendy.id));
@@ -156,21 +165,24 @@ export const idleOffers = ({
       `idle/${parent}/${restsKey(due.map(({ tendy }) => tendy))}`,
     );
     if (answer.kind === "refused")
-      report(
-        `telling ${parent} which Tendies have nothing to wait for`,
-        new Error(answer.refusal.why),
-      );
+      report(tellingWords(parent), new Error(answer.refusal.why));
     await keepOffered(due);
   };
 
   const offerAll = async (): Promise<void> => {
-    const resting = restingIn(data());
+    const resting = restingNow();
     const left = resting.filter((one) => !one.due).map((one) => one.left);
     if (left.length > 0) armed(Math.min(...left));
     const parents = new Set(
       resting.filter((one) => one.due).map((one) => one.parent),
     );
-    for (const parent of parents) await offerUnder(parent);
+    for (const parent of parents)
+      try {
+        await offerUnder(parent);
+      } catch (error) {
+        report(tellingWords(parent), error);
+        armed(ARCHIVE_OFFERED_AFTER_MS);
+      }
   };
 
   const looked = (): void => {

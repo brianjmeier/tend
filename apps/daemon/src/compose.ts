@@ -2913,7 +2913,7 @@ const composeIn = async (
       return (
         edge === "stopped" ||
         edge === "opened" ||
-        (await talks.wordsWaiting(tendy))
+        (await talks.keepsWords(tendy))
       );
     },
     offered: () => idleOffersIn(writer.doc()),

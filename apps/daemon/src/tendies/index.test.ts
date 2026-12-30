@@ -20640,6 +20640,10 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
   test("a stop of a Tendy at rest takes your words back, and what stays says it waits for you to resume it, not that a turn is on its way", async () => {
     const { b, tendy } = await couldNotStart();
     await b.talks.stopPending(tendy);
+    expect([
+      await b.talks.wordsWaiting(tendy),
+      await b.talks.keepsWords(tendy),
+    ]).toEqual([false, true]);
     expect(await queuedOn(b, tendy)).toEqual([
       [
         "Fern is done",

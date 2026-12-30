@@ -1,6 +1,12 @@
 import { expect, test } from "bun:test";
 
-import { TendyId, ToolkitId, type WorkState } from "../../protocol/src/index";
+import {
+  TendyId,
+  ToolkitId,
+  type ListenerOf,
+  type TendyHolds,
+  type WorkState,
+} from "../../protocol/src/index";
 import { backyardsFixture, fixture, FIXTURE_NOW } from "./fake";
 import { tendyRowOf } from "./fill";
 import type { Data, Rest } from "./index";
@@ -147,4 +153,30 @@ test("a Tendy asked to move to another garden waits on that answer, which its ro
     ],
   };
   expect(restOf(moving, OTTER)).toBeNull();
+});
+
+test("a Tendy that keeps a listener of its own running rests on it, and one whose listeners are off, or only its role's or a toolkit's, does not", () => {
+  const listening = (of: ListenerOf, looking: TendyHolds["looking"]): Data => {
+    const data = standing(fixture(), OTTER, { kind: "idle" }, HOUR_MS);
+    const holds: TendyHolds = {
+      toolkits: [],
+      listeners: [
+        { of, every: 60_000, looked: null, acted: null, failed: null },
+      ],
+      looking,
+    };
+    return {
+      ...data,
+      tendies: data.tendies.map((one) =>
+        one.id === OTTER ? { ...one, holds } : one,
+      ),
+    };
+  };
+  const written = { kind: "written", id: "main-moved" } as const;
+  const words = (data: Data) => restOf(data, OTTER)?.words;
+  expect([
+    words(listening(written, { kind: "looks" })),
+    words(listening(written, { kind: "stopped", garden: OTTER })),
+    words(listening({ kind: "role", id: "main-moved" }, { kind: "looks" })),
+  ]).toEqual(["keeps watch with main-moved", "idle 1h", "idle 1h"]);
 });

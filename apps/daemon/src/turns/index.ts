@@ -410,6 +410,7 @@ export type Conversations = {
   readEdges(tendies: readonly TendyId[]): Promise<readonly TendyId[]>;
   marked(tendy: TendyId, edge: TurnEdge): Promise<void>;
   wordsWaiting(tendy: TendyId): Promise<boolean>;
+  keepsWords(tendy: TendyId): Promise<boolean>;
   live(tendy: TendyId): LiveNext;
   said(tendy: TendyId): string;
   note(tendy: TendyId, words: string): Promise<void>;
@@ -3779,6 +3780,10 @@ export const conversations = (
       return read.flatMap(([tendy, last]) =>
         last.kind === "unmarked" ? [tendy] : [],
       );
+    },
+    keepsWords: async (tendy) => {
+      const read = await pendingOf(tendy);
+      return read.kind !== "read" || read.held.words.length > 0;
     },
     wordsWaiting: async (tendy) => {
       const read = await pendingOf(tendy);

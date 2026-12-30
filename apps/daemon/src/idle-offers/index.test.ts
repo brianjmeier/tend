@@ -115,7 +115,7 @@ const bench = (answer: Answer = MAILED) => {
 test("an hour after a Tendy comes to rest with nothing to wait for, the Tendy above it is offered to archive it, once", async () => {
   const b = bench();
   b.is({ kind: "idle" });
-  await b.passes(HOUR_MS - MINUTE_MS);
+  await b.passes(HOUR_MS);
   expect(b.sent).toEqual([]);
   await b.passes(2 * MINUTE_MS);
   expect(b.sent.map(([to, words]) => [to, words])).toEqual([
@@ -153,7 +153,7 @@ test("where Tend stops before it keeps that it offered, the same offer goes unde
   await b.passes(HOUR_MS + LOOKS_AFTER_MS);
   b.loses();
   b.restarts();
-  await b.passes(LOOKS_AFTER_MS);
+  await b.passes(HOUR_MS + 2 * LOOKS_AFTER_MS);
   expect(b.sent).toHaveLength(2);
   expect(b.sent[1]).toEqual(b.sent[0]!);
 });
@@ -273,10 +273,51 @@ test("two groups with the same newest rest and the same size go under different 
   ): Promise<string> => {
     const b = bench();
     b.shows(under(b.alone, [first, [at("t-n"), "Nettle", MOSS]], 5 * HOUR_MS));
-    await b.passes(LOOKS_AFTER_MS);
+    await b.passes(HOUR_MS + 2 * LOOKS_AFTER_MS);
     return b.sent[0]![2];
   };
   expect(await keyOf([at("t-a"), "Ash", MOSS])).not.toBe(
     await keyOf([at("t-b"), "Birch", MOSS]),
   );
+});
+
+test("the hour counts from when a Tendy came to wait for nothing: one brought back, or whose wait ended without a new turn, gets a whole hour", async () => {
+  const b = bench();
+  const long = new Date(FIXTURE_NOW - 24 * HOUR_MS).toISOString();
+  b.is({ kind: "idle" }, { activeAt: long });
+  await b.passes(30 * MINUTE_MS);
+  b.is({ kind: "waits", forStep: "Fern" }, { activeAt: long });
+  await b.passes(5 * MINUTE_MS);
+  b.is({ kind: "idle" }, { activeAt: long });
+  await b.passes(59 * MINUTE_MS);
+  expect(b.sent).toEqual([]);
+  await b.passes(3 * MINUTE_MS);
+  expect(b.sent).toHaveLength(1);
+});
+
+test("a parent that could not be told at all is reported, the others still hear, and it is tried again", async () => {
+  const b = bench();
+  b.shows(
+    under(
+      b.alone,
+      [
+        [at("t-a"), "Ash", MOSS],
+        [at("t-c"), "Cedar", FERN],
+      ],
+      5 * HOUR_MS,
+    ),
+  );
+  let throws = true;
+  b.during.current = async () => {
+    if (!throws) return;
+    throws = false;
+    throw new Error("the disk is full");
+  };
+  await b.passes(HOUR_MS + 2 * LOOKS_AFTER_MS);
+  expect([b.sent.map(([to]) => to), b.reports.length]).toEqual([
+    [MOSS, FERN],
+    1,
+  ]);
+  await b.passes(2 * HOUR_MS);
+  expect(b.sent.map(([to]) => to)).toEqual([MOSS, FERN, MOSS]);
 });

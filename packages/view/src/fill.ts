@@ -791,6 +791,12 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     };
   };
 
+  const watchesOf = ({ holds }: Tendy): readonly string[] =>
+    holds === null || holds.looking.kind !== "looks"
+      ? []
+      : holds.listeners.flatMap(({ of }) =>
+          of.kind === "written" ? [of.id] : [],
+        );
   const restOf = (tendy: Tendy, face: Face): Rest | null => {
     if (face === WAITS_FOR_THE_WAKE || face === WAITS_FOR_A_FREE_TURN)
       return { kind: "reason", words: face.word };
@@ -802,6 +808,12 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     )
       return null;
     if (face !== IDLE) return { kind: "reason", words: face.word };
+    const watches = watchesOf(tendy);
+    if (watches.length > 0)
+      return {
+        kind: "reason",
+        words: `keeps watch with ${andJoined(watches)}`,
+      };
     return tendy.state.kind !== "idle" ||
       tendy.parent === null ||
       !isListed(tendy) ||
