@@ -359,6 +359,17 @@ describe("an approval needs the changed behavior exercised at its head", () => {
     "Unchanged from the last round",
     "Unchanged since abc1234",
   ])("“%s” is not taken as done", async (line) => {
+    const { g: seen, as: reviewer } = await reviewerOn();
+    expect(
+      refusal(
+        await reviewer.call("review-approval.progress", {
+          head: headOf(seen, 7, 1),
+          step: STEPS[1],
+          state: "done",
+          line,
+        }),
+      ),
+    ).toContain('state "skipped", "stopped" or "not rerun"');
     const [why, sent] = await reporting("done", line);
     expect(why).toContain(STEPS[1]);
     expect(sent).toBe(0);
