@@ -3190,52 +3190,89 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     }
   });
 
-  test("a snoozed garden waits until it wakes even when the provider resets first", async () => {
-    const daemon = await withProviders();
-    try {
-      await writtenAtHome(daemon, "models.autoResume", true);
-      const tendy = await startBuilder(daemon);
-      await exhaustProviders(daemon, tendy);
-      const snooze = (until: Json) =>
-        rpcAnswer(daemon, "tendies.snooze", daemon.app, {
-          of: tendy,
-          until,
-          why: "",
-        });
-      expect((await snooze({ kind: "preset", preset: "inAWeek" })).kind).toBe(
-        "done",
-      );
-      daemon.program.play([{ kind: "say", text: "after waking" }]);
-      daemon.clock.advance(RESET_MS * 2);
-      await linesOf(daemon);
-      expect(daemon.program.deliveries()).toHaveLength(2);
-      expect((await snooze({ kind: "awake" })).kind).toBe("done");
-      await until(
-        async () => daemon.program.deliveries(),
-        (sent) =>
-          sent.some(
-            (d) =>
-              d.text.includes("awake again") &&
-              d.text.endsWith("finish the build"),
-          ),
-      );
-      expect(
-        daemon.program
-          .deliveries()
-          .filter((d) => d.text.endsWith("finish the build")),
-      ).toHaveLength(3);
-    } finally {
-      await daemon.stop();
-    }
-  });
+  test.each([true, false])(
+    "a snoozed garden waits until it wakes even when the provider resets first · automatic %s",
+    async (automatic) => {
+      const daemon = await withProviders();
+      try {
+        if (automatic) await writtenAtHome(daemon, "models.autoResume", true);
+        const tendy = await startBuilder(daemon);
+        await exhaustProviders(daemon, tendy);
+        const [ask] = automatic
+          ? []
+          : await until(
+              () => remindersFor(daemon, tendy),
+              (cards) => cards.length === 1,
+            );
+        const snooze = (until: Json) =>
+          rpcAnswer(daemon, "tendies.snooze", daemon.app, {
+            of: tendy,
+            until,
+            why: "",
+          });
+        expect((await snooze({ kind: "preset", preset: "inAWeek" })).kind).toBe(
+          "done",
+        );
+        daemon.program.play([{ kind: "say", text: "after waking" }]);
+        daemon.clock.advance(RESET_MS * 2);
+        if (ask) {
+          await rpcAnswer(daemon, "asks.answer", daemon.app, {
+            ask: ask.id,
+            version: ask.version,
+            replies: [
+              { kind: "picked", labels: ["Resume automatically"], words: "" },
+            ],
+          });
+        }
+        await linesOf(daemon);
+        expect(daemon.program.deliveries()).toHaveLength(2);
+        expect((await snooze({ kind: "awake" })).kind).toBe("done");
+        await until(
+          async () => daemon.program.deliveries(),
+          (sent) =>
+            sent.some(
+              (d) =>
+                d.text.includes("awake again") &&
+                d.text.endsWith("finish the build"),
+            ),
+        );
+        expect(
+          daemon.program
+            .deliveries()
+            .filter((d) => d.text.endsWith("finish the build")),
+        ).toHaveLength(3);
+      } finally {
+        await daemon.stop();
+      }
+    },
+  );
 
   test("a separate request refused while an approved turn waits needs its own consent", async () => {
     const daemon = await withProviders();
     try {
-      const { ask, tendy } = await oneLimited(daemon, true);
+      const tendy = await startBuilder(daemon);
+      await rpcAnswer(daemon, "tendies.pin", daemon.app, {
+        tendy,
+        on: { kind: "route", route: FIRST },
+      });
+      daemon.program.play([
+        { kind: "refused", refusal: { kind: "spend-limit" } },
+      ]);
+      await rpcAnswer(daemon, "tendies.say", daemon.app, {
+        tendy,
+        words: "original",
+        id: sayOf("original"),
+        goes: "now",
+        files: [],
+        pointed: [],
+      });
+      const [ask] = await until(
+        () => remindersFor(daemon, tendy),
+        (cards) => cards.length === 1,
+      );
       await rpcAnswer(daemon, "asks.answer", daemon.app, {
-        ask: ask.id,
-        version: ask.version,
+        ask: ask!.id,
+        version: ask!.version,
         replies: [
           { kind: "picked", labels: ["Resume automatically"], words: "" },
         ],
@@ -3257,15 +3294,80 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
         () => remindersFor(daemon, tendy),
         (open) => open.length > 0,
       );
-      expect(next!.id).not.toBe(ask.id);
+      expect(next!.id).not.toBe(ask!.id);
       expect(questionsOf(next!)[0]?.options[0]?.label).toBe(
         "Resume automatically",
       );
+      daemon.program.play([{ kind: "say", text: "finished the original" }]);
+      await rpcAnswer(daemon, "asks.answer", daemon.app, {
+        ask: next!.id,
+        version: next!.version,
+        replies: [{ kind: "picked", labels: ["Don’t retry"], words: "" }],
+      });
       daemon.clock.advance(3_600_000 * 2);
-      await linesOf(daemon);
+      await until(
+        async () => daemon.program.deliveries().map((d) => d.text),
+        (sent) => sent.length >= 3,
+      );
+      expect(daemon.program.deliveries().map((d) => d.text)).toEqual([
+        "original",
+        words,
+        "original",
+      ]);
       expect(
         daemon.program.deliveries().filter((d) => d.text.includes(words)),
       ).toHaveLength(1);
+    } finally {
+      await daemon.stop();
+    }
+  });
+
+  test("Stop withdraws a budget retry even if the program was busy when it resumed", async () => {
+    let attempts = 0;
+    let busy = true;
+    const daemon = await withProvidersOn(
+      (world) => world,
+      (program) => ({
+        ...program,
+        launch: async (plan, signal) => {
+          const launched = await program.launch(plan, signal);
+          if (launched.kind !== "running") return launched;
+          return {
+            ...launched,
+            running: {
+              ...launched.running,
+              deliver: async (delivery) => {
+                if (delivery.text.endsWith("finish") && ++attempts > 1 && busy)
+                  return { kind: "busy" };
+                return launched.running.deliver(delivery);
+              },
+            },
+          };
+        },
+      }),
+      ["first", "second"],
+    );
+    try {
+      const { ask, tendy } = await oneLimited(daemon, true);
+      await rpcAnswer(daemon, "asks.answer", daemon.app, {
+        ask: ask.id,
+        version: ask.version,
+        replies: [
+          { kind: "picked", labels: ["Resume automatically"], words: "" },
+        ],
+      });
+      daemon.clock.advance(3_600_000);
+      await until(
+        async () => attempts,
+        (count) => count > 1,
+      );
+      await rpcAnswer(daemon, "tendies.stop", daemon.app, { tendy });
+      busy = false;
+      await answered(daemon, tendy, "fresh", "new answer");
+      expect(daemon.program.deliveries().map((d) => d.text)).toEqual([
+        "finish",
+        "fresh",
+      ]);
     } finally {
       await daemon.stop();
     }

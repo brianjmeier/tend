@@ -1253,25 +1253,24 @@ const owned = ({
 
   const retryDelivery = (asks: readonly Asked[]): Delivery => ({
     ...wakeOf(asks.map((one) => one.words).join("\n\n")),
+    ...(asks.every(approved) && {
+      reminder: null,
+      budgetRefusals: Math.max(...asks.map((one) => one.refusals)),
+    }),
     letter: {
       words: joined(asks.map((one) => one.unscreened)) ?? "",
       about: ABOUT_NOTHING,
     },
   });
 
+  const approved = (one: Asked) =>
+    one.budget === "approved" || one.budget === "kept";
+
   const approvedRetry = () => {
-    const approved = owner.refused.filter(
+    const saved = owner.refused.filter(
       (one) => one.budget === "kept" && one.words !== null,
     );
-    return approved.length
-      ? [
-          {
-            ...retryDelivery(approved),
-            reminder: null,
-            budgetRefusals: Math.max(...approved.map((one) => one.refusals)),
-          },
-        ]
-      : [];
+    return saved.length ? [retryDelivery(saved)] : [];
   };
 
   const snapshot = (): Held => ({
@@ -3059,11 +3058,7 @@ const owned = ({
     budgetRetry: () => {
       const asks = owner.refused.filter((one) => one.words !== null);
       if (!asks.some((one) => one.budget)) return null;
-      return asks.every(
-        (one) => one.budget === "approved" || one.budget === "kept",
-      )
-        ? "approved"
-        : "ask";
+      return asks.every(approved) ? "approved" : "ask";
     },
     keepRetry: (maxRefusals) =>
       job(async () => {

@@ -265,11 +265,13 @@ export const routing = (options: RoutingOptions): Routing => {
           resolved(tendy);
           if (resume) {
             await talk.keepRetry(RETRIES_PER_TURN);
+            options.held(tendy, true);
             await route(tendy, WAKE);
           } else {
             await dropped(tendy);
             if (await models.finishTurn(tendy)) await route(tendy, PINNED);
             await talk.note("You chose not to retry this turn.", null);
+            await talk.carry();
             nothingFollows(tendy);
           }
           return true;
