@@ -532,7 +532,7 @@ export const AUTO_RESUME_SETTING: SettingDecl = {
   job: tendJobId("models"),
   id: SettingId.spelled("models.autoResume"),
   label:
-    "Resume automatically after a usage limit. When every eligible provider reaches its limit, retry the turn as soon as one is available. Turn this off to ask each time. API key charges may apply.",
+    "Resume automatically after a usage limit. Retry when a provider is available again. Leave this off to ask each time. API key charges may apply.",
   default: false,
   control: { kind: "toggle" },
   refuses: switchRefusal,

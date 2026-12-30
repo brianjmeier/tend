@@ -1366,6 +1366,8 @@ test.each([
   "locked",
   "unlocked",
   "locked start",
+  "family asks",
+  "family automatic",
 ] as const)(
   "subscription and key routing respects the current choice · %s",
   async (scenario) => {
@@ -1376,23 +1378,28 @@ test.each([
     let live: Restarting = daemon;
     try {
       const tendy = await startUnder(daemon, "gardener", daemon.home);
-      const model = ModelId.spelled("claude-opus-4-6");
+      const family =
+        scenario === "family asks" || scenario === "family automatic";
+      const model = ModelId.spelled(
+        family ? "claude-haiku-4-5" : "claude-opus-4-6",
+      );
+      const backup = family ? ModelId.spelled("gpt-6.1-luna") : model;
       const effort = Effort.spelled("high");
-      const supply = () =>
+      const supply = (id = model) =>
         live.program.offer({
           kind: "listed",
           models: [
             {
               ...UNSAID,
-              id: model,
-              name: "Claude Opus 4.6",
+              id,
+              name: id,
               preferred: true,
               efforts: [effort],
               defaultEffort: null,
             },
           ],
         });
-      supply();
+      supply(backup);
       const added = await rpcAnswer(daemon, "accounts.addKey", daemon.app, {
         machine: "local",
         program: "stand-in",
@@ -1403,7 +1410,7 @@ test.each([
       expect(added.kind).toBe("done");
       const refresh = async () => {
         supply();
-        supply();
+        supply(backup);
         await rpcAnswer(live, "models.askAgain", live.app, {
           of: { kind: "tendy", tendy },
           program: "stand-in",
@@ -1418,9 +1425,12 @@ test.each([
       const lock = {
         machine: "local",
         instance: null,
-        account: { program: "stand-in", credential: { kind: "tag", name } },
-      };
-      const send = async (id: TendyId, words: string, reply: string) => {
+        account: {
+          program: ProgramName.spelled("stand-in"),
+          credential: { kind: "tag", name },
+        },
+      } as const;
+      const say = async (id: TendyId, words: string, reply: string) => {
         live.program.play([{ kind: "say", text: reply }]);
         expect(
           await rpcAnswer(live, "tendies.say", live.app, {
@@ -1432,11 +1442,17 @@ test.each([
             pointed: [],
           }),
         ).toMatchObject({ kind: "done" });
-        await until(
+      };
+      const waitForReply = (id: TendyId, reply: string) =>
+        until(
           () => rowsOf(live, id),
           (rows) => rows.some((r) => r.kind === "agent" && r.words === reply),
         );
+      const send = async (id: TendyId, words: string, reply: string) => {
+        await say(id, words, reply);
+        await waitForReply(id, reply);
       };
+
       if (scenario === "locked start") {
         const prior = daemon.program.launches().length;
         const start = await rpcAnswer(daemon, "tendies.start", daemon.app, {
@@ -1468,14 +1484,34 @@ test.each([
         ).toEqual(["tag"]);
         return;
       }
+      if (family) {
+        await writtenAtHome(daemon, "models.families", [
+          { id: "fast", name: "Fast", members: [model, backup] },
+        ]);
+        if (scenario === "family automatic")
+          await writtenAtHome(daemon, "models.autoResume", true);
+      }
+      const routes = [localProvider, providerId(lock.machine, lock)].map(
+        (provider) => ({
+          provider,
+          model: "fast",
+          family: true,
+          effort,
+          nearest: false,
+        }),
+      );
       expect(
         await rpcAnswer(daemon, "tendy.pick", daemon.app, {
           tendy,
-          change: { kind: "choice", model, effort, lock: null },
+          change: family
+            ? { kind: "choice", routes }
+            : { kind: "choice", model, effort, lock: null },
         }),
       ).toMatchObject({ kind: "done" });
       const launches = async () =>
-        live.program.launches().filter((p) => p.route.model === model);
+        live.program
+          .launches()
+          .filter((p) => p.route.model === model || p.route.model === backup);
       const initial = await until(launches, (all) => all.length > 0);
       expect(initial.at(-1)?.route.credential.kind).toBe("own");
       const delay = 5000;
@@ -1494,6 +1530,60 @@ test.each([
         },
       ]);
       const words = "Try this on the chosen model";
+      if (family) {
+        daemon.program.play([
+          {
+            kind: "refused",
+            refusal: {
+              kind: "spent",
+              window: WindowName.spelled("budget"),
+              resets: null,
+              reason: "The key reached its budget.",
+            },
+          },
+        ]);
+        await say(tendy, words, "Carried on");
+        const cards = async () =>
+          (await rpcAnswer(daemon, "asks.list", daemon.app, {})).filter(
+            (one) => one.from === tendy && one.askedBy === "reminder",
+          );
+        await until(
+          () => rowsOf(daemon, tendy),
+          (rows) =>
+            rows.some(
+              (row) =>
+                row.kind === "note" && row.words.includes("No chosen provider"),
+            ),
+        );
+        if (scenario === "family asks") {
+          const [card] = await until(cards, (open) => open.length === 1);
+          expect(JSON.stringify(card)).not.toContain("fake-test-only");
+          await rpcAnswer(daemon, "asks.answer", daemon.app, {
+            ask: card!.id,
+            version: card!.version,
+            replies: [
+              { kind: "picked", labels: ["Resume automatically"], words: "" },
+            ],
+          });
+        } else expect(await cards()).toEqual([]);
+        daemon.clock.advance(delay);
+        await waitForReply(tendy, "Carried on");
+        expect(
+          (await launches()).map(({ route }) => [
+            route.credential.kind,
+            route.model,
+          ]),
+        ).toEqual([
+          ["own", model],
+          ["tag", backup],
+          ["own", model],
+        ]);
+        expect(await cards()).toEqual([]);
+        expect(
+          daemon.program.deliveries().filter((m) => m.text.endsWith(words)),
+        ).toHaveLength(3);
+        return;
+      }
       await send(tendy, words, "Carried on");
       expect(
         (await launches()).find((p) => p.route.credential.kind === "tag"),

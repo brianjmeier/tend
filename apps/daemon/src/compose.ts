@@ -2769,7 +2769,10 @@ const composeIn = async (
     mail: toldByTend,
     own: (what, work) => ownTask(runtime.scope("runs"), what, report, work),
     proposed: (tendy) => proposals.later(tendy),
-    woke: (tendy) => finishedLater?.woke(tendy),
+    woke: (tendy) => {
+      finishedLater?.woke(tendy);
+      if (routed?.held(tendy)) routed.reconsider(tendy);
+    },
     report,
   });
   const wrote = wroteFromHere(
@@ -3017,6 +3020,7 @@ const composeIn = async (
   const paletteRuns = openPaletteRuns(writer, world.clock);
   const following = routing({
     budget: budget.ask,
+    sleeping: roster.sleepsUnprovided,
     held: (tendy, held) => roster.heldForProvider(tendy, held),
     ...modelIssues({
       asks,

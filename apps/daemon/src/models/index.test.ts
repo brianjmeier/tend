@@ -170,6 +170,20 @@ const spentAt = (resets: string | null): ModelRefusal => ({
 });
 
 describe("marks and resets", () => {
+  test("an undated spend limit cannot shorten an existing reset", async () => {
+    const { models } = await bench(standard());
+    const one = accountOf(first);
+    const resets = "2026-01-06T09:00:00.000Z";
+    await models().mark(one, {
+      kind: "spent",
+      window: WindowName.spelled("spend_limit"),
+      resets,
+      reason: null,
+    });
+    await models().mark(one, { kind: "spend-limit" });
+    expect(models().freeAt(one)).toEqual({ at: resets, end: "known" });
+  });
+
   test("free_at is the latest end over a credential's marks, and the marks are there after a restart", async () => {
     const { models, restart } = await bench(standard());
     const one = { program: CLAUDE, credential: home("one") };

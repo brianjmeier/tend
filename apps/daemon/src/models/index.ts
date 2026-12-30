@@ -981,7 +981,9 @@ export const models = (options: ModelsOptions): Models => {
       if (retired(doc, marked)) return new Map();
       const current = marksIn(doc);
       if (
-        (refused.kind === "spent" || refused.kind === "rate-limited") &&
+        (refused.kind === "spent" ||
+          refused.kind === "spend-limit" ||
+          refused.kind === "rate-limited") &&
         current.some(
           (one) =>
             sameAccount(one.account, marked) &&
@@ -989,7 +991,10 @@ export const models = (options: ModelsOptions): Models => {
             one.end === "known" &&
             one.until !== null &&
             Date.parse(one.until) > Date.parse(at) &&
-            olderReset(refused.resets, one.until),
+            olderReset(
+              refused.kind === "spend-limit" ? null : refused.resets,
+              one.until,
+            ),
         )
       )
         return new Map();

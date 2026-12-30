@@ -1,6 +1,9 @@
 import {
   decodeWith,
   filledSince,
+  isRecord,
+  eitherShape,
+  shaped,
   mailAbout,
   seenFields,
   flag,
@@ -62,7 +65,7 @@ export const NOTHING_HELD: Held = {
 
 const letterRow = struct<LetterRow>({ words: text, about: mailAbout });
 
-const fields = struct<Delivery>({
+const fields = {
   reminder: nullable(whole),
   by: hand,
   words: text,
@@ -75,11 +78,20 @@ const fields = struct<Delivery>({
   pressed: nullable(pressed),
   from: words<SaidFrom>(["here", "linked", "unknown"]),
   seen: nullable(struct(seenFields)),
-});
-
-const delivery: Decoder<Delivery> = filledSince(
+};
+const original = filledSince(
   { pressed: null, from: "unknown", pointed: [], seen: null, reminder: null },
-  fields,
+  struct<Omit<Delivery, "budgetRefusals">>(fields),
+);
+const retry = struct<Delivery>({ ...fields, budgetRefusals: whole });
+const delivery: Decoder<Delivery> = shaped(
+  eitherShape([original, retry]),
+  (value, where, refuse) =>
+    (isRecord(value) && "budgetRefusals" in value ? retry : original).decode(
+      value,
+      where,
+      refuse,
+    ),
 );
 
 const putBack = struct<PutBack>({

@@ -311,6 +311,7 @@ const listing = async (
   const nothingFollowed: TendyId[] = [];
   const routed = routing({
     budget: () => null,
+    sleeping: () => false,
     held: (_, held) => {
       if (heldSaid.at(-1) !== held) heldSaid.push(held);
     },
@@ -1818,6 +1819,7 @@ describe("a Tendy held with every rung spent", () => {
     const life = new AbortController();
     const routed = routing({
       budget: () => null,
+      sleeping: () => false,
       held: () => {},
       world: b.fake.world,
       models: b.choices,
@@ -2085,6 +2087,7 @@ describe("a refusal routing cannot act on", () => {
     const life = new AbortController();
     const routed = routing({
       budget: () => null,
+      sleeping: () => false,
       held: () => {},
       world: b.fake.world,
       models: b.choices,
@@ -2239,6 +2242,7 @@ describe("a refusal is charged to the account that gave it", () => {
     const life = new AbortController();
     const routed = routing({
       budget: () => null,
+      sleeping: () => false,
       held: () => {},
       world: b.fake.world,
       models: b.choices,
@@ -2289,6 +2293,7 @@ describe("a refusal is charged to the account that gave it", () => {
     const life = new AbortController();
     const routed = routing({
       budget: () => null,
+      sleeping: () => false,
       held: () => {},
       world: b.fake.world,
       models: b.choices,
@@ -2334,6 +2339,7 @@ describe("a refusal is charged to the account that gave it", () => {
     const life = new AbortController();
     const routed = routing({
       budget: () => null,
+      sleeping: () => false,
       held: () => {},
       world: b.fake.world,
       models: b.choices,
@@ -2792,6 +2798,7 @@ describe("a Tendy standing on an account marked signed out", () => {
     const life = new AbortController();
     const routed = routing({
       budget: () => null,
+      sleeping: () => false,
       held: () => {},
       world: b.fake.world,
       models: b.choices,
@@ -3097,6 +3104,7 @@ describe("a turn that answers disproves the account-wide limits on its account",
     const life = new AbortController();
     const routed = routing({
       budget: () => null,
+      sleeping: () => false,
       held: () => {},
       world: b.fake.world,
       models: b.choices,

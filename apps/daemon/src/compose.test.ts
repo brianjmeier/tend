@@ -3027,6 +3027,250 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     },
   );
 
+  test.each([true, false])(
+    "the nearest garden overrides Home's budget setting with %s",
+    async (automatic) => {
+      const daemon = await withProviders();
+      try {
+        await writtenAtHome(daemon, "models.autoResume", !automatic);
+        const garden = await startBuilder(daemon);
+        expect(
+          (
+            await rpcAnswer(daemon, "settings.write", daemon.app, {
+              tendy: garden,
+              id: "models.autoResume",
+              path: [],
+              value: automatic,
+            })
+          ).kind,
+        ).toBe("done");
+        const tendy = await startUnder(daemon, "builder", garden);
+        await exhaustProviders(daemon, tendy);
+        if (automatic) {
+          expect(await remindersFor(daemon, tendy)).toHaveLength(0);
+          daemon.clock.advance(RESET_MS);
+          await until(
+            async () => daemon.program.deliveries().length,
+            (count) => count === 3,
+          );
+        } else {
+          const [ask] = await until(
+            () => remindersFor(daemon, tendy),
+            (cards) => cards.length === 1,
+          );
+          expect(questionsOf(ask!)[0]?.options[0]?.label).toBe(
+            "Resume automatically",
+          );
+          await rpcAnswer(daemon, "asks.dismiss", daemon.app, { ask: ask!.id });
+          daemon.clock.advance(RESET_MS * 2);
+          await linesOf(daemon);
+          expect(daemon.program.deliveries()).toHaveLength(2);
+        }
+      } finally {
+        await daemon.stop();
+      }
+    },
+  );
+
+  const oneLimited = async (daemon: WithProviders, temporary = false) => {
+    const tendy = await startBuilder(daemon);
+    if (temporary)
+      expect(
+        await rpcAnswer(daemon, "tendy.pick", daemon.app, {
+          tendy,
+          change: {
+            kind: "select",
+            program: "stand-in",
+            account: "first",
+            model: null,
+            effort: null,
+            duration: "turn",
+          },
+        }),
+      ).toMatchObject({ kind: "done" });
+    else
+      daemon.program.play([
+        { kind: "refused", refusal: { kind: "spend-limit" } },
+      ]);
+    daemon.program.play([
+      {
+        kind: "refused",
+        refusal: temporary ? { kind: "spend-limit" } : { kind: "signed-out" },
+      },
+    ]);
+    await rpcAnswer(daemon, "tendies.say", daemon.app, {
+      tendy,
+      words: "finish",
+      id: sayOf("finish"),
+      goes: "now",
+      files: [],
+      pointed: [],
+    });
+    const [ask] = await until(
+      () => remindersFor(daemon, tendy),
+      (cards) => cards.length > 0,
+    );
+    return { tendy, ask: ask! };
+  };
+
+  test("a budget refusal before a signed-out fallback still needs consent", async () => {
+    const daemon = await withProviders();
+    try {
+      const { ask } = await oneLimited(daemon);
+      expect(questionsOf(ask)[0]?.options[0]?.label).toBe(
+        "Resume automatically",
+      );
+    } finally {
+      await daemon.stop();
+    }
+  });
+
+  test("declining a retry releases the one-turn provider lock", async () => {
+    const daemon = await withProviders();
+    try {
+      const { ask, tendy } = await oneLimited(daemon, true);
+      expect(
+        await rpcAnswer(daemon, "tendy.options", daemon.app, {
+          of: { kind: "tendy", tendy },
+        }),
+      ).toMatchObject({ done: { options: { temporary: true } } });
+      await rpcAnswer(daemon, "asks.answer", daemon.app, {
+        ask: ask.id,
+        version: ask.version,
+        replies: [{ kind: "picked", labels: ["Don’t retry"], words: "" }],
+      });
+      expect(
+        await rpcAnswer(daemon, "tendy.options", daemon.app, {
+          of: { kind: "tendy", tendy },
+        }),
+      ).toMatchObject({
+        done: {
+          options: {
+            temporary: false,
+            next: { credential: SECOND.credential },
+          },
+        },
+      });
+    } finally {
+      await daemon.stop();
+    }
+  });
+
+  test("the same approved turn keeps its consent and retry count across repeated restarts", async () => {
+    let daemon = await withProviders();
+    try {
+      const { ask, tendy } = await oneLimited(daemon, true);
+      await rpcAnswer(daemon, "asks.answer", daemon.app, {
+        ask: ask.id,
+        version: ask.version,
+        replies: [
+          { kind: "picked", labels: ["Resume automatically"], words: "" },
+        ],
+      });
+      for (let attempt = 1; attempt <= 4; attempt++) {
+        daemon = await daemon.restart();
+        daemon.program.play([
+          { kind: "refused", refusal: { kind: "spend-limit" } },
+        ]);
+        daemon.clock.advance(24 * 3_600_000);
+        await until(
+          () => rowsOf(daemon, tendy),
+          (rows) =>
+            rows.filter((row) => row.kind === "note").length >= attempt + 2,
+        );
+        expect(daemon.program.deliveries()).toHaveLength(1);
+        expect(await remindersFor(daemon, tendy)).toHaveLength(0);
+      }
+      daemon = await daemon.restart();
+      daemon.clock.advance(24 * 3_600_000);
+      await linesOf(daemon);
+      expect(daemon.program.deliveries()).toHaveLength(0);
+    } finally {
+      await daemon.stop();
+    }
+  });
+
+  test("a snoozed garden waits until it wakes even when the provider resets first", async () => {
+    const daemon = await withProviders();
+    try {
+      await writtenAtHome(daemon, "models.autoResume", true);
+      const tendy = await startBuilder(daemon);
+      await exhaustProviders(daemon, tendy);
+      const snooze = (until: Json) =>
+        rpcAnswer(daemon, "tendies.snooze", daemon.app, {
+          of: tendy,
+          until,
+          why: "",
+        });
+      expect((await snooze({ kind: "preset", preset: "inAWeek" })).kind).toBe(
+        "done",
+      );
+      daemon.program.play([{ kind: "say", text: "after waking" }]);
+      daemon.clock.advance(RESET_MS * 2);
+      await linesOf(daemon);
+      expect(daemon.program.deliveries()).toHaveLength(2);
+      expect((await snooze({ kind: "awake" })).kind).toBe("done");
+      await until(
+        async () => daemon.program.deliveries(),
+        (sent) =>
+          sent.some(
+            (d) =>
+              d.text.includes("awake again") &&
+              d.text.endsWith("finish the build"),
+          ),
+      );
+      expect(
+        daemon.program
+          .deliveries()
+          .filter((d) => d.text.endsWith("finish the build")),
+      ).toHaveLength(3);
+    } finally {
+      await daemon.stop();
+    }
+  });
+
+  test("a separate request refused while an approved turn waits needs its own consent", async () => {
+    const daemon = await withProviders();
+    try {
+      const { ask, tendy } = await oneLimited(daemon, true);
+      await rpcAnswer(daemon, "asks.answer", daemon.app, {
+        ask: ask.id,
+        version: ask.version,
+        replies: [
+          { kind: "picked", labels: ["Resume automatically"], words: "" },
+        ],
+      });
+      daemon.program.play([
+        { kind: "refused", refusal: { kind: "spend-limit" } },
+      ]);
+      const words = "another request";
+      await rpcAnswer(daemon, "tendies.say", daemon.app, {
+        tendy,
+        words,
+        id: sayOf(words),
+        goes: "now",
+        files: [],
+        pointed: [],
+      });
+      daemon.clock.advance(3_600_000);
+      const [next] = await until(
+        () => remindersFor(daemon, tendy),
+        (open) => open.length > 0,
+      );
+      expect(next!.id).not.toBe(ask.id);
+      expect(questionsOf(next!)[0]?.options[0]?.label).toBe(
+        "Resume automatically",
+      );
+      daemon.clock.advance(3_600_000 * 2);
+      await linesOf(daemon);
+      expect(
+        daemon.program.deliveries().filter((d) => d.text.includes(words)),
+      ).toHaveLength(1);
+    } finally {
+      await daemon.stop();
+    }
+  });
+
   test("an approved spend limit with no reported reset uses increasing waits and the next turn asks again", async () => {
     const daemon = await withProviders();
     try {
