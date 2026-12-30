@@ -13,18 +13,20 @@ import {
 import type { At } from "./guardians";
 import {
   EMPTY,
+  isExercised,
   linesOf,
   pending,
   run,
+  STATES,
   STEPS,
   tally,
   update,
   type Run,
   type Update,
 } from "./progress";
+import { NOT_EXERCISED } from "./words";
 
 export const LIVE = "reviewers.liveProgress";
-export const STATES = ["started", "done", "experiment"] as const;
 export const PROGRESS =
   "Report a check on the pull request assigned to you. Give the full head, step, state and one public line of evidence. Keep findings and verdicts for review.post.";
 export const INPUT = {
@@ -70,6 +72,14 @@ export const checksAt = async (tend: Tend, key: string, at: At) =>
 export const evidence = async (tend: Tend, key: string, at: At) => {
   const current = await checksAt(tend, key, at);
   return current === null ? [] : linesOf(current.run);
+};
+export const exercised = async (
+  tend: Tend,
+  key: string,
+  at: At,
+): Promise<boolean> => {
+  const current = await checksAt(tend, key, at);
+  return current !== null && isExercised(current.run);
 };
 const lost = () =>
   refused("unreachable", "Could not save the review checklist. Try again.");
@@ -123,8 +133,9 @@ export const finish = async (
   key: string,
   at: At,
   reviewer: string,
+  mustExercise: boolean,
 ): Promise<Answer | null> => {
-  const required = live(tend);
+  const required = mustExercise || live(tend);
   if (!required && (await checksAt(tend, key, at)) === null) return null;
   const now = tend.world.clock.now();
   let refusal: Answer | null = null;
@@ -139,6 +150,10 @@ export const finish = async (
         "invalid",
         `Use review-approval.progress to finish these checks before posting. Give an outcome or explain why each was skipped or stopped. ${missing.join(", ")}.`,
       );
+      return raw;
+    }
+    if (mustExercise && !isExercised(current.run)) {
+      refusal = refused("invalid", NOT_EXERCISED);
       return raw;
     }
     if (current.busy > now) {

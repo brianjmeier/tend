@@ -415,9 +415,15 @@ const songPicture = {
   risks: [{ at: "Song", could: "Might wake the house" }],
 };
 
+const WAKES = "It could sing at night and wake the house.";
+
+const QUIET = "It plays nothing after ten in the evening.";
+
+const fears = (risk: string) => [{ risk, prevention: null }];
+
 const SONG = {
   changes: "The shelf sings when you open it.",
-  risk: "It could sing at night and wake the house.",
+  risks: [{ risk: WAKES, prevention: QUIET }],
   checked: {
     kind: "reviewer",
     showed: "It stays silent after ten in the evening.",
@@ -1220,8 +1226,7 @@ describe("a change that needs the person's yes", () => {
       need.change.before,
       need.change.after,
       need.what,
-      "1 SQL file needs your approval",
-      "Check the files in Full details",
+      'Migration("7-shelves.sql", "removes", [], [Entity("t0", "shelf"',
       what,
       "Both returned the same shelf.",
       "unit",
@@ -1231,6 +1236,10 @@ describe("a change that needs the person's yes", () => {
     expect(visual.statements).not.toContain(at.head.slice(0, 7));
     expect(visual.statements).not.toContain("bun test");
     expect(visual.statements).not.toContain("log log");
+    expect(visual.statements).not.toContain("Check the files");
+    expect(card.context).toContain(
+      `Schema change in ${MIGRATION}:\n- table shelf`,
+    );
     expect(card.context).toContain(at.head.slice(0, 7));
     expect(card.context).toContain("log log");
     expect(card.context).not.toContain("12 pass");
@@ -1976,7 +1985,7 @@ describe("work and waitFor", () => {
     );
     expect(labels).not.toContain("Hand back to Tend");
     expect(labels).not.toContain("Ready for review");
-    doneOf(await p.explains({ risk: "The shelf might fall." }));
+    doneOf(await p.explains({ risks: fears("The shelf might fall.") }));
     expect((await p.g.answer(first.id, YES)).kind).toBe("refused");
     await p.look(now);
     expect(mutations(p.g)).toEqual([]);
@@ -2556,7 +2565,7 @@ describe("a change waiting for a merge decision", () => {
       };
       const risk = "It could sing at night.";
       const correction = "It could drown out the alarm.";
-      doneOf(await p.explains({ picture, risk }));
+      doneOf(await p.explains({ picture, risks: fears(risk) }));
       await reviewedDrawing(p);
       await p.look();
       const first = p.yours()[0]!;
@@ -2566,7 +2575,7 @@ describe("a change waiting for a merge decision", () => {
         expect(words).toContain(LOOK.what);
         expect(words).toContain(LOOK.look);
       }
-      doneOf(await p.explains({ picture, risk: correction }));
+      doneOf(await p.explains({ picture, risks: fears(correction) }));
       await reviewedDrawing(p);
       await p.look();
       const next = p.yours()[0]!;
@@ -2659,7 +2668,7 @@ describe("a change waiting for a merge decision", () => {
           doneOf(
             await p.explains({
               picture: { ...songPicture, risks: [] },
-              risk: "It could drown out the alarm.",
+              risks: fears("It could drown out the alarm."),
             }),
           );
         if (queue)
@@ -2759,7 +2768,7 @@ describe("a change waiting for a merge decision", () => {
           doneOf(
             await p.explains({
               picture: { ...songPicture, risks: [] },
-              risk,
+              risks: fears(risk),
             }),
           );
         };
@@ -4057,7 +4066,7 @@ describe("a red check GitHub does not require", () => {
       expect(card.context).toContain(LOOK.what);
       expect(card.context).toContain("browser");
       expect(drawnOn(all)).toContain(
-        'Text("Failed check: browser failed, and GitHub does not require it")',
+        '["Failed check: browser failed, and GitHub does not require it","","yours"]',
       );
       await all.look({ ...RED, ran: { ...SPARE, [name]: "PENDING" } });
       expect(all.cards()).toEqual([card]);
@@ -4859,6 +4868,40 @@ describe("a hazard code spots in the files", () => {
     },
   );
 
+  test("a migration that edits an older one is named on the card as not drawn", async () => {
+    const { g, look, cards } = await planted([]);
+    listing(g, [
+      {
+        filename: MIGRATION,
+        sha: "a1",
+        status: "modified",
+        additions: 1,
+        deletions: 1,
+        patch: "@@ -1,1 +1,1 @@\n-create table a (id int);\n+drop table a;",
+      },
+    ]);
+    await look({ ...HELD, draft: true });
+    expect(drawnOn({ cards })).toContain(
+      `Migration("7-shelves.sql", "changes", ["${MIGRATION}, not a new file Tend can read whole"], [])`,
+    );
+  });
+
+  test("a watched file that is not SQL still asks by its count, and draws no database", async () => {
+    const { g, look, cards } = await planted([]);
+    listing(g, [
+      {
+        filename: "infra/main.tf",
+        sha: "a1",
+        status: "modified",
+        additions: 1,
+        deletions: 1,
+      },
+    ]);
+    await look({ draft: true, files: ["infra/main.tf"] });
+    expect(drawnOn({ cards })).toContain("1 file needs your approval");
+    expect(drawnOn({ cards })).not.toContain("Migration(");
+  });
+
   test("a yes to a file does not cover the same content once it is moved", async () => {
     const { g, look, cards, says, pushes, proves, lists } = await planted([]);
     lists("a1");
@@ -4893,7 +4936,7 @@ describe("a hazard code spots in the files", () => {
     lists300Pages();
     await look(cut);
     expect(drawnOn({ cards })).toContain(
-      'Text("Deploy risk: it changes more files than GitHub lists,',
+      '["Deploy risk: it changes more files than GitHub lists,',
     );
     await says(YES);
     pushes();
@@ -5792,7 +5835,7 @@ describe("what the person reads before their yes", () => {
   const ALWAYS = { "pr.nothingWithoutYou": "always" };
   const DRAFTED = { draft: true } as const;
   const OWES =
-    "owes its explanation for your yes: what changes and what could go wrong";
+    "owes its explanation for your yes: what changes and how its risks are prevented";
 
   const unexplained = async (headed = false, toolkit: typeof pr = EARLIER) => {
     const p = await planted(null, ALWAYS, headed, toolkit);
@@ -5826,7 +5869,7 @@ describe("what the person reads before their yes", () => {
     };
   };
 
-  test("the card opens with what changes, what could go wrong and what was checked, and the evidence comes last", async () => {
+  test("the card opens with what changes, each risk with its prevention and what was checked, and the evidence comes last", async () => {
     const p = await unexplained();
     doneOf(await p.explains(LISTENED));
     await p.look(DRAFTED);
@@ -5836,7 +5879,8 @@ describe("what the person reads before their yes", () => {
       "",
       "What changes for people: The shelf sings when you open it.",
       "",
-      "What could go wrong: It could sing at night and wake the house.",
+      "Risks and Preventions:",
+      `- ${WAKES} Prevention: ${QUIET}`,
       "",
       `What was checked: It was left open for a night and stayed silent. ${name} ran this on this version.`,
       "",
@@ -5858,7 +5902,7 @@ describe("what the person reads before their yes", () => {
     title: 'Text("“Teach the shelf to sing” (https://github.com/o/r/pull/1)")',
     changes:
       'Section("What changes for people", "stack", [Text("The shelf sings when you open it.")])',
-    risk: 'Section("What could go wrong", "stack", [Text("It could sing at night and wake the house.")])',
+    risk: `Section("Risks and Preventions", "stack", [Risks([["${WAKES}","${QUIET}","prevented"]])])`,
     by: 'Text("sprout 1, who works on it, wrote this.")',
     accepted: 'Stack("row", [Badge("Accepted", "good"), Text("Tend review")])',
   } as const;
@@ -5971,6 +6015,39 @@ describe("what the person reads before their yes", () => {
     expect(drawnOn(p)).not.toContain("Diagram(");
   });
 
+  test("a risk that nothing prevents says so on the card and in its report", async () => {
+    const p = await unexplained();
+    doneOf(await p.explains({ risks: fears("It could fall.") }));
+    await p.look(DRAFTED);
+    expect(drawnOn(p)).toContain('Risks([["It could fall.","","open"]])');
+    expect(p.said()).toContain("- It could fall. Not prevented.");
+  });
+
+  test("an explanation an older version kept, with a risk and no prevention, asks its Tendy again and is never shown", async () => {
+    const p = await unexplained();
+    const { risks: _, ...before } = SONG;
+    doneOf(
+      await p.g.press(p.g.home).call("pr.plant", {
+        key: explainedKey(branchKey("o", "r", p.me)),
+        value: JSON.stringify({
+          said: {
+            ...before,
+            risk: WAKES,
+            head: p.at.head,
+            by: `tendy:${p.me}`,
+          },
+          asked: null,
+        }),
+      }),
+    );
+    await p.look(DRAFTED);
+    expect(p.letters()).toHaveLength(1);
+    expect(p.cards()).toHaveLength(0);
+    doneOf(await p.explains());
+    await p.look(DRAFTED);
+    expect(drawnOn(p)).toContain(QUIET);
+  });
+
   test("drawn, an explained change is its three parts, each proof once, and who wrote it", async () => {
     const p = await unexplained();
     doneOf(await p.explains(LISTENED));
@@ -5980,7 +6057,7 @@ describe("what the person reads before their yes", () => {
     );
   });
 
-  test("drawn, a before and after stands beneath what changes, and each risk beneath what could go wrong", async () => {
+  test("drawn, a before and after stands beneath what changes, each risk with its prevention, and a choice on its own", async () => {
     const p = await planted(null, ALWAYS);
     doneOf(
       await p.fixer.call("pr.agree", {
@@ -5990,7 +6067,7 @@ describe("what the person reads before their yes", () => {
         ],
         needsYou: [
           { ...LOOK, change: { before: "A silent shelf", after: "A song" } },
-          { ...LOOK, why: "undo", what: SONG.risk.slice(0, -1) },
+          { ...LOOK, why: "undo", what: WAKES.slice(0, -1) },
         ],
         safe: [],
       }),
@@ -6001,7 +6078,7 @@ describe("what the person reads before their yes", () => {
     await p.reviewedAs("accepted");
     await p.look({ ...DRAFTED, named: true });
     expect(drawnOn(p)).toBe(
-      `root = Stack("stack", [${DRAWN.title}, Section("What changes for people", "stack", [Text("${SONG.changes}"), Stack("row", [Text("Before: A silent shelf"), Text("After: A song")])]), Section("What could go wrong", "stack", [Text("${SONG.risk}"), Text("Your choice: ${LOOK.what}"), Stack("row", [Badge("Cannot undo", "warn"), Text("${SONG.risk.slice(0, -1)}")])]), Section("What was checked", "stack", [Text("${SONG.checked.showed} The garden's own Reviewer accepted this version."), Text("${PROOF}: ${SILENT}"), Stack("row", [Badge("Passed", "good"), Text("unit")])]), ${DRAWN.by}])`,
+      `root = Stack("stack", [${DRAWN.title}, Section("What changes for people", "stack", [Text("${SONG.changes}"), Stack("row", [Text("Before: A silent shelf"), Text("After: A song")])]), Section("Risks and Preventions", "stack", [Risks([["${WAKES}","${QUIET}","prevented"],["Cannot undo: ${WAKES.slice(0, -1)}","","yours"]])]), Section("Your choice", "stack", [Text("${LOOK.what}")]), Section("What was checked", "stack", [Text("${SONG.checked.showed} The garden's own Reviewer accepted this version."), Text("${PROOF}: ${SILENT}"), Stack("row", [Badge("Passed", "good"), Text("unit")])]), ${DRAWN.by}])`,
     );
   });
 
@@ -6010,13 +6087,13 @@ describe("what the person reads before their yes", () => {
       "cannot be undone, though what changes says it in the same words",
       { why: "undo", what: "Old songs are deleted" },
       { changes: "Old songs are deleted after a year." },
-      'Badge("Cannot undo", "warn"), Text("Old songs are deleted")',
+      '["Cannot undo: Old songs are deleted","","yours"]',
     ],
     [
       "is a risk the explanation denies",
       { why: "hazard", what: "Shelves lose old songs" },
-      { risk: "Nobody should fear that shelves lose old songs." },
-      'Text("Deploy risk: Shelves lose old songs")',
+      { risks: fears("Nobody should fear that shelves lose old songs.") },
+      '["Deploy risk: Shelves lose old songs","","yours"]',
     ],
     [
       "is a choice whose before and after is drawn",
@@ -6026,7 +6103,7 @@ describe("what the person reads before their yes", () => {
         change: { before: "A silent shelf", after: "A song" },
       },
       {},
-      'Text("Your choice: A shelf no longer stays silent")',
+      'Section("Your choice", "stack", [Text("A shelf no longer stays silent")])',
     ],
   ] as const)(
     "drawn, what %s stands there with its label",
@@ -6051,7 +6128,9 @@ describe("what the person reads before their yes", () => {
   test("drawn, a proof's bad result stands there, though the risk says it in the same words", async () => {
     const p = await unexplained();
     await p.showsProof(PROOF, "1 fail", "It sang at night");
-    doneOf(await p.explains({ risk: "It sang at night in one trial." }));
+    doneOf(
+      await p.explains({ risks: fears("It sang at night in one trial.") }),
+    );
     await p.look(DRAFTED);
     expect(drawnOn(p)).toContain(`Text("${PROOF}: It sang at night")`);
   });
@@ -6090,7 +6169,7 @@ describe("what the person reads before their yes", () => {
     for (const _ of [1, 2, 3]) await p.look(DRAFTED);
     const drawn = drawnOn(p);
     expect(drawn).toStartWith(
-      `root = Stack("stack", [${DRAWN.title}, Stack("row", [Badge("Not explained", "warn"), Text("Nobody explained the whole change: the Tendy working on it was asked and has not answered yet.")]), Section("What changes for people", "stack", [Stack("row", [Text("Before: A silent shelf"), Text("After: A song")])]), Section("What could go wrong", "stack", [Text("Your choice: ${LOOK.what}")])`,
+      `root = Stack("stack", [${DRAWN.title}, Stack("row", [Badge("Not explained", "warn"), Text("Nobody explained the whole change: the Tendy working on it was asked and has not answered yet.")]), Section("What changes for people", "stack", [Stack("row", [Text("Before: A silent shelf"), Text("After: A song")])]), Section("Your choice", "stack", [Text("${LOOK.what}")])`,
     );
     expect(drawn).not.toContain("who works on it, wrote this");
     expect(p.cards()[0]?.context).toContain(
@@ -6324,7 +6403,7 @@ describe("what the person reads before their yes", () => {
     await p.showsProof(PROOF, "12 pass\n0 fail");
     takes(p.g);
     await p.look();
-    expect(p.cards()[0]?.context.split("\n").slice(9)).toEqual([
+    expect(p.cards()[0]?.context.split("\n").slice(10)).toEqual([
       "",
       "It needs you for:",
       `- ${LOOK.what}. Look at ${LOOK.look}.`,
@@ -6374,7 +6453,7 @@ describe("what the person reads before their yes", () => {
     doneOf(await explains());
     await look(DRAFTED);
     expect(cards()).toHaveLength(1);
-    expect(said()).toContain(SONG.risk);
+    expect(said()).toContain(WAKES);
   });
 
   test("with no Tendy on it the card comes at once and says that nobody explained it", async () => {
@@ -6447,7 +6526,7 @@ describe("what the person reads before their yes", () => {
     expect(p.closedWhy(card!.id)).toContain(
       "the Tendy working on it first says",
     );
-    doneOf(await p.explains({ risk: "It could sing off key." }));
+    doneOf(await p.explains({ risks: fears("It could sing off key.") }));
     await p.look(DRAFTED);
     expect(p.said()).toContain("off key");
   });
@@ -6658,10 +6737,10 @@ describe("what the person reads before their yes", () => {
       const p = await unexplained();
       doneOf(await p.explains(LISTENED));
       await p.look(DRAFTED);
-      const opening = p.said().split("\n").slice(2, 10);
+      const opening = p.said().split("\n").slice(2, 11);
       const { confirm, call } = await pressOf(p);
       expect(confirm.split("\n")).toEqual([...opening, "", QUESTION]);
-      expect(confirm).toContain(SONG.risk);
+      expect(confirm).toContain(WAKES);
       expect(call.input).toMatchObject({ head: p.at.head });
     });
 
@@ -6746,7 +6825,7 @@ describe("what the person reads before their yes", () => {
       [
         "other words",
         async (p: Awaited<ReturnType<typeof unexplained>>) => {
-          doneOf(await p.explains({ risk: "It could sing off key." }));
+          doneOf(await p.explains({ risks: fears("It could sing off key.") }));
         },
       ],
       [
@@ -6835,7 +6914,7 @@ describe("what the person reads before their yes", () => {
     const [card] = p.cards();
     p.pushes();
     await p.accepted();
-    doneOf(await p.explains({ risk: "It could sing off key." }));
+    doneOf(await p.explains({ risks: fears("It could sing off key.") }));
     const pressed = await p.g.answer(card!.id, YES);
     expect(why(pressed)).toContain(MOVED_ON);
     expect((await p.gates()).holds).toMatchObject([{ who: "person" }]);

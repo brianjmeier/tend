@@ -1140,7 +1140,7 @@ test("the decision draws read-only evidence before the choices with the report f
   expect(seen.acts).toEqual([answer("Per plan")]);
 });
 
-test("the card for a yes shows what changes, what could go wrong and what was checked with its details closed, or that nobody said", () => {
+test("the card for a yes shows what changes, the risks with their preventions and what was checked with its details closed, or that nobody said", () => {
   const head = "a".repeat(40);
   const proof = {
     what: "retry a payment",
@@ -1178,6 +1178,7 @@ test("the card for a yes shows what changes, what could go wrong and what was ch
         unread: null,
       },
       [],
+      null,
       "Send each invoice once",
       () => "Quill",
     );
@@ -1203,7 +1204,13 @@ test("the card for a yes shows what changes, what could go wrong and what was ch
     said: {
       head,
       changes: "Customers get one invoice.",
-      risk: "A customer could get none.",
+      risks: [
+        {
+          risk: "A customer could get none.",
+          prevention: "A lost invoice is sent again.",
+        },
+        { risk: "One could arrive late.", prevention: null },
+      ],
       checked: { kind: "shown", what: proof.what },
       by: "tendy:t-1",
     },
@@ -1213,8 +1220,11 @@ test("the card for a yes shows what changes, what could go wrong and what was ch
     "What changes for people",
     "Might get none",
     "Customers get one invoice.",
-    "What could go wrong",
+    "Risks and Preventions",
     "A customer could get none.",
+    "A lost invoice is sent again.",
+    "One could arrive late.",
+    "Not prevented",
     "What was checked",
     "One invoice came. Quill ran this on this version.",
     "Quill, who works on it, wrote this.",

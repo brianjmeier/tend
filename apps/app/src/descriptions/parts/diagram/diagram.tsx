@@ -25,6 +25,7 @@ import type {
   ChangeKind,
   DiagramKind,
   EdgeStyle,
+  EntityField,
 } from "../../../../../../packages/kit/src/parts/diagram/shared";
 import { Edge } from "../../../../../../packages/kit/src/parts/edge/edge";
 import { Entity } from "../../../../../../packages/kit/src/parts/entity/entity";
@@ -98,7 +99,7 @@ const sameMeasured = (a: Measured, b: Measured): boolean =>
   sameSizes(a.edges, b.edges) &&
   sameSizes(a.pinNotes, b.pinNotes);
 
-const CHANGE_BADGE: Readonly<
+export const CHANGE_BADGE: Readonly<
   Record<ChangeKind, { readonly words: string; readonly look: string } | null>
 > = {
   same: null,
@@ -114,7 +115,7 @@ const ROOM: FrameLook = {
   flat: "",
 };
 
-const CHANGE_SURFACE: Readonly<Record<ChangeKind, string>> = {
+export const CHANGE_SURFACE: Readonly<Record<ChangeKind, string>> = {
   same: "border-line-strong bg-paper",
   added: "border-line-strong bg-paper ring-1 ring-inset ring-green/30",
   removed: "border-line bg-paper-deep opacity-75",
@@ -128,7 +129,7 @@ const GROUP_SURFACE: Readonly<Record<ChangeKind, string>> = {
   changed: "border-changed/45 bg-paper-deep/65",
 };
 
-const EDGE_TONE: Readonly<Record<ChangeKind, string>> = {
+export const EDGE_TONE: Readonly<Record<ChangeKind, string>> = {
   same: "text-muted",
   added: "text-green",
   removed: "text-amber",
@@ -185,7 +186,7 @@ const edgeLabelText = (edge: DiagramEdge): string => {
   return `${edge.label} · ${edge.cardinality}`;
 };
 
-function DiagramCard({
+export function DiagramCard({
   named,
   look,
   marks,
@@ -267,6 +268,134 @@ function WorkBox({
   );
 }
 
+export const CHANGE_MARK: Readonly<
+  Record<
+    ChangeKind,
+    {
+      readonly mark: string;
+      readonly says: string;
+      readonly look: string;
+      readonly ink: string;
+    }
+  >
+> = {
+  same: { mark: "", says: "", look: "", ink: "text-ink" },
+  added: { mark: "+", says: "New", look: "bg-green-wash", ink: "text-green" },
+  removed: {
+    mark: "−",
+    says: "Gone",
+    look: "bg-amber-wash",
+    ink: "text-amber",
+  },
+  changed: {
+    mark: "~",
+    says: "Changed",
+    look: "bg-changed/10",
+    ink: "text-changed",
+  },
+};
+
+export function ChangeMark({ change }: { readonly change: ChangeKind }) {
+  const { mark, says } = CHANGE_MARK[change];
+  return (
+    <>
+      <span aria-hidden="true">{mark}</span>
+      {says === "" ? null : <span className="sr-only">{says}: </span>}
+    </>
+  );
+}
+
+export function DrawingHead({
+  name,
+  beside,
+}: {
+  readonly name: string;
+  readonly beside: ReactNode;
+}) {
+  return (
+    <div
+      data-spans=""
+      className="flex flex-wrap items-baseline justify-between gap-2"
+    >
+      <h3 className="m-0 text-pane-title font-semibold text-ink [overflow-wrap:anywhere]">
+        {name}
+      </h3>
+      {beside}
+    </div>
+  );
+}
+
+export function PinNote({ pin }: { readonly pin: DiagramPin }) {
+  return (
+    <>
+      <span
+        className={cx(
+          "inline-flex shrink-0 rounded-chip px-1.5 py-px font-mono text-fact font-semibold",
+          PIN_LOOK[pin.tone],
+        )}
+      >
+        {pin.mark}
+      </span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        <Linked text={pin.note} />
+      </span>
+    </>
+  );
+}
+
+export function EntityFieldRow({
+  field,
+  marked,
+  points,
+}: {
+  readonly field: EntityField;
+  readonly marked: boolean;
+  readonly points: readonly string[];
+}) {
+  const { look, ink } = CHANGE_MARK[field.change];
+  const gone = field.change === "removed" && "line-through";
+  return (
+    <div
+      data-field-change={field.change}
+      className={cx(
+        "flex min-w-0 items-baseline justify-between gap-2 px-2.5 py-0.5 font-mono text-fact",
+        look,
+        ink,
+      )}
+    >
+      <dt className="flex min-w-0 items-baseline font-medium">
+        {marked ? (
+          <span className="w-3.5 flex-none font-semibold">
+            <ChangeMark change={field.change} />
+          </span>
+        ) : null}
+        <span className="min-w-0 [overflow-wrap:anywhere]">
+          <span className={cx(gone)}>{field.name}</span>
+          {field.key === "" ? null : (
+            <span className="ml-1.5 rounded-chip bg-paper-deep px-1 py-px text-[10px] font-semibold text-muted">
+              {field.key}
+            </span>
+          )}
+        </span>
+      </dt>
+      {field.type === "" && points.length === 0 ? null : (
+        <dd
+          className={cx(
+            "m-0 text-right [overflow-wrap:anywhere]",
+            field.change === "same" && "text-muted",
+            gone,
+          )}
+        >
+          {field.type}
+          {points.map((to, at) => (
+            <span key={`${to}-${at}`} className="block">{`→ ${to}`}</span>
+          ))}
+        </dd>
+      )}
+    </div>
+  );
+}
+
 function EntityBox({
   name,
   node,
@@ -304,24 +433,14 @@ function EntityBox({
           )}
         </div>
       </div>
-      <dl className="m-0 flex flex-col divide-y divide-line/60 px-2.5 py-1">
+      <dl className="m-0 flex flex-col divide-y divide-line/60 py-1">
         {node.fields.map((field, idx) => (
-          <div
+          <EntityFieldRow
             key={idx}
-            className="flex min-w-0 items-baseline justify-between gap-2 py-0.5 font-mono text-fact"
-          >
-            <dt className="min-w-0 font-medium text-ink [overflow-wrap:anywhere]">
-              {field.name}
-              {field.key === "" ? null : (
-                <span className="ml-1.5 rounded-chip bg-paper-deep px-1 py-px text-[10px] font-semibold text-muted">
-                  {field.key}
-                </span>
-              )}
-            </dt>
-            {field.type === "" ? null : (
-              <dd className="m-0 shrink-0 text-muted">{field.type}</dd>
-            )}
-          </div>
+            field={field}
+            marked={node.fields.some((one) => one.change !== "same")}
+            points={[]}
+          />
         ))}
       </dl>
       {look === undefined ? null : (
@@ -591,16 +710,18 @@ const NodeCard = memo(function NodeCard({
 const measuredOr = (size: Size | undefined, fallback: Size): Size =>
   size !== undefined && size.width > 0 && size.height > 0 ? size : fallback;
 
-function DiagramCanvas({
+export function DiagramCanvas({
   name,
   kind,
   model,
   looks,
+  beside,
 }: {
   readonly name: string;
   readonly kind: DiagramKind;
   readonly model: DiagramModel;
   readonly looks: Looks;
+  readonly beside: ReactNode;
 }) {
   const ended = useEndedNames(useLive(), model.nodes);
   const scroll = useScroll();
@@ -710,14 +831,7 @@ function DiagramCanvas({
       data-wide={room.kind === "page" ? undefined : ""}
       className="flex w-full min-w-0 flex-col gap-2.5"
     >
-      <div
-        data-spans=""
-        className="flex flex-wrap items-baseline justify-between gap-2"
-      >
-        <h3 className="m-0 text-pane-title font-semibold text-ink [overflow-wrap:anywhere]">
-          {name}
-        </h3>
-      </div>
+      <DrawingHead name={name} beside={beside} />
       <DrawingRoom
         name={name}
         look={useFrameLook(ROOM)}
@@ -831,17 +945,7 @@ function DiagramCanvas({
               onMouseLeave={() => setFocused(null)}
               className="flex min-w-0 items-baseline gap-2 rounded-press border border-line bg-paper px-2.5 py-1.5 text-meta text-ink"
             >
-              <span
-                className={cx(
-                  "inline-flex shrink-0 rounded-chip px-1.5 py-px font-mono text-fact font-semibold",
-                  PIN_LOOK[pin.tone],
-                )}
-              >
-                {pin.mark}
-              </span>
-              <span className="min-w-0 [overflow-wrap:anywhere]">
-                <Linked text={pin.note} />
-              </span>
+              <PinNote pin={pin} />
             </li>
           ))}
         </ol>
@@ -1043,7 +1147,7 @@ function DiagramTree({
 
 export const DrawnDiagram = drawn(Diagram, ({ props, kept }) => {
   const key = JSON.stringify([props.kind, props.children]);
-  const parsed = useMemo(() => diagramOf(props.children, props.kind), [key]);
+  const parsed = useMemo(() => diagramOf(props.children), [key]);
   if (parsed.kind === "wrong")
     return (
       <Trouble
@@ -1064,6 +1168,7 @@ export const DrawnDiagram = drawn(Diagram, ({ props, kept }) => {
       kind={props.kind}
       model={parsed.value}
       looks={looks}
+      beside={null}
     />
   );
 });

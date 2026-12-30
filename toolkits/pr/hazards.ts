@@ -22,9 +22,16 @@ import {
   type Safe,
 } from "./agreement";
 import { onlyAdds } from "./only-adds";
-import { faultRefusal, listFiles, type File, type PrRef } from "./reads";
+import {
+  faultRefusal,
+  listFiles,
+  type File,
+  type PrRef,
+  type Refused,
+} from "./reads";
 import type { Rulings } from "./rulings";
 import { clipped } from "./send";
+import { statementsIn } from "./statements";
 
 export type Spotted = {
   readonly head: string;
@@ -38,6 +45,7 @@ export type SpottedFile = {
   readonly was: string | null;
   readonly id: string;
   readonly beyond: string | null;
+  readonly statements: readonly string[] | null;
 };
 
 const spottedCodec = struct<Spotted>({
@@ -49,6 +57,7 @@ const spottedCodec = struct<Spotted>({
       was: nullable(text),
       id: text,
       beyond: nullable(text),
+      statements: nullable(list(text)),
     }),
   ),
   whole: flag,
@@ -109,8 +118,19 @@ const wholeOf = (one: File): string | null => {
     : null;
 };
 
-const beyondOf = (one: File): string | null => {
-  const sql = one.path.toLowerCase().endsWith(".sql") ? wholeOf(one) : null;
+export const isSql = (path: string): boolean =>
+  path.toLowerCase().endsWith(".sql");
+
+const STATEMENTS_AT_MOST = 200_000;
+
+const drawable = (sql: string | null): readonly string[] | null => {
+  const statements = sql === null ? null : statementsIn(sql);
+  return statements !== null && statements.join("").length <= STATEMENTS_AT_MOST
+    ? statements
+    : null;
+};
+
+const beyondOf = (sql: string | null): string | null => {
   if (sql === null) return NOT_NEW;
   const read = onlyAdds(sql);
   return read.kind === "adds" ? null : clipped(read.statement, BEYOND_AT_MOST);
@@ -132,10 +152,13 @@ const UNREAD: Asks = {
 export const LISTED_SHORT =
   "GitHub did not list every file it says the change has";
 
+export const PAST_THE_LIST =
+  "it changes more files than GitHub lists, so Tend cannot rule out a migration or infrastructure";
+
 const pastTheList = (head: string): Asking => ({
   detail: { kind: "unlisted" },
   covers: `files-past-the-list:${head}`,
-  what: "it changes more files than GitHub lists, so Tend cannot rule out a migration or infrastructure",
+  what: PAST_THE_LIST,
   look: "the files it changes",
 });
 
@@ -148,7 +171,14 @@ const lookAt = ({ path, beyond }: SpottedFile): string => {
 };
 
 const hazardAsk = (one: SpottedFile): Asking => ({
-  detail: { kind: "file", path: one.path },
+  detail: isSql(one.path)
+    ? {
+        kind: "schema",
+        path: one.path,
+        statements: one.statements,
+        onlyAdds: one.beyond === null,
+      }
+    : { kind: "file", path: one.path },
   covers: `file:${seenAs(one)}`,
   what:
     one.was === null
@@ -229,6 +259,78 @@ export const asksOf = (
   };
 };
 
+const spottedIn = (
+  files: readonly File[],
+  globs: readonly string[],
+): readonly SpottedFile[] =>
+  files
+    .filter((one) => touches(globs, one))
+    .map((one) => {
+      const sql = isSql(one.path) ? wholeOf(one) : null;
+      return {
+        path: one.path,
+        was: one.was,
+        id: one.id,
+        beyond: beyondOf(sql),
+        statements: drawable(sql),
+      };
+    });
+
+export type Hazard = {
+  readonly path: string;
+  readonly statements: readonly string[] | null;
+  readonly onlyAdds: boolean;
+  readonly needsYes: boolean;
+};
+
+export type Hazards = {
+  readonly whole: boolean;
+  readonly files: readonly Hazard[];
+};
+
+export const hazardsCodec = struct<Hazards>({
+  whole: flag,
+  files: list(
+    struct<Hazard>({
+      path: text,
+      statements: nullable(list(text)),
+      onlyAdds: flag,
+      needsYes: flag,
+    }),
+  ),
+});
+
+export type HazardsRead = {
+  readonly paths: readonly string[];
+  readonly hazards: Hazards;
+};
+
+export const hazardsRead = struct<HazardsRead>({
+  paths: list(text),
+  hazards: hazardsCodec,
+});
+
+export const hazardsOf = async (
+  tend: Tend,
+  ref: PrRef,
+  { hazardPaths, reviewerClearsAddOnly }: Rulings,
+): Promise<HazardsRead | Refused> => {
+  const files = await listFiles(client(tend), ref, "all");
+  if (files.kind === "fault") return faultRefusal(files.fault);
+  return {
+    paths: files.value.files.map((one) => one.path),
+    hazards: {
+      whole: !files.value.cut,
+      files: spottedIn(files.value.files, hazardPaths).map((one) => ({
+        path: one.path,
+        statements: one.statements,
+        onlyAdds: one.beyond === null,
+        needsYes: one.beyond !== null || !reviewerClearsAddOnly,
+      })),
+    },
+  };
+};
+
 export const spot = async (
   tend: Tend,
   ref: PrRef,
@@ -259,14 +361,7 @@ export const spot = async (
   await tend.store.put(key, {
     head: facts.head,
     globs,
-    files: files.value.files
-      .filter((one) => touches(globs, one))
-      .map((one) => ({
-        path: one.path,
-        was: one.was,
-        id: one.id,
-        beyond: beyondOf(one),
-      })),
+    files: spottedIn(files.value.files, globs),
     whole: !files.value.cut,
   });
   return null;

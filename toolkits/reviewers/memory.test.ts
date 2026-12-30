@@ -139,7 +139,7 @@ for (const fault of Object.keys(cuts) as (keyof typeof cuts)[])
     if (held) {
       const result = await as.call("review-approval.hold", {
         reasons: ["deploy step first"],
-        weakSpots: ["1. Check the target."],
+        risks: [{ risk: "1. Check the target.", prevention: null }],
         explain: EXAMPLE_CHANGE,
       });
       expect(result.kind).toBe("done");
@@ -213,7 +213,7 @@ test("a held approval and later changes at the same commit are distinct operatio
   const { g, as, calls, queue, reviewer, starts } = await setup("none");
   const result = await as.call("review-approval.hold", {
     reasons: ["deploy step first"],
-    weakSpots: ["1. Check the target."],
+    risks: [{ risk: "1. Check the target.", prevention: null }],
     explain: EXAMPLE_CHANGE,
   });
   expect(result.kind).toBe("done");
@@ -354,9 +354,9 @@ test("the Lookout sees our post before the Reviewer's successful reply arrives",
   });
 });
 
-test("a changed assignment during the memory diff prevents a stale post and memory", async () => {
+test("a changed assignment while the pull request is read prevents a stale post and memory", async () => {
   const { g, as, pull, updatePull, queue, calls, writes } = await setup("none");
-  const diff = pr.tools.diff;
+  const view = pr.tools.view;
   const head = headOf(g, 7, 2);
   g.swap({
     kind: "toolkit",
@@ -364,10 +364,10 @@ test("a changed assignment during the memory diff prevents a stale post and memo
       ...pr,
       tools: {
         ...pr.tools,
-        diff: {
-          ...diff,
-          call: async (tend: Tend, input: Parameters<typeof diff.call>[1]) => {
-            const answer = await diff.call(tend, input);
+        view: {
+          ...view,
+          call: async (tend: Tend, input: Parameters<typeof view.call>[1]) => {
+            const answer = await view.call(tend, input);
             await updatePull((now) => {
               if (!isRecord(now) || !isRecord(now.review))
                 throw Error("Missing assignment");

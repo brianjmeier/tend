@@ -1,6 +1,13 @@
 import { z } from "zod/v4";
 
-import { read, wrong, type Read, type State, type Tone } from "../../given";
+import {
+  isOneOf,
+  read,
+  wrong,
+  type Read,
+  type State,
+  type Tone,
+} from "../../given";
 import { placedIn } from "../../language";
 import { bothWidths, holdsNamed, part, words } from "../../part";
 import { Edge } from "../edge/edge";
@@ -92,12 +99,6 @@ export type DiagramModel = {
   readonly looks: readonly string[];
 };
 
-const isChange = (value: unknown): value is ChangeKind =>
-  (CHANGES as readonly unknown[]).includes(value);
-
-const isEdgeStyle = (value: unknown): value is EdgeStyle =>
-  (EDGE_STYLES as readonly unknown[]).includes(value);
-
 const textOf = (value: unknown): string =>
   typeof value === "string" ? value : "";
 
@@ -123,7 +124,9 @@ const collectChild = (
     const title = textOf(placed.props.title);
     const detail = detailLinesOf(placed.props.lines);
     const state = diagramStateOf(placed.props.state, `of ${id}`);
-    const change = isChange(placed.props.change) ? placed.props.change : "same";
+    const change = isOneOf(CHANGES, placed.props.change)
+      ? placed.props.change
+      : "same";
     if (
       id !== "" &&
       title !== "" &&
@@ -147,7 +150,9 @@ const collectChild = (
     const title = textOf(placed.props.title);
     const fields = entityFieldsOf(placed.props.fields);
     const state = diagramStateOf(placed.props.state, `of ${id}`);
-    const change = isChange(placed.props.change) ? placed.props.change : "same";
+    const change = isOneOf(CHANGES, placed.props.change)
+      ? placed.props.change
+      : "same";
     if (
       id !== "" &&
       title !== "" &&
@@ -180,7 +185,9 @@ const collectChild = (
   if (placed.part === Group.name) {
     const id = textOf(placed.props.id);
     const title = textOf(placed.props.title);
-    const change = isChange(placed.props.change) ? placed.props.change : "same";
+    const change = isOneOf(CHANGES, placed.props.change)
+      ? placed.props.change
+      : "same";
     if (depth > DIAGRAM_MAX_DEPTH) {
       out.reasons.push(
         `group "${id || title}" is nested ${depth} levels deep; a Diagram nests Groups at most ${DIAGRAM_MAX_DEPTH} levels deep`,
@@ -200,10 +207,12 @@ const collectChild = (
   if (placed.part === Edge.name) {
     const from = textOf(placed.props.from);
     const to = textOf(placed.props.to);
-    const style = isEdgeStyle(placed.props.style)
+    const style = isOneOf(EDGE_STYLES, placed.props.style)
       ? placed.props.style
       : "solid";
-    const change = isChange(placed.props.change) ? placed.props.change : "same";
+    const change = isOneOf(CHANGES, placed.props.change)
+      ? placed.props.change
+      : "same";
     if (from !== "" && to !== "")
       out.edges.push({
         from,
@@ -335,10 +344,7 @@ const lookProblemsIn = (
   return [...unknown, ...twice];
 };
 
-const structuralProblemsIn = (
-  out: Collected,
-  kind: DiagramKind,
-): readonly string[] => {
+const structuralProblemsIn = (out: Collected): readonly string[] => {
   const ids = [
     ...out.nodes.map((node) => node.id),
     ...out.groups.map((group) => group.id),
@@ -358,30 +364,16 @@ const structuralProblemsIn = (
     reasons.push(
       `a Diagram holds at most ${DIAGRAM_PINS} Pins, and this one holds ${out.pins.length}`,
     );
-  if (
-    out.nodes.length >= DIAGRAM_FLAT_LIMIT &&
-    out.edges.length === 0 &&
-    out.groups.length === 0
-  ) {
-    reasons.push(
-      `this ${kind} Diagram has ${out.nodes.length} nodes with no Edges and no Groups: a flat list belongs in a Table or Board, or join related items with Edges and Groups`,
-    );
-  }
   return [
     ...reasons,
     ...duplicateIdsIn(ids),
-    ...duplicateTitlesIn(out.nodes),
     ...edgeProblemsIn(out.edges, ids),
-    ...degreeProblemsIn(out.edges),
     ...pinProblemsIn(out.pins, ids, out.edges),
     ...lookProblemsIn(out.looks, out.nodes),
   ];
 };
 
-export const diagramOf = (
-  children: readonly unknown[],
-  kind: DiagramKind,
-): Read<DiagramModel> => {
+export const diagramOf = (children: readonly unknown[]): Read<DiagramModel> => {
   const out: Collected = {
     nodes: [],
     groups: [],
@@ -391,7 +383,7 @@ export const diagramOf = (
     reasons: [],
   };
   children.forEach((child) => collectChild(child, null, 1, out));
-  const reasons = structuralProblemsIn(out, kind);
+  const reasons = structuralProblemsIn(out);
   return reasons.length > 0
     ? wrong(...reasons)
     : read({
@@ -402,6 +394,21 @@ export const diagramOf = (
         looks: out.looks,
       });
 };
+
+const writingProblemsIn = (
+  { nodes, edges, groups }: DiagramModel,
+  kind: DiagramKind,
+): readonly string[] => [
+  ...(nodes.length >= DIAGRAM_FLAT_LIMIT &&
+  edges.length === 0 &&
+  groups.length === 0
+    ? [
+        `this ${kind} Diagram has ${nodes.length} nodes with no Edges and no Groups: a flat list belongs in a Table or Board, or join related items with Edges and Groups`,
+      ]
+    : []),
+  ...duplicateTitlesIn(nodes),
+  ...degreeProblemsIn(edges),
+];
 
 export const Diagram = part({
   name: "Diagram",
@@ -422,11 +429,14 @@ export const Diagram = part({
       ),
     })
     .superRefine((props, context) => {
-      const checked = diagramOf(props.children, props.kind);
-      if (checked.kind === "wrong")
-        checked.reasons.forEach((message) =>
-          context.addIssue({ code: "custom", message }),
-        );
+      const read = diagramOf(props.children);
+      const reasons =
+        read.kind === "wrong"
+          ? read.reasons
+          : writingProblemsIn(read.value, props.kind);
+      reasons.forEach((message) =>
+        context.addIssue({ code: "custom", message }),
+      );
     }),
   controls: {},
   signed: SIGNED,

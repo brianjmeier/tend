@@ -135,3 +135,37 @@ export async function readImage(
     models: Object.keys(result.modelUsage ?? {}),
   };
 }
+
+export type Probe = readonly [
+  question: string,
+  options: readonly [string, string, string],
+  correct: "A" | "B" | "C",
+];
+
+export const readChoices = async (
+  model: string,
+  cwd: string,
+  probes: readonly Probe[],
+  jpeg: string,
+  instructions: string,
+): Promise<{ choices: string[]; models: string[] }> => {
+  const { answer, models } = await readImage(
+    model,
+    cwd,
+    probes
+      .map(
+        ([question, [a, b, c]], at) =>
+          `${at + 1}. ${question}\nA. ${a}\nB. ${b}\nC. ${c}`,
+      )
+      .join("\n"),
+    jpeg,
+    instructions,
+    {
+      type: "object",
+      properties: { choices: choiceList(probes.length, 3) },
+      required: ["choices"],
+      additionalProperties: false,
+    },
+  );
+  return { choices: answer.choices, models };
+};

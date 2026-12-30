@@ -41,11 +41,13 @@ import {
   EXPLAIN_IT,
   explanationAt,
   reviewLines,
+  RISKS_AT_MOST,
   isAgreedProof,
   isExplained,
   writeExplanation,
   labelRefusal,
   type Explained,
+  type Risk,
 } from "./explained";
 import {
   fresh,
@@ -136,13 +138,33 @@ const wrongIn = (named: Naming): string | null => {
   );
 };
 
+export const wrongRisks = (risks: readonly Risk[]): string | null => {
+  if (risks.length === 0 || risks.length > RISKS_AT_MOST)
+    return `risks holds 1 to ${RISKS_AT_MOST}, the worst first`;
+  const wrong = risks.flatMap(
+    ({ risk, prevention }) =>
+      oneLine("a risk", risk) ??
+      (prevention === null ? null : oneLine("a prevention", prevention)) ??
+      [],
+  )[0];
+  return (
+    wrong ??
+    wrongForPerson(
+      risks.flatMap(({ risk, prevention }) =>
+        prevention === null ? [risk] : [risk, prevention],
+      ),
+    )
+  );
+};
+
 const wrongInExplained = (one: Explained): string | null => {
-  const { head, changes, risk, checked } = one;
+  const { head, changes, risks, checked } = one;
   if (typeof parseCommitId(head) !== "string")
     return `${head} is not a commit: give the full commit id it is about`;
+  const wrongRisk = wrongRisks(risks);
+  if (wrongRisk !== null) return wrongRisk;
   const said: readonly (readonly [string, string])[] = [
     ["what it changes for people", changes],
-    ["what could go wrong", risk],
     ...(checked.kind === "none"
       ? ([
           ["what nobody tried", checked.untried],

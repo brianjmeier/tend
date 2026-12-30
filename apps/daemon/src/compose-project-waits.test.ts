@@ -26,6 +26,7 @@ import {
   rpcAnswer,
   sayOf,
   scratch,
+  settledCount,
   staticRealRolesCode,
   until,
   uploadOver,
@@ -300,13 +301,19 @@ test("Tend stops right after the answer, and those who waited go on once it is b
 
 test("one that has gone on is not started again when Tend is", async () => {
   const daemon = await alone();
-  await startIn(daemon, await checkout(RUNS_SOMETHING));
+  const tendy = startedBy(
+    await startIn(daemon, await checkout(RUNS_SOMETHING)),
+  )!;
   await answer(daemon, await cardIn(daemon, null));
   await heard(daemon, null, [BRIEF]);
+  await until(
+    () => rpcAnswer(daemon, "tendies.state", daemon.app, { tendy }),
+    (state) => state.kind === "idle",
+  );
   const next = await daemon.restart();
   try {
     await firstData(next);
-    expect(next.program.launches()).toEqual([]);
+    expect(await settledCount(() => next.program.launches().length)).toBe(0);
   } finally {
     await next.stop();
   }

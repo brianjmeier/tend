@@ -59,8 +59,12 @@ export const nameWrong = (said: string, what: string): readonly string[] => {
   return longWordIn(said, `${what} has`);
 };
 
-export const isTone = (value: unknown): value is Tone =>
-  (TONES as readonly unknown[]).includes(value);
+export const isOneOf = <T extends string>(
+  words: readonly T[],
+  value: unknown,
+): value is T => (words as readonly unknown[]).includes(value);
+
+export const isTone = (value: unknown): value is Tone => isOneOf(TONES, value);
 
 export const TONE_NAMES = `${TONES.slice(0, -1).join(", ")} or ${TONES.at(-1)}`;
 

@@ -50,17 +50,28 @@ export type Check =
   | { readonly kind: "reviewer"; readonly showed: string }
   | { readonly kind: "none"; readonly untried: string; readonly would: string };
 
+export type Risk = {
+  readonly risk: string;
+  readonly prevention: string | null;
+};
+
+export const RISKS_AT_MOST = 6;
+
+export const risksCodec = list(
+  struct<Risk>({ risk: text, prevention: nullable(text) }),
+);
+
 type Explanation = {
   readonly head: string;
   readonly changes: string;
-  readonly risk: string;
+  readonly risks: readonly Risk[];
   readonly checked: Check;
 };
 
 const EXPLAINED = {
   head: text,
   changes: text,
-  risk: text,
+  risks: risksCodec,
   checked: union<Check>({
     check: { check: text, showed: text },
     shown: { what: text },
@@ -238,10 +249,10 @@ export const endWait = async (
 };
 
 export const EXPLAIN_IT =
-  "The person says yes to this change before it lands, and says none blindly. Once the commit you hand in stands, call pr.agree with explain alone, and again at each new commit: what it changes for people, what could go wrong, and what already ran that answers that.";
+  "The person says yes to this change before it lands, and says none blindly. Once the commit you hand in stands, call pr.agree with explain alone, and again at each new commit: what it changes for people, each risk with what prevents it, and what already ran that answers that.";
 
 const letterOf = (ref: PrRef, { title, head }: PrFacts): string =>
-  `${titled(title, linkOf(ref))} waits for the person's yes, and they say none blindly. Tell them what they decide on: from the worktree of its branch, call pr.agree with explain alone, at the head ${head}. Its description says how to write each part. Name only what already ran, or say that nothing answers the risk and what would: start no new proof for this. If it takes you longer than about ${ANSWER_MS / MINUTE_MS} minutes, they are asked with a card that says nobody explained the change.`;
+  `${titled(title, linkOf(ref))} waits for the person's yes, and they say none blindly. Tell them what they decide on: from the worktree of its branch, call pr.agree with explain alone, at the head ${head}. Its description says how to write each part. Name only what already ran, or say that nothing answers the risks and what would: start no new proof for this. If it takes you longer than about ${ANSWER_MS / MINUTE_MS} minutes, they are asked with a card that says nobody explained the change.`;
 
 const lettersIn = (kept: Json | null): readonly number[] => {
   const read = decodeWith(list(whole), kept);
@@ -298,12 +309,12 @@ const sentence = (words: string): string =>
 
 export const LABELS = {
   changes: "What changes for people",
-  risk: "What could go wrong",
+  risks: "Risks and Preventions",
   checked: "What was checked",
 } as const;
 
 const LABEL =
-  /what\s+(?:changes\s+for\s+people|could\s+go\s+wrong|was\s+checked)\s*:/iu;
+  /(?:what\s+(?:changes\s+for\s+people|could\s+go\s+wrong|was\s+checked)|risks\s+and\s+preventions)\s*:/iu;
 
 export const labelRefusal = (words: string): string | null =>
   LABEL.test(words)
@@ -392,7 +403,7 @@ export type Opening =
   | {
       readonly kind: "said";
       readonly changes: string;
-      readonly risk: string;
+      readonly risks: readonly Risk[];
       readonly checked: Checked;
       readonly by: string;
     }
@@ -414,12 +425,15 @@ export const openingOf = (
       kind: "unsaid",
       why: `Nobody explained the whole change yet: ${NOT_YET_WHY[explaining.kind]}.`,
     };
-  const { changes, risk, by } = explaining.said;
+  const { changes, risks, by } = explaining.said;
   const who = nameOf(by);
   return {
     kind: "said",
     changes: sentence(changes),
-    risk: sentence(risk),
+    risks: risks.map(({ risk, prevention }) => ({
+      risk: sentence(risk),
+      prevention: prevention === null ? null : sentence(prevention),
+    })),
     checked: checkedOf(explaining, agreement, facts, who),
     by: `${who}, who works on it, wrote this.`,
   };
@@ -450,9 +464,12 @@ export const reviewedAt = async (
   agreement.review.head === head &&
   acceptedNow(agreement, head, await explanationAt(tend, key, agreement, head));
 
+export const riskLine = ({ risk, prevention }: Risk): string =>
+  `${sentence(risk)} ${prevention === null ? "Not prevented." : `Prevention: ${sentence(prevention)}`}`;
+
 export const reviewLines = (now: Explaining): readonly string[] => {
   if (now.kind !== "said") return [];
-  const { changes, risk, checked } = now.said;
+  const { changes, risks, checked } = now.said;
   const proof =
     checked.kind === "none"
       ? `${sentence(checked.untried)} ${sentence(checked.would)}`
@@ -463,7 +480,8 @@ export const reviewLines = (now: Explaining): readonly string[] => {
     "What its Tendy says for the decision:",
     `${LABELS.changes}: ${changes}`,
     ...(now.picture?.kind === "drawn" ? pictureLines(now.picture) : []),
-    `${LABELS.risk}: ${risk}`,
+    `${LABELS.risks}, where each prevention must be in the change or its proof:`,
+    ...risks.map((one) => `- ${riskLine(one)}`),
     `${LABELS.checked}: ${proof}`,
   ];
 };
@@ -474,7 +492,8 @@ export const openingLines = (opening: Opening): readonly string[] =>
     : [
         `${LABELS.changes}: ${opening.changes}`,
         "",
-        `${LABELS.risk}: ${opening.risk}`,
+        `${LABELS.risks}:`,
+        ...opening.risks.map((one) => `- ${riskLine(one)}`),
         "",
         `${LABELS.checked}: ${opening.checked.answers ? "" : `${NOTHING_ANSWERS} `}${opening.checked.words}`,
         "",
@@ -484,11 +503,11 @@ export const openingLines = (opening: Opening): readonly string[] =>
 export const explainedMark = (now: Explaining): string | null => {
   if (now.kind === "nobody") return NOBODY;
   if (now.kind !== "said") return null;
-  const { changes, risk, checked } = now.said;
+  const { changes, risks, checked } = now.said;
   return shownKey(
     JSON.stringify([
       changes,
-      risk,
+      risks,
       checked,
       ...(now.picture?.kind === "drawn" ? [now.picture] : []),
     ]),

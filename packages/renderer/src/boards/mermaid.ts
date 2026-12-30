@@ -24,7 +24,14 @@ const nodeLines = (
     node.kind === "node"
       ? node.lines
       : node.fields.map((field) =>
-          [field.name, field.type, field.key].filter(Boolean).join(" "),
+          [
+            field.name,
+            field.type,
+            field.key,
+            field.change === "same" ? "" : field.change,
+          ]
+            .filter(Boolean)
+            .join(" "),
         );
   const lines = [node.title, ...details];
   if (node.state !== null) lines.push(node.state.words);

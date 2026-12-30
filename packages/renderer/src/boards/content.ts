@@ -1,4 +1,9 @@
+import {
+  policiesOf,
+  policyWords,
+} from "../../../kit/src/parts/policies/policies";
 import { KIT_LANGUAGE } from "../../../kit/src/kit";
+import { risksOf, UNPREVENTED } from "../../../kit/src/parts/risks/risks";
 import { placedIn, type Placed } from "../../../kit/src/language";
 import {
   diagramOf,
@@ -114,9 +119,50 @@ const blocksOf = (
     case "Diagram": {
       const kind = props.kind;
       if (kind !== "flow" && kind !== "erd" && kind !== "map") return [];
-      const model = diagramOf(list(props.children), kind);
+      const model = diagramOf(list(props.children));
       if (model.kind === "wrong") return unread(name, model.reasons);
       return [{ kind: "chart", title: name, model: model.value, nameOf }];
+    }
+    case "Migration": {
+      const left = list(props.undrawn).map((one) =>
+        text(`Not drawn: ${words(one)}`),
+      );
+      if (list(props.children).length === 0)
+        return [group([], name, left, false)];
+      const model = diagramOf(list(props.children));
+      if (model.kind === "wrong") return unread(name, model.reasons);
+      return [
+        { kind: "chart", title: name, model: model.value, nameOf },
+        ...left,
+      ];
+    }
+    case "Policies": {
+      const tables = policiesOf(props.tables);
+      if (tables.kind === "wrong") return unread("Policies", tables.reasons);
+      return tables.value.map((one) =>
+        group(
+          [],
+          [one.table, one.security && `row security ${one.security}`]
+            .filter(Boolean)
+            .join(" · "),
+          one.rules.map((rule) => text(policyWords(rule))),
+          false,
+        ),
+      );
+    }
+    case "Risks": {
+      const read = risksOf(props.rows);
+      if (read.kind === "wrong") return unread("Risks", read.reasons);
+      return read.value.map(({ risk, prevention, state }) =>
+        text(
+          [
+            risk,
+            state === "prevented"
+              ? `Prevention: ${prevention}`
+              : [UNPREVENTED[state], prevention].filter(Boolean).join(": "),
+          ].join("\n"),
+        ),
+      );
     }
     case "Graph": {
       const drawn = graphOf(props.nodes, props.edges);
@@ -293,7 +339,7 @@ export const descriptionBlocks = (
     const placed = placedIn(value);
     if (placed === null) return [];
     const children =
-      placed.part === "Diagram"
+      placed.part === "Diagram" || placed.part === "Migration"
         ? []
         : list(placed.props.children).flatMap(visit);
     const blocks = blocksOf(placed, children, nameOf);

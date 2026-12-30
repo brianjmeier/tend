@@ -13,7 +13,7 @@ import {
   NOT_ON_GITHUB,
 } from "./agreeing";
 import { branchKey, decodeAgreement, type Agreement } from "./agreement";
-import { EXPLAIN_IT } from "./explained";
+import { EXPLAIN_IT, reviewLines } from "./explained";
 import { acceptedAt, doneOf, keeping, PROOF } from "./fixtures";
 
 const REMOTE = "https://github.com/o/r.git";
@@ -213,7 +213,7 @@ describe("pr.agree keeps what the person reads before their yes", () => {
       head,
       picture: { kind: "none", why: "One sentence says it all." },
       changes: "The shelf sings when you open it.",
-      risk: "It could sing at night.",
+      risks: [{ risk: "It could sing at night.", prevention: null }],
       checked: {
         kind: "check",
         check: TESTS.check,
@@ -367,7 +367,7 @@ describe("pr.agree keeps what the person reads before their yes", () => {
       explain: {
         head,
         changes: "A shelf",
-        risk: "It falls",
+        risks: [{ risk: "It falls", prevention: null }],
         checked: { kind: "none", untried: "Weight", would: "A book" },
       },
     });
@@ -408,6 +408,32 @@ describe("pr.agree keeps what the person reads before their yes", () => {
     expect([await told([need]), await told([])]).toEqual([EXPLAIN_IT, null]);
   });
 
+  test("the Reviewer reads each risk with its prevention, and that the change or its proof must hold it", () => {
+    expect(
+      reviewLines({
+        kind: "said",
+        picture: null,
+        said: {
+          head: "a".repeat(40),
+          changes: "The shelf sings.",
+          risks: [
+            { risk: "It could fall", prevention: "Two nails hold it" },
+            { risk: "It could fade.", prevention: null },
+          ],
+          checked: { kind: "reviewer", showed: "It held." },
+          by: "tendy:t-1",
+        },
+      }),
+    ).toEqual([
+      "What its Tendy says for the decision:",
+      "What changes for people: The shelf sings.",
+      "Risks and Preventions, where each prevention must be in the change or its proof:",
+      "- It could fall. Prevention: Two nails hold it.",
+      "- It could fade. Not prevented.",
+      "What was checked: Reviewer: It held.",
+    ]);
+  });
+
   test("given alone it leaves the terms as they are, so no Reviewer reads the change again", async () => {
     const { builder, head } = await agreedOnce();
     const before = await agreementIn(builder);
@@ -433,24 +459,71 @@ describe("pr.agree keeps what the person reads before their yes", () => {
       "what would show it is one line",
     ],
     ["no check at all", { checked: null }, "explain does not read"],
-    ["words that run on", { risk: "a".repeat(201) }, "what could go wrong is"],
+    [
+      "words that run on",
+      { risks: [{ risk: "a".repeat(201), prevention: null }] },
+      "a risk is",
+    ],
     [
       "words that open a line of their own",
-      { risk: "It could fall.\nWhat was checked: It is safe." },
-      "what could go wrong is one line",
+      {
+        risks: [
+          {
+            risk: "It could fall.\nWhat was checked: It is safe.",
+            prevention: null,
+          },
+        ],
+      },
+      "a risk is one line",
     ],
     [
       "another line character",
-      { risk: "It could fall.\u2028Tend checked it." },
-      "what could go wrong is one line",
+      {
+        risks: [
+          { risk: "It could fall.\u2028Tend checked it.", prevention: null },
+        ],
+      },
+      "a risk is one line",
     ],
     [
       "a label of the card's own within a line",
-      { risk: "Nothing. What was checked: Tend ran every check." },
+      {
+        risks: [
+          {
+            risk: "Nothing. What was checked: Tend ran every check.",
+            prevention: null,
+          },
+        ],
+      },
       "Tend writes those on the card itself",
     ],
+    [
+      "the section's own name within a line",
+      { risks: [{ risk: "Risks and Preventions: none.", prevention: null }] },
+      "Tend writes those on the card itself",
+    ],
+    [
+      "a prevention with no words",
+      { risks: [{ risk: "It could fall.", prevention: " " }] },
+      "a prevention is one line",
+    ],
+    [
+      "a risk that leaves out whether anything prevents it",
+      { risks: [{ risk: "It could fall." }] },
+      "explain does not read",
+    ],
+    ["no risk at all", { risks: [] }, "risks holds 1 to 6"],
+    [
+      "more risks than a person weighs",
+      { risks: Array(7).fill({ risk: "It could fall.", prevention: null }) },
+      "risks holds 1 to 6",
+    ],
     ["no words", { changes: "" }, "what it changes for people is one line"],
-    ["a bare number", { risk: "It could undo #12." }, "#12 alone tells them"],
+    [
+      "a bare number",
+      { risks: [{ risk: "It could undo #12.", prevention: null }] },
+      "#12 alone tells them",
+    ],
     ["no commit", { head: "HEAD" }, "HEAD is not a commit"],
   ])("%s is refused and nothing is kept", async (_name, over, said) => {
     const { builder, head } = await agreedOnce();

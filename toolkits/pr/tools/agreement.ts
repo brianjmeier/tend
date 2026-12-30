@@ -59,7 +59,7 @@ export const agreementTools = {
         optional: true,
         schema: { type: "object" },
         description:
-          '{ head, changes, risk, checked, picture }. head: the full commit id. changes: what people will notice, or that they notice nothing. risk: what they would notice if it is wrong, the worst first, and every other way it could go wrong. checked: what already ran and answers all of that; run nothing new for it. { kind: "shown", what } names a proof recorded with its result by pr.proved, { kind: "check", check, showed } a check on GitHub, { kind: "reviewer", showed } the garden\'s own Reviewer. Where any of it has no answer: { kind: "none", untried, would }, such as "Nobody has tried this with a customer\'s old data." and "A run on a copy would show it." ' +
+          '{ head, changes, risks, checked, picture }. head: the full commit id. changes: what people will notice, or that they notice nothing. risks: [{ risk, prevention }], 1 to 6, the worst first, each risk you considered. risk: what they would notice if it happens. prevention: what in the change or its proof stops it, never a promise, or null when nothing does, which the card says. checked: what already ran and answers all of that; run nothing new for it. { kind: "shown", what } names a proof recorded with its result by pr.proved, { kind: "check", check, showed } a check on GitHub, { kind: "reviewer", showed } the garden\'s own Reviewer. Where any of it has no answer: { kind: "none", untried, would }, such as "Nobody has tried this with a customer\'s old data." and "A run on a copy would show it." ' +
           PICTURE,
       },
     },

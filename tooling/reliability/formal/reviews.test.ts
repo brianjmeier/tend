@@ -16,7 +16,8 @@ import {
   idOf,
   KIM,
   leadOn,
-  leave,
+  post,
+  readied,
   lettersTo,
   LOOKED,
   opened,
@@ -110,7 +111,7 @@ async function subject() {
     showsPull(g.world.http, () => detailOf(now, { login: TEND }));
     await passing(g, LOOK_MS);
   };
-  const submit = (
+  const submit = async (
     version: Head,
     outcome: Outcome,
     facts: Record<string, Json> = view,
@@ -122,7 +123,8 @@ async function subject() {
       state: "APPROVED",
       commit_id: headOf(g, 7, version),
     });
-    if (outcome === "posted") g.breakOnce({ keep: "reviewers" }, 1);
+    await readied(g, as, version);
+    if (outcome === "posted") g.breakOnce({ keep: "reviewers" }, 2);
     g.world.http.respond(
       "POST",
       REVIEWS,
@@ -132,7 +134,7 @@ async function subject() {
           ? status(503, [], "{}")
           : success,
     );
-    return leave(g, as, version, "approve", "Looks good.");
+    return post(g, as, version, "approve", "Looks good.");
   };
   const press = (button: Press) =>
     g.pressOn(reviewer, {

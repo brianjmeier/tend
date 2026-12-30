@@ -32,7 +32,8 @@ import {
 import { checksCover, unsaid } from "./checks";
 import { actingOf, namesOf } from "./acting";
 import { changeAgreement } from "./agreeing";
-import { decisionOf } from "./decision";
+import type { SchemaPicture } from "./schema-picture";
+import { decisionOf, schemaOf } from "./decision";
 import {
   openAt,
   pausedUntil,
@@ -154,7 +155,7 @@ const CHECKS_FIRST =
 const ASKED_ONCE_READY = "Tend will ask again once this change is ready";
 
 const EXPLAINED_FIRST =
-  "the Tendy working on it first says what the newest version changes and what could go wrong, and you are asked again then, or soon if it does not";
+  "the Tendy working on it first says what the newest version changes, its risks and what prevents them, and you are asked again then, or soon if it does not";
 
 const NOT_YOUR_TURN =
   "something else comes before your yes now, and you are asked again once it is in";
@@ -561,27 +562,40 @@ const needsLines = (asks: readonly (Asking | Need)[]): readonly string[] => {
 const beforeYes = (
   { explaining, agreement, facts }: Judging,
   asks: readonly Asking[],
+  schema: SchemaPicture | null,
   nameOf: Names,
 ): readonly string[] => [
   ...openingLines(openingOf(explaining, agreement, facts, nameOf)),
   ...needsLines(asks),
+  ...(schema === null ? [] : ["", ...schema.lines]),
 ];
+
+const drawnLines = ({ explaining }: Judging): readonly string[] =>
+  explaining.kind === "said" && explaining.picture?.kind === "drawn"
+    ? pictureLines(explaining.picture)
+    : [];
+
+const confirmsFacts = (judging: Judging): boolean => {
+  const { explaining, intervention, agreement } = judging;
+  const explainedDraft =
+    intervention !== null &&
+    (explaining.kind === "said" || !!agreement.terms?.needsYou.length);
+  return (
+    isExplainedFirst(judging) ||
+    explainedDraft ||
+    drawnLines(judging).length > 0
+  );
+};
 
 export const confirmationFacts = (
   judging: Judging,
   asks: readonly Asking[],
   names: Names,
 ): readonly string[] => {
-  const { explaining, intervention, agreement } = judging;
-  const picture = explaining.kind === "said" ? explaining.picture : null;
-  const lines = picture?.kind === "drawn" ? pictureLines(picture) : [];
-  const explainedDraft =
-    intervention !== null &&
-    (explaining.kind === "said" || !!agreement.terms?.needsYou.length);
-  if (!isExplainedFirst(judging) && !explainedDraft && lines.length === 0)
-    return [];
+  if (!confirmsFacts(judging)) return [];
+  const lines = drawnLines(judging);
   return [
-    ...beforeYes(judging, asks, names),
+    ...beforeYes(judging, asks, schemaOf(asks), names),
     ...(lines.length === 0 ? [] : ["", ...lines]),
   ];
 };
@@ -595,12 +609,13 @@ const contextOf = (
   const title = titled(judging.facts.title, linkOf(ref));
   if (judging.agreement.terms === null)
     return { context: [title, ...needsLines(asks)].join("\n") };
-  const { visual, evidence } = decisionOf(judging, asks, title, nameOf);
+  const schema = schemaOf(asks);
+  const { visual, evidence } = decisionOf(judging, asks, schema, title, nameOf);
   return {
     context: [
       title,
       "",
-      ...beforeYes(judging, asks, nameOf),
+      ...beforeYes(judging, asks, schema, nameOf),
       ...(evidence.length === 0 ? [] : ["", ...evidence]),
     ].join("\n"),
     visual,
@@ -709,7 +724,7 @@ const keepOpen = async (
   return done("asked", "later");
 };
 
-export const mergeCard = (judging: Judging, names: Names): Card => ({
+export const mergeCard = (judging: Judging): Card => ({
   asks: "merge",
   head: judging.facts.head,
   covers: [
@@ -727,10 +742,9 @@ export const mergeCard = (judging: Judging, names: Names): Card => ({
       ]),
     ),
   ],
-  shows:
-    confirmationFacts(judging, openNeeds(judging), names).length > 0
-      ? shownOnCard(judging, openNeeds(judging))
-      : null,
+  shows: confirmsFacts(judging)
+    ? shownOnCard(judging, openNeeds(judging))
+    : null,
 });
 
 const askMerge = async (
@@ -740,8 +754,7 @@ const askMerge = async (
   judging: Judging,
 ): Promise<Answer> => {
   const { facts, rulings, now } = judging;
-  const confirm = confirmationFacts(judging, openNeeds(judging), namesOf(tend));
-  const card = mergeCard(judging, namesOf(tend));
+  const card = mergeCard(judging);
   const waits = mergeWaits(judging);
   if (
     waits === "held" ||
@@ -772,7 +785,7 @@ const askMerge = async (
           : `the checks GitHub requires pass. ${together(facts.optionalRed)} failed`
       }.`,
 
-      ...confirm,
+      ...confirmationFacts(judging, openNeeds(judging), namesOf(tend)),
     ].join("\n"),
     questions: [
       {

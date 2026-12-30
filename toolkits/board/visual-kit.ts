@@ -44,6 +44,16 @@ export const VISUAL_KIT_RECIPES = {
       'p1 = Pin("samples", "1", "A reading belongs to the site that measured it.", "plain")',
     ].join("\n"),
   },
+  migration: {
+    title: "A schema change as a diff of its ERD",
+    statements: [
+      'root = Migration("0007_station_owners.sql", "removes", [], [stations, owners, e1, p1])',
+      'stations = Entity("stations", "stations", [["owner_id", "int", "FK", "added"], ["height", "int → numeric", "", "changed"], ["owner_name", "text", "", "removed"], ["other columns", "unchanged", ""]], "", "changed")',
+      'owners = Entity("owners", "owners", [["id", "int", "PK"], ["name", "text", ""]], "", "added")',
+      'e1 = Edge("stations", "owners", "owner_id", "solid", "", "added")',
+      'p1 = Pin("stations", "!", "Every row is rewritten while it runs.", "warn")',
+    ].join("\n"),
+  },
   split: {
     title: "Diagram beside annotated pseudocode or diff",
     statements: [
@@ -136,6 +146,12 @@ const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
     "",
     "Example (erd):",
     VISUAL_KIT_RECIPES.erd.statements,
+    "",
+    'Migration(name, risk: "adds" | "changes" | "removes", undrawn: string[], [Entity, Node, Edge, Pin])  // a schema change as an ERD diff; a field takes a fourth word, "added", "removed" or "changed"',
+    'Policies([["table", "turned on" | "turned off" | "off" | "", [["policy", "who", ["select", "insert", "update", "delete"], "every row" or its condition, change]]]])  // who may reach which rows, in a section of its own beside the Migration',
+    "",
+    "Example (migration):",
+    VISUAL_KIT_RECIPES.migration.statements,
   ].join("\n"),
   code: [
     'Code(title, kind: "code" | "pseudocode" | "diff", lines: string[], annotations: [[lineNumber, note, tone]])',
@@ -167,6 +183,7 @@ const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
     VISUAL_KIT_RECIPES.branches.statements,
   ].join("\n"),
   work: [
+    'Risks([["the risk", "what prevents it", "prevented" | "open" | "yours"]])  // worst first; "" for the prevention of an open risk, "yours" where the person judges it',
     'Compose Reading(name, value, note, trend), Meter(words, done, of), Diagram (with TendyNode), Board(name, [Column(name, [Card(...)])]), Table(name, columns, rowsOrGroups, opensFirst), Chart(name, "line" | "bars", up, columns, rows), Graph(name, nodes, edges), Explain(8 fields).',
     TABLE_CELLS,
     'Live facts in a note: Fact(id, label, source, params, field) shows a value Tend reads from a source board.sources lists and keeps current with no turn of yours. params is one string of name=value pairs joined by &, giving exactly the parameters the source takes, as "change=41". To cite where one of your asks stands, name it in Fact(id, label, "garden.ask", "ask=<the ask\'s id>", "state"); to ask the person something, draw an Ask. The waits tone, on any part, is only for what the person must answer: a note that uses it with no Ask and no garden.ask Fact is refused. Cited(id, [fact ids], "text") marks your words as written against those facts, and shows when they may be stale; give each Cited in a note its own id.',
@@ -229,6 +246,8 @@ For a one-time explanation, draw a note instead. For a child’s pending questio
 
 - **"How does X work?" / "walk me through…" / "what talks to what?"** → \`Diagram("...", "flow" | "map", [Group(...), Node(...), Edge(...), Pin(...)])\`
 - **"What's the schema / data model / tables?"** → \`Diagram("...", "erd", [Entity(...), Edge(..., "1..*"), Pin(...)])\`
+- **"What does this migration do?" / a schema change** → \`Migration("...", risk, undrawn, [Entity(...), Edge(...), Pin(...)])\` with change marks on the fields that differ
+- **"What could go wrong?" / is it safe** → \`Risks([["the risk", "what prevents it", "prevented"], ["another", "", "open"]])\`; never call a risk prevented by a promise
 - **A code path or pseudocode beside a map** → \`Split("wide-left", [Diagram(...), Code(..., "pseudocode" | "diff", lines, annotations)])\`
 - **Comparing two concrete views of a system** → \`Compare("...", [Side("Before", "plain", [...]), Side("After", "good", [...])])\` or \`change\` marks (\`"added"\`, \`"removed"\`, \`"changed"\`) directly on \`Diagram\` / \`Code\`
 - **"Should we do X or Y?" / "help me think through the trade-offs" / "compare approaches" / iterating design versions (v1 → v2)** → \`Branches("...", "options" | "versions", [Branch(...), Branch(...)])\` for exploring alternatives in depth. Use a \`Table\` when the same facts matter for every option. Only in a standalone board note can you add an \`Ask(..., [optA, optB])\` beside the branches.

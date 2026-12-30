@@ -1289,6 +1289,38 @@ describe("raising an ask", () => {
 });
 
 describe("answering an ask", () => {
+  test("stopping while an answer settles waits until its letter is mailed", async () => {
+    const slow = Promise.withResolvers<void>();
+    const mailed: string[] = [];
+    const b = await bench(async (_from, to, body) => {
+      await slow.promise;
+      mailed.push(body);
+      return done("mailed", to);
+    });
+    const ask = await raised(b, FERN, BLOCKS);
+    const [open] = b.asks.open();
+    const answering = b.asks.answer(
+      {
+        ask,
+        version: open!.version,
+        replies: questionsOf(open!).map((one) =>
+          pickedReply(one.options[0]!.label, ""),
+        ),
+      },
+      "here",
+    );
+    let isStopped = false;
+    const stopping = b.asks.stop().then(() => {
+      isStopped = true;
+    });
+    expect((await answering).kind).toBe("answered");
+    await settle();
+    expect([isStopped, mailed]).toEqual([false, []]);
+    slow.resolve();
+    await stopping;
+    expect(mailed).toHaveLength(1);
+  });
+
   test("the person's answer settles it at once: it leaves the list, and the asker is told once, by mail from Tend under a key of the ask's id", async () => {
     const mail = recording();
     const b = await bench(mail.send);

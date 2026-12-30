@@ -1070,7 +1070,7 @@ const explains = async (
           head,
           picture,
           changes: "The shelf holds a kettle.",
-          risk: "It could fall.",
+          risks: [{ risk: "It could fall.", prevention: "Two nails." }],
           checked: {
             kind: "none",
             untried: "Nobody has put a full kettle on it.",

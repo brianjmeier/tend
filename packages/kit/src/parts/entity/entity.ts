@@ -14,7 +14,7 @@ import { SIGNED } from "./entity.signature";
 export const Entity = part({
   name: "Entity",
   description:
-    'A structured entity box inside a Diagram or Group, for ERDs, schemas, or module interfaces: id, title, 1 to 10 field rows [["name", "type", "PK"]], state ("" or words or ["words", "tone"]), and change ("same", "added", "removed" or "changed").',
+    'A structured entity box inside a Diagram, a Migration or a Group, for ERDs, schemas, or module interfaces: id, title, 1 to 24 field rows [["name", "type", "PK"]], each with a fourth word "added", "removed" or "changed" where only that field differs, state ("" or words or ["words", "tone"]), and change ("same", "added", "removed" or "changed").',
   props: z
     .object({
       id: words,
@@ -46,6 +46,6 @@ export const Entity = part({
     "schema",
     'schema = Diagram("Garden model", "erd", [gardens, asks, Edge("gardens", "asks", "raises", "solid", "1..*", "same")])',
     'gardens = Entity("gardens", "gardens", [["id", "uuid", "PK"], ["parent_id", "uuid", "FK"], ["role", "text", ""]], "", "same")',
-    'asks = Entity("asks", "asks", [["id", "uuid", "PK"], ["tendy_id", "uuid", "FK"], ["status", "enum", ""]], ["indexed", "good"], "changed")',
+    'asks = Entity("asks", "asks", [["id", "uuid", "PK"], ["tendy_id", "uuid", "FK"], ["status", "enum", "", "added"]], ["indexed", "good"], "changed")',
   ),
 });

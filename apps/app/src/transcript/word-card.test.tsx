@@ -175,7 +175,7 @@ test("the card links to the canonical item and only submits confirmed input with
 });
 
 test("a confirmation of several lines is drawn as those lines", async () => {
-  const confirm = "What changes: more light.\nWhat could go wrong: frost.";
+  const confirm = "What changes: more light.\nRisks and Preventions: frost.";
   const [first, second] = detail.actions;
   const actions = [first!, { ...second!, confirm }];
   const { ask } = askOf(

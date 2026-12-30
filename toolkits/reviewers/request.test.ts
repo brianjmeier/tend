@@ -11,6 +11,8 @@ import reviewers, {
   headMovedWords,
 } from "./index";
 import {
+  filesAt,
+  post,
   headOf,
   idOf,
   KIM,
@@ -376,12 +378,14 @@ describe("a Reviewer that reported its checks finishes them before it posts", ()
       });
     expect((await report(STEPS[0])).kind).toBe("done");
     posting(planting);
-    const early = await leave(planting.g, as, 1, "approve", "Fine.");
+    filesAt(planting.g);
+    const early = await post(planting.g, as, 1, "approve", "Fine.");
     const earlySent = reviewsSent(planting.g).length;
     for (const step of STEPS.slice(1, -1))
       expect((await report(step)).kind).toBe("done");
     posting(planting);
-    const finished = await leave(planting.g, as, 1, "approve", "Fine.");
+    filesAt(planting.g);
+    const finished = await post(planting.g, as, 1, "approve", "Fine.");
     expect([
       refusal(early).startsWith(
         "invalid: Use review-approval.progress to finish these checks before posting.",

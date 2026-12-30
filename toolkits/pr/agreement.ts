@@ -32,6 +32,7 @@ import type { PrRef, Refused } from "./reads";
 import type { Reasons, SetBlock } from "./record";
 import { together } from "./reviewers";
 import type { Rulings } from "./rulings";
+import type { SchemaFile } from "./schema-picture";
 
 export type Proof =
   | { readonly kind: "check"; readonly check: string }
@@ -310,6 +311,7 @@ export type Asking = {
   readonly detail?:
     | { readonly kind: "need"; readonly need: Need }
     | { readonly kind: "file"; readonly path: string }
+    | ({ readonly kind: "schema" } & SchemaFile)
     | { readonly kind: "unlisted" };
   readonly covers: string;
   readonly what: string;
@@ -573,7 +575,7 @@ export const isExplainedFirst = (judging: Judging): boolean =>
 
 const OWES_EXPLAINING = drafts(
   "tender",
-  "owes its explanation for your yes: what changes and what could go wrong",
+  "owes its explanation for your yes: what changes and how its risks are prevented",
 );
 
 const ASKS_TO_EXPLAIN = drafts(

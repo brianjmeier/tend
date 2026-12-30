@@ -94,7 +94,7 @@ const measureBoardGeometry = (boardText: string): GeometricSummary => {
     const children = Array.isArray(one.props.children)
       ? one.props.children
       : [];
-    const parsed = diagramOf(children, kind);
+    const parsed = diagramOf(children);
     if (parsed.kind !== "read") return;
     checked += 1;
     const model = parsed.value;

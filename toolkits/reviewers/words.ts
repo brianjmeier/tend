@@ -73,6 +73,16 @@ export const APPROVAL_ALREADY_KEPT =
 export const HELD_AGAIN =
   'Your approval of this head is kept for the person. Leave nothing more now: once the person tells you what must change, leave "changes" with `review.post`.';
 
+export const needsYesWords = (paths: readonly string[]): string =>
+  `nothing was posted: ${
+    paths.length === 0
+      ? "it changes more files than GitHub lists"
+      : `it changes ${listed(paths.length > 3 ? [...paths.slice(0, 3), `${paths.length - 3} more`] : paths)}`
+  }, which needs the person's yes. Hold it first with \`review-approval.hold\`, by your skill post-or-hold, then leave "approve" again: Tend draws the migration on their card itself`;
+
+export const NOT_EXERCISED =
+  'nothing was posted: an approval needs the changed behavior exercised at this head, as Tend asks of its own changes. Run it, report "Exercise the changed behavior" with `review-approval.progress` at state "done" with what happened, then leave "approve" again. When it cannot run, hold the approval with `review-approval.hold`. When nothing in it runs, report state "skipped" and why';
+
 export const NO_REASON =
   'a hold names at least one reason, and nothing was kept: hold only for a reason your skill post-or-hold names, otherwise leave "approve" with `review.post`';
 

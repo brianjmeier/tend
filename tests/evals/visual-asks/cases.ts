@@ -1,8 +1,5 @@
-type Probe = readonly [
-  question: string,
-  options: readonly [string, string, string],
-  correct: "A" | "B" | "C",
-];
+import type { Probe } from "../visual-kit/models";
+
 export type Scenario = {
   id: string;
   group: "natural" | "noisy" | "named" | "control";

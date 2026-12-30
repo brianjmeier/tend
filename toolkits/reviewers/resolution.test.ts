@@ -23,6 +23,7 @@ import {
   shownAt,
   heldInput,
   EXAMPLE_CHANGE,
+  EXAMPLE_RISKS,
 } from "./fixtures";
 
 const region = RegionId.spelled("held");
@@ -144,7 +145,7 @@ async function fixture(person = false, legacy = false) {
   if (person) {
     await as.call("review-approval.hold", {
       reasons: ["critical code"],
-      weakSpots: [],
+      risks: EXAMPLE_RISKS,
       explain: EXAMPLE_CHANGE,
     });
     for (let i = 0; i < 3; i++) shownAt(g, 1, "OPEN");

@@ -10,6 +10,9 @@ import {
   type Tend,
   type Trouble,
 } from "tend";
+import { hazardParts, section, text as paragraph } from "../pr/decision";
+import { LABELS } from "../pr/explained";
+import type { Hazards } from "../pr/hazards";
 import {
   holdingInput,
   reasonWords,
@@ -25,10 +28,6 @@ const PREFIX = "held-approval-";
 const DAY = 24 * 60 * 60 * 1000;
 const UNSAVED = "Could not save the question.";
 
-const paragraph = (line: string) => `Text(${JSON.stringify(line)})`;
-const section = (title: string, lines: readonly string[]) =>
-  `Section(${JSON.stringify(title)}, "stack", [${lines.map(paragraph).join(", ")}])`;
-
 const picture = (facts: Explanation) =>
   `Diagram("What changes", "flow", [Node("before", ${JSON.stringify(facts.before)}, [], "Before", "same"), Node("after", ${JSON.stringify(facts.after)}, [], "After", "changed"), Edge("before", "after", "", "solid", "", "changed")])`;
 
@@ -38,12 +37,13 @@ export const decisionFor = (
   round: number,
   now: number,
   facts: Explanation | null,
+  hazards: Hazards | null,
   checklist: readonly string[],
 ): Trouble => {
   const pr = titled(pull.title, `#${pull.number}`);
   const commit = held.head.slice(0, 7);
   const reasons = held.reasons.map(reasonWords);
-  const spots = held.spots.filter((spot) => spot.trim() !== "");
+  const hazard = hazardParts(hazards, held.risks);
   const checked =
     facts?.checked ?? "See Full details for the Reviewer’s evidence.";
   const request =
@@ -51,18 +51,15 @@ export const decisionFor = (
     "Please show how you verified this change, including failure cases, and address any gaps before merging.";
   const input = holdingInput(pull.link, held, checklist);
   const badges = reasons.map((why) => `Badge(${JSON.stringify(why)}, "warn")`);
-  const concerns = [
-    `Stack("row", [${badges.join(", ")}])`,
-    ...spots.map(paragraph),
-  ];
   const parts = [
     paragraph(pr),
     facts
       ? picture(facts)
       : paragraph("No comparison was supplied for this review."),
-    section("What was checked", [checked]),
-    `Section("Why this needs you", "stack", [${concerns.join(", ")}])`,
-    section("If you request changes", [request]),
+    ...hazard.drawn,
+    ...section(LABELS.checked, [paragraph(checked)]),
+    ...section("Why this needs you", [`Stack("row", [${badges.join(", ")}])`]),
+    ...section("If you request changes", [paragraph(request)]),
   ];
   const decision = {
     holdsUp: `Review of ${pr} on GitHub`,
@@ -70,9 +67,9 @@ export const decisionFor = (
     context: [
       `${pr} at ${commit} · ${pull.link}`,
       ...(facts ? [`Before: ${facts.before}\nAfter: ${facts.after}`] : []),
-      `What was checked: ${checked}`,
+      `${LABELS.checked}: ${checked}`,
       reasons.join(" · "),
-      ...spots,
+      ...hazard.lines,
       ...(checklist.length
         ? [`Included with either verdict:\n${checkedWords(checklist)}`]
         : []),
