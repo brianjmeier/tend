@@ -284,6 +284,7 @@ export type Conversation = {
   callOff(refusals: number): Promise<boolean>;
   compact(): Promise<Refusal | null>;
   compactWhenSettled(keep: string): Promise<Refusal | null>;
+  hastenCompaction(): void;
   offers(): Offers;
   state(): WorkState;
   pace(): Pace;
@@ -401,6 +402,7 @@ export type Conversations = {
     on: Route,
   ): Conversation;
   of(tendy: TendyId): Conversation | null;
+  hastenCompactions(): void;
   stopPending(tendy: TendyId): Promise<Stopped>;
   resume(tendy: TendyId, by: Hand): Promise<void>;
   stops(tendy: TendyId): number;
@@ -1100,7 +1102,7 @@ const owned = ({
   let pacedAt: number | null = null;
   let toldOf: ReadonlySet<string> = new Set();
   let cacheUntil: number | null = null;
-  let idle: unknown = null;
+  let idle: { readonly timer: unknown; readonly until: number } | null = null;
 
   const afterNow = (): After => {
     if (queue.length > 0) return "queued";
@@ -1389,41 +1391,54 @@ const owned = ({
     owner.facts.find((fact) => fact.id === CONTEXT_FACT)?.gauge?.used ?? 0;
 
   const unidle = (): void => {
-    if (idle !== null) clock.clearTimeout(idle);
+    if (idle !== null) clock.clearTimeout(idle.timer);
     idle = null;
+  };
+
+  const restsWithCache = (until: number): boolean =>
+    cacheUntil === until &&
+    clock.now() < until &&
+    settledNow() &&
+    !stopped &&
+    background === "none" &&
+    !holding.forking(tendy) &&
+    !holding.signedOut(on);
+
+  const compactIdle = (): void => {
+    if (idle === null || !restsWithCache(idle.until)) return;
+    const { until } = idle;
+    unidle();
+    compactingIdle = true;
+    touched();
+    void job(async () => {
+      compactingIdle = restsWithCache(until) && (await compactNow()) === null;
+      if (compactingIdle) cacheUntil = null;
+      touched();
+    }).catch((error: unknown) => {
+      compactingIdle = false;
+      touched();
+      return noted(error);
+    });
   };
 
   const idleAfter = (live: Live): void => {
     unidle();
-    if (life.aborted) return;
     const until = cacheUntil;
-    const at =
+    if (
+      life.aborted ||
       live.of !== "work" ||
       live.aborted ||
       !can.compact ||
       until === null ||
       !settledNow()
-        ? null
-        : idleCompactionAt(until, contextNow(), clock.now());
+    )
+      return;
+    const at = idleCompactionAt(until, contextNow(), clock.now());
     if (at === null) return;
-    idle = clock.setTimeout(() => {
-      idle = null;
-      void job(async () => {
-        if (
-          cacheUntil !== until ||
-          !settledNow() ||
-          stopped ||
-          background !== "none" ||
-          holding.forking(tendy) ||
-          holding.signedOut(on)
-        )
-          return;
-        compactingIdle = (await compactNow()) === null;
-        if (!compactingIdle) return;
-        cacheUntil = null;
-        touched();
-      }).catch(noted);
-    }, at - clock.now());
+    idle = {
+      timer: clock.setTimeout(compactIdle, at - clock.now()),
+      until,
+    };
   };
 
   const ungrace = (live: Live): void => {
@@ -1490,7 +1505,12 @@ const owned = ({
       late = unread.flatMap(asksOf);
       if (live?.refusal === "last" && !live.workStarted)
         refuse([...live.asked, ...late]);
-      await writeUnread(live);
+      closing = live !== null;
+      try {
+        await writeUnread(live);
+      } finally {
+        closing = false;
+      }
     }
     const leaving = live === null ? null : leaveTurn(live);
     quiet();
@@ -3030,12 +3050,13 @@ const owned = ({
       }),
     compact: () => job(compactNow),
     compactWhenSettled: (keep) => job(() => compactWhenSettled(keep)),
+    hastenCompaction: compactIdle,
     offers: () => ({
       can: { steer: can.steer, compact: can.compact },
       commands,
     }),
     state: () => {
-      if (compacting)
+      if (compacting || compactingIdle)
         return {
           kind: "working",
           verb: compactingIdle ? COMPACTING_IDLE : COMPACTING,
@@ -3700,6 +3721,10 @@ export const conversations = (
           await owner.drafts.drain();
         }),
       );
+    },
+    hastenCompactions: () => {
+      for (const { current } of owners.values())
+        current?.conversation.hastenCompaction();
     },
     facts: (tendy, on) => {
       const owner = owners.get(tendy);

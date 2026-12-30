@@ -5541,7 +5541,46 @@ describe("a conversation left idle compacts before its prompt cache expires (fro
     expect(b.w.clock.pending()).toEqual([]);
   });
 
-  const afterIdleTurn = async (events: readonly ProgramEvent[]) => {
+  test("a turn that ends with a message the program never said it read is at work until that message is written, so its compaction is due the moment it rests", async () => {
+    const { files } = fakeWorld(FAKE_START).world;
+    const started = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const can: Capabilities = { ...COMPACTS, steer: true };
+    const b = bench(can, {
+      ...files,
+      appendPrivate: async (path, bytes) => {
+        if (new TextDecoder().decode(bytes).includes("one more thing")) {
+          started.resolve();
+          await finish.promise;
+        }
+        await files.appendPrivate(path, bytes);
+      },
+    });
+    const fed = fedRunning();
+    const conversation = b.kept.open(
+      BUILDER,
+      fed.running,
+      can,
+      FOUR_IMAGES,
+      ON_FAKE,
+    );
+    fed.feed({ kind: "turn-started" });
+    await until(() => conversation.state().kind === "working");
+    await conversation.deliver(person("one more thing"));
+    for (const event of LARGE_HOUR()) fed.feed(event);
+    fed.feed({ kind: "turn-ended" });
+    await started.promise;
+    expect(conversation.state().kind).toBe("working");
+    finish.resolve();
+    await until(() => conversation.state().kind === "idle");
+    conversation.hastenCompaction();
+    expect(conversation.state().kind).toBe("working");
+  });
+
+  const afterIdleTurnAnswering = async (
+    answer: Awaited<ReturnType<Running["compact"]>>,
+    events: readonly ProgramEvent[],
+  ) => {
     const b = bench(COMPACTS, null);
     const fed = fedRunning();
     let compactions = 0;
@@ -5550,7 +5589,7 @@ describe("a conversation left idle compacts before its prompt cache expires (fro
       recheckBackground: async () => {},
       compact: async () => {
         compactions += 1;
-        return { kind: "taken" };
+        return answer;
       },
     };
     const conversation = b.kept.open(
@@ -5577,6 +5616,9 @@ describe("a conversation left idle compacts before its prompt cache expires (fro
     };
     return { b, fed, conversation, after };
   };
+
+  const afterIdleTurn = (events: readonly ProgramEvent[]) =>
+    afterIdleTurnAnswering({ kind: "taken" }, events);
 
   test("a large conversation compacts two minutes before its hour-long cache expires, not sooner, shows why while it compacts, and writes no row of its own", async () => {
     const { b, fed, conversation, after } = await afterIdleTurn(LARGE_HOUR());
@@ -5674,6 +5716,78 @@ describe("a conversation left idle compacts before its prompt cache expires (fro
     expect([await stopped.after(HOUR), await working.after(HOUR)]).toEqual([
       0, 0,
     ]);
+  });
+
+  test("a compaction counts as work from the moment its own time comes, before the program has taken it", async () => {
+    const { b, conversation } = await afterIdleTurn(LARGE_HOUR());
+    b.w.clock.advance(HOUR - 2 * 60_000);
+    expect(conversation.state()).toEqual({
+      kind: "working",
+      verb: "compacting before the cache expires",
+      silentFor: null,
+    });
+  });
+
+  test("hastened, a compaction that is due runs at once, counts as work from that moment, and does not run again at its own time", async () => {
+    const { fed, conversation, after } = await afterIdleTurn(LARGE_HOUR());
+    conversation.hastenCompaction();
+    expect(conversation.state()).toEqual({
+      kind: "working",
+      verb: "compacting before the cache expires",
+      silentFor: null,
+    });
+    conversation.hastenCompaction();
+    expect(await after(0)).toBe(1);
+    expect(conversation.state().kind).toBe("working");
+    for (const event of [
+      { kind: "turn-started" },
+      { kind: "compacting" },
+      { kind: "context-reset", summary: null },
+      { kind: "turn-ended" },
+    ] as const)
+      fed.feed(event);
+    await until(() => conversation.state().kind === "idle");
+    conversation.hastenCompaction();
+    expect(conversation.state()).toEqual({ kind: "idle" });
+    expect(await after(HOUR)).toBe(1);
+  });
+
+  test("hastened with nothing due, or due but stopped, or due while the machine slept past its cache, a conversation stays idle and is not compacted", async () => {
+    const small = await afterIdleTurn([
+      { kind: "cache-kept", forMs: HOUR },
+      contextOf(199_999),
+    ]);
+    const stopped = await afterIdleTurn(LARGE_HOUR());
+    await stopped.conversation.stop(PERSON);
+    const working = await afterIdleTurn([
+      ...LARGE_HOUR(),
+      { kind: "background", work: "running" },
+    ]);
+    const slept = await afterIdleTurn(LARGE_HOUR());
+    slept.b.w.clock.hold(HOUR);
+    const states: string[] = [];
+    const compactions: number[] = [];
+    for (const { conversation, after } of [small, stopped, working, slept]) {
+      conversation.hastenCompaction();
+      states.push(conversation.state().kind);
+      compactions.push(await after(0));
+    }
+    expect([states, compactions]).toEqual([
+      ["idle", "idle", "idle", "idle"],
+      [0, 0, 0, 0],
+    ]);
+  });
+
+  test("a hastened compaction the program refuses leaves the conversation idle, and is not asked again", async () => {
+    const { conversation, after } = await afterIdleTurnAnswering(
+      { kind: "refused", why: "it cannot now" },
+      LARGE_HOUR(),
+    );
+    conversation.hastenCompaction();
+    expect(await after(0)).toBe(1);
+    expect(conversation.state()).toEqual({ kind: "idle" });
+    conversation.hastenCompaction();
+    expect(await after(HOUR)).toBe(1);
   });
 
   test("a conversation that is still busy when the time comes is not compacted", async () => {

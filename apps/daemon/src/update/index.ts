@@ -22,6 +22,7 @@ export type AtWork = {
   tendies(): number;
   linked(): number;
   placing(): string | null;
+  hastenCompactions(): void;
 };
 
 export const startingOn = (
@@ -124,7 +125,8 @@ export const updates = (atWork: AtWork, clock: Clock, ids: Ids): Updates => {
         atWork.placing() !== null
       )
         return null;
-      return taken();
+      atWork.hastenCompactions();
+      return atWork.tendies() === 0 ? taken() : null;
     },
     hold: async (signal) => {
       if (standing !== null) return { kind: "postponed", why: ANOTHER_HOLD };
