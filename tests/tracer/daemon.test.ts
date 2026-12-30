@@ -5,7 +5,7 @@ import { basename, join } from "node:path";
 
 import ts from "typescript";
 
-import { hearing, waiting } from "./daemon";
+import { daemonEnv, hearing, waiting } from "./daemon";
 
 const daemonStarts = (name: string, text: string) => {
   const file = ts.createSourceFile(name, text, ts.ScriptTarget.Latest);
@@ -53,6 +53,26 @@ test("every tracer names the environment of the daemon it starts, so none starts
   expect(
     starts.filter(({ hasEnv }) => !hasEnv).map(({ name }) => name),
   ).toEqual([]);
+});
+
+test("the daemon a tracer starts is handed where the person's programs and files are, and none of the settings of the shell the tests run in", () => {
+  const shell: Readonly<Record<string, string>> = {
+    PATH: "/usr/bin:/bin",
+    HOME: "/people/fern",
+    TMPDIR: "/tmp/fern",
+    USER: "fern",
+    LANG: "en_GB.UTF-8",
+    SHELL: "/bin/zsh",
+    CLAUDE_CONFIG_DIR: "/people/fern/.claude",
+    ANTHROPIC_BASE_URL: "http://localhost:1",
+  };
+  expect(daemonEnv({ var: (name) => shell[name] ?? null })).toEqual({
+    PATH: "/usr/bin:/bin",
+    HOME: "/people/fern",
+    TMPDIR: "/tmp/fern",
+    USER: "fern",
+    LANG: "en_GB.UTF-8",
+  });
 });
 
 type Served = {
