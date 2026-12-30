@@ -292,7 +292,7 @@ const runBunTests = async (plan: Plan, start: Start): Promise<number> => {
   const code =
     args.some((arg) => /^(\.\/)?tests\b/.test(arg)) &&
     !args.includes(NOT_TRACER)
-      ? await withCargoCache(runAll)
+      ? await withCargoCache(runAll, { lock: false })
       : await runAll();
   if (plan.timed) await publishTimingsCache(REPO_ROOT, TIMINGS);
   return code;
