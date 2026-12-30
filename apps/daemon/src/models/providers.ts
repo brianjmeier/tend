@@ -4,6 +4,9 @@ import {
   providerDefaults,
   modelIdentity,
   providerId,
+  isProgramDefault,
+  separateFrom,
+  type ModelId,
   type At,
   type ProviderConnection,
   type KeyInfo,
@@ -62,6 +65,18 @@ export const programConnections = (
     lockable: !!api || billing === "subscription",
   }));
 };
+export const namesADefault =
+  (machine: string, entries: readonly ProviderEntry[]) =>
+  (model: ModelId): boolean =>
+    entries.some(({ account, instance, catalog }) =>
+      catalog?.some(
+        (offer) =>
+          isProgramDefault(offer) &&
+          separateFrom(providerId(machine, { account, instance }), offer) ===
+            model,
+      ),
+    );
+
 export type ProviderInputs = {
   readonly machine: string;
   readonly role: RoleId | null;
@@ -93,12 +108,17 @@ export const publicKeys = (
 export function resolveProviders(input: ProviderInputs) {
   const { entries, role, defaults, matches, restriction, ban, fence, machine } =
     input;
+  const isDefault = namesADefault(machine, entries);
+  const plain = <C extends ProviderChoice>(choice: C): C =>
+    choice.model !== null && isDefault(choice.model)
+      ? { ...choice, model: null, effort: null }
+      : choice;
   const {
     inherited,
     source,
     personal: chosen,
-  } = providerDefaults(defaults, role);
-  const personal = chosen(input.personal);
+  } = providerDefaults(defaults.map(plain), role);
+  const personal = chosen(input.personal && plain(input.personal));
   const pick = providerSelection(personal, inherited);
 
   const providers = entries

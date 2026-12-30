@@ -1870,6 +1870,10 @@ const composeIn = async (
           defaultsFor(standing(entry.id), entry.role)?.waits === false
         );
       },
+      isDefault: (model) => {
+        const root = roster.root();
+        return root !== null && choices.isDefault(root, model);
+      },
     });
   const settleWaitingNow = async (): Promise<readonly TendyId[]> => {
     const change = waitingSettled(writer.doc());

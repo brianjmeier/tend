@@ -12,6 +12,7 @@ import {
   ProgramName,
   SAFETY_REVIEWER,
   TendyId,
+  type ModelId,
   type At,
   type Json,
   type ProviderChoice,
@@ -259,13 +260,21 @@ const idAfter = (prefix: string, key: string): TendyId | null => {
   return read.kind === "id" ? read.id : null;
 };
 
-const cleared = (rows: Json, settled: () => boolean): Json => {
+const cleared = (
+  rows: Json,
+  settled: () => boolean,
+  isDefault: (model: ModelId) => boolean,
+): Json => {
   if (!Array.isArray(rows)) return rows;
   const left = rows.flatMap((row) => {
     const read = decodeWith(modelDefault, row);
     if (read.kind === "refused") return [row];
     if (awaitsAChoice(read.value)) return settled() ? [] : [row];
     const { value } = read;
+    if (value.model !== null && isDefault(value.model)) {
+      const plain = { ...withoutStandIn(value), model: null, effort: null };
+      return plain.lock ? [plain] : [];
+    }
     return [withoutStandIn(value) === value ? row : { ...value, lock: null }];
   });
   return left.length === rows.length &&
@@ -277,6 +286,7 @@ const cleared = (rows: Json, settled: () => boolean): Json => {
 export type Settled = {
   readonly garden: (garden: TendyId | null) => boolean;
   readonly tendy: (tendy: TendyId) => boolean;
+  readonly isDefault: (model: ModelId) => boolean;
 };
 
 export function settleWaiting(doc: Doc, settled: Settled): Change {
@@ -288,7 +298,11 @@ export function settleWaiting(doc: Doc, settled: Settled): Change {
     if (key === "settings/home" || garden !== null) {
       const rows = data[MODEL_DEFAULTS];
       if (rows === undefined) continue;
-      const left = cleared(rows, () => settled.garden(garden));
+      const left = cleared(
+        rows,
+        () => settled.garden(garden),
+        settled.isDefault,
+      );
       if (left === rows) continue;
       const { [MODEL_DEFAULTS]: _, ...rest } = data;
       changes.set(
@@ -306,6 +320,14 @@ export function settleWaiting(doc: Doc, settled: Settled): Change {
     const on = pin.value;
     if (awaitsAChoice(on)) {
       if (settled.tendy(tendy)) changes.set(key, { ...data, pin: null });
+    } else if (on.model !== null && settled.isDefault(on.model)) {
+      const { lock } = withoutStandIn(on);
+      changes.set(key, {
+        ...data,
+        pin: lock
+          ? { ...data.pin, on: { ...on, lock, model: null, effort: null } }
+          : null,
+      });
     } else if (withoutStandIn(on) !== on)
       changes.set(key, {
         ...data,

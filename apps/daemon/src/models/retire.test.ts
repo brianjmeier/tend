@@ -460,6 +460,7 @@ test("once a choice settles it, only what waited is cleared, and only where it i
       settleWaiting(doc, {
         garden: (garden) => garden === "t-elm",
         tendy: (tendy) => tendy !== "t-ivy",
+        isDefault: () => false,
       }),
     ),
   ).toEqual({
@@ -471,5 +472,62 @@ test("once a choice settles it, only what waited is cleared, and only where it i
         { role: null, model: "opus", effort: null, lock: null },
       ],
     },
+  });
+});
+
+test("a saved program default is cleared to no model, and a lock beside it stays", () => {
+  const code = ModelId.spelled("separate.default");
+  const lock = {
+    machine: "mac",
+    instance: null,
+    account: {
+      program: ProgramName.spelled("claude-code"),
+      credential: { kind: "own" as const },
+    },
+  };
+  const saved = (held: typeof lock | null) => ({
+    model: code,
+    effort: "high",
+    lock: held,
+  });
+  const pin = (on: Json) => ({
+    pin: { on, by: { kind: "person" }, at: "2026-12-29T12:00:00.000Z" },
+  });
+  const parts = new Map<PartKey, Json>([
+    [
+      partKey(["settings", "home"]),
+      { "models.defaults": [{ role: null, ...saved(null) }] },
+    ],
+    [
+      partKey(["models", "tendies", "t-ash"]),
+      pin({ kind: "choice", ...saved(null) }),
+    ],
+    [
+      partKey(["models", "tendies", "t-ivy"]),
+      pin({ kind: "choice", ...saved(lock) }),
+    ],
+  ]);
+  const doc: Doc = {
+    revision: 1,
+    keys: () => [...parts.keys()],
+    part: (key) => parts.get(key) ?? null,
+  };
+  expect(
+    Object.fromEntries(
+      settleWaiting(doc, {
+        garden: () => true,
+        tendy: () => true,
+        isDefault: (model) => model === code,
+      }),
+    ),
+  ).toEqual({
+    "settings/home": {},
+    "models/tendies/t-ash": { pin: null },
+    "models/tendies/t-ivy": pin({
+      kind: "choice",
+      model: null,
+      effort: null,
+      lock,
+    }),
   });
 });

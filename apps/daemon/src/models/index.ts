@@ -53,6 +53,7 @@ import {
   type StepState,
   type TendyId,
   type Until,
+  type ModelId,
 } from "../../../../packages/protocol/src/index";
 import {
   CredentialName,
@@ -109,6 +110,7 @@ import {
   providerDecision,
   providerRecovery,
   publicKeys,
+  namesADefault,
   resolveProviders,
   type ProviderEntry,
   type ProviderPlan,
@@ -224,6 +226,7 @@ export type TurnLimits = {
 
 export type Models = {
   blocked(tendy: TendyId, role: RoleId): string | null;
+  isDefault(garden: TendyId, model: ModelId): boolean;
   providerStart(tendy: TendyId, role: RoleId): Spawn;
   resumes(tendy: TendyId, role: RoleId, on: Route): boolean;
   recovery(tendy: TendyId, role: RoleId, on: Route): { at: At | null } | null;
@@ -764,6 +767,8 @@ export const models = (options: ModelsOptions): Models => {
   };
   const planOf = (tendy: TendyId, role: RoleId) =>
     planFor(gardenOf(tendy), role, activePin(tendy)?.on ?? null);
+  const isDefault: Models["isDefault"] = (garden, model) =>
+    namesADefault(port.machine, port.entries(garden, setups()))(model);
   const blocked: Models["blocked"] = (tendy, role) => {
     const plan = planOf(tendy, role);
     return plan.routes.length ? null : unavailable(plan, role);
@@ -1334,6 +1339,7 @@ export const models = (options: ModelsOptions): Models => {
     choiceForRoute,
     providerStart,
     blocked,
+    isDefault,
     resumes: (tendy, role, on) =>
       planOf(tendy, role).routes.some((route) => sameRoute(route, on)),
     recovery: (tendy, role, on) =>

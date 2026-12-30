@@ -60,41 +60,49 @@ export const matchEvidence = (m: ModelOffer) =>
     [...m.efforts].sort(),
   ]);
 
+const claudeId = (family: string, major: string, minor?: string): ModelId =>
+  ModelId.spelled(
+    ["claude", family.toLowerCase(), major, ...(minor ? [minor] : [])].join(
+      "-",
+    ),
+  );
+
 export function releaseId(id: ModelId): ModelId {
   const anthropic =
-    /^(?:(?:[^/]+\/)*anthropic\/)?claude-(opus|sonnet|haiku)-(\d+)[.-](\d+)$/i.exec(
+    /^(?:(?:[^/]+\/)*anthropic\/)?claude-(opus|sonnet|haiku|fable)-(\d{1,2})(?:[.-](\d{1,2}))?$/i.exec(
       id,
     );
-  if (anthropic)
-    return ModelId.spelled(
-      "claude-" +
-        anthropic[1]!.toLowerCase() +
-        "-" +
-        anthropic[2] +
-        "-" +
-        anthropic[3],
-    );
+  if (anthropic) return claudeId(anthropic[1]!, anthropic[2]!, anthropic[3]);
   const openai =
     /^(?:[^/]+\/)*openai\/(gpt-\d+(?:\.\d+)?(?:-mini|-nano)?)$/i.exec(id);
   return openai ? ModelId.spelled(openai[1]!.toLowerCase()) : id;
 }
 
+const releaseServed = (id: ModelId): ModelId => {
+  const path = id.split("/");
+  const model = path.pop()!;
+  const maker = path.find((part) => /^(?:anthropic|openai)$/i.test(part));
+  return maker === undefined
+    ? id
+    : releaseId(ModelId.spelled(`${maker}/${model}`));
+};
+
 export function reportedIdentity(m: ModelOffer): ModelId {
-  const alias = /^claude (opus|sonnet|haiku) (\d+)\.(\d+)$/i.exec(
-    m.name.trim(),
-  );
-  if (alias && alias[1]!.toLowerCase() === m.id && m.route === null) {
-    const id = ModelId.parse(
-      "claude-" + m.id + "-" + alias[2] + "-" + alias[3],
+  const alias =
+    /^(?:claude )?(opus|sonnet|haiku|fable) (\d+)(?:\.(\d+))?$/i.exec(
+      m.name.trim(),
     );
-    if (id.kind === "id") return id.id;
-  }
+  if (alias && alias[1]!.toLowerCase() === m.id && m.route === null)
+    return claudeId(alias[1]!, alias[2]!, alias[3]);
   return releaseId(m.id);
 }
 
+export const isProgramDefault = (m: ModelOffer): boolean =>
+  m.preferred && m.id === "default";
+
 export function compatibleAlias(offer: ModelOffer, target: ModelId): boolean {
   const identity = reportedIdentity(offer);
-  if (identity === target) return true;
+  if (identity === target || releaseServed(offer.id) === target) return true;
   if (
     identity !== offer.id ||
     /\d+[.-]\d+|\d{8}|\[|:latest|^(?:default|latest)$/.test(identity)
@@ -136,13 +144,16 @@ export function modelIdentity(
     return pending();
   if (
     identity === m.id &&
-    !/(?:\d+[.-]\d+|\d{8}|^gpt-\d+(?:-mini|-nano)?$)/i.test(identity)
+    !/(?:\d+[.-]\d+|\d{8}|^gpt-\d+(?:-mini|-nano)?$|^claude-[a-z]+-\d+$)/i.test(
+      identity,
+    )
   )
-    return ModelId.spelled(
-      "separate." + markOf([provider, m.id, matchEvidence(m)]),
-    );
+    return separateFrom(provider, m);
   return identity;
 }
+
+export const separateFrom = (provider: string, m: ModelOffer): ModelId =>
+  ModelId.spelled("separate." + markOf([provider, m.id, matchEvidence(m)]));
 
 export type ProviderListing = {
   readonly program: ProgramName;
@@ -175,6 +186,7 @@ export function groupModels(
   >();
   for (const { program, provider = program, models } of listings) {
     for (const offer of models) {
+      if (isProgramDefault(offer)) continue;
       const id = modelIdentity(program, offer, matches, provider);
       if (id.startsWith("review.")) continue;
       const row = rows.get(id) ?? {
@@ -201,11 +213,19 @@ export function exactOffer(
   provider: string = program,
 ): ModelOffer | null {
   if (model.startsWith("review.")) return null;
+  const able = offers.filter((m) => !effort || m.efforts.includes(effort));
   const match = (m: ModelOffer) =>
-    modelIdentity(program, m, matches, provider) === model &&
-    (!effort || m.efforts.includes(effort));
+    modelIdentity(program, m, matches, provider) === model;
+  const keptApart = (m: ModelOffer) =>
+    matches.some(
+      (r) => r.provider === provider && r.program === program && r.id === m.id,
+    );
   return (
-    offers.find((m) => m.id === model && match(m)) ?? offers.find(match) ?? null
+    able.find((m) => m.id === model && match(m)) ??
+    able.find(match) ??
+    able.find((m) => separateFrom(provider, m) === model) ??
+    able.find((m) => releaseServed(m.id) === model && !keptApart(m)) ??
+    null
   );
 }
 
