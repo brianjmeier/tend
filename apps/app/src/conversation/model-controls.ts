@@ -73,12 +73,6 @@ export const modelControls = (picks: Picks): ModelControls => {
       );
       const offer = provider?.offers.find((m) => m.id === model);
       if (!offer || !provider || !offer.efforts.length) return null;
-      const names = answersTo(
-        on.program,
-        offer,
-        providers.matches,
-        provider.id,
-      );
       const selected = providerSelection(
         providers.personal,
         providers.defaults,
@@ -99,7 +93,9 @@ export const modelControls = (picks: Picks): ModelControls => {
             ),
           }),
         };
-      const release = selected.model ?? names[0];
+      const release =
+        selected.model ??
+        answersTo(on.program, offer, providers.matches, provider.id)[0];
       if (!release) return null;
       return {
         offer,

@@ -1698,21 +1698,16 @@ const composeIn = async (
     ...modelSettings,
   });
   const reviewerProgram = (garden: TendyId): string | null => {
-    const starts = choices.startsOn(standing(garden), SAFETY_REVIEWER);
-    if (starts.kind === "runs") return starts.program;
-    const reviewer = decodeWith(
-      providerChoice,
-      valueOf(settings.read(standing(garden), REVIEWER_CHOICE)),
+    const { next, providers } = choices.options(
+      standing(garden),
+      null,
+      SAFETY_REVIEWER,
     );
-    if (reviewer.kind !== "decoded") return null;
-    if (!("routes" in reviewer.value))
-      return reviewer.value.lock?.account.program ?? null;
-    const provider = reviewer.value.routes[0]!.provider;
-    return (
-      choices
-        .options(standing(garden), null, SAFETY_REVIEWER)
-        .providers.catalog.find((c) => c.id === provider)?.program ?? null
-    );
+    if (next) return next.program;
+    const choice = providers.defaults;
+    if (!("routes" in choice)) return choice.lock?.account.program ?? null;
+    const provider = choice.routes[0]!.provider;
+    return providers.catalog.find((c) => c.id === provider)?.program ?? null;
   };
   const listedHere = (): readonly ProgramEntry[] => {
     const all = showing

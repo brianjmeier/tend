@@ -2,6 +2,7 @@ import {
   accountNamed,
   OWN_SIGN_IN,
   groupModels,
+  providerListings,
   providerLabel,
   chosenProvider,
   isProgramDefault,
@@ -65,14 +66,7 @@ export function selection(change: Select, options: ModelOptions) {
     if (account && !namesOf(c, view.keys).includes(account)) return false;
     return (!account && !program) || c.lockable;
   });
-  const catalog = groupModels(
-    eligible.map((c) => ({
-      program: c.program,
-      provider: c.id,
-      models: c.offers,
-    })),
-    view.matches,
-  );
+  const catalog = groupModels(providerListings(eligible), view.matches);
   const aliases = model
     ? catalog.filter((row) => row.offers.some((o) => o.offer.id === model))
     : [];

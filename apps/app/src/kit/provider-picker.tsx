@@ -1,6 +1,7 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   groupModels,
+  providerListings,
   groupOf,
   familyRows,
   familyName,
@@ -69,14 +70,39 @@ export function routeProvider(catalogs: readonly ModelOptions[], id: string) {
   return "Provider unavailable";
 }
 
-const listingsOf = (options: ModelOptions) =>
-  options.providers.catalog.map((c) => ({
-    program: c.program,
-    provider: c.id,
-    models: c.offers,
-  }));
-export const catalogRows = (options: ModelOptions) =>
-  groupModels(listingsOf(options), options.providers.matches);
+export const routeSummary = (
+  catalogs: readonly ModelOptions[],
+  routes: readonly ModelRoute[],
+  exact: (id: ModelId) => string | null,
+) =>
+  routes
+    .map((r) =>
+      [
+        routeProvider(catalogs, r.provider),
+        r.model === null
+          ? "Program default"
+          : r.family
+            ? familyName(catalogs[0]?.providers.families ?? [], r.model)
+            : exact(r.model),
+        r.effort,
+        r.nearest ? "Nearest supported effort" : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    )
+    .join(" → ");
+
+const groups = new WeakMap<ModelOptions["providers"], readonly ModelGroup[]>();
+export const catalogRows = ({ providers }: ModelOptions) => {
+  const known = groups.get(providers);
+  if (known) return known;
+  const rows = groupModels(
+    providerListings(providers.catalog),
+    providers.matches,
+  );
+  groups.set(providers, rows);
+  return rows;
+};
 const MAKERS: readonly (readonly [RegExp, string])[] = [
   [/claude|opus|sonnet|haiku|fable|anthropic/i, "Anthropic"],
   [/gpt|openai|(?:^|\/)o[1-9]/i, "OpenAI"],
@@ -131,7 +157,8 @@ export const modelShown = (
   | "default"
   | { readonly name: string; readonly served: string | null }
   | null => {
-  if (namesProgramDefault(listingsOf(options), model)) return "default";
+  if (namesProgramDefault(providerListings(options.providers.catalog), model))
+    return "default";
   const row = groupOf(catalogRows(options), model, options.providers.matches);
   return row && { name: nameFor(row), served: servedFor(row) };
 };
@@ -283,10 +310,11 @@ export function ProviderPicker({
   } | null>(null);
   const [query, search] = useState("");
   const [limit, show] = useState(40);
-  const [providers, open] = useState(false);
   const [index, select] = useState(0);
   const [adding, add] = useState(false);
-  const [pending, ask] = useState<Omit<ModelRoute, "provider"> | null>(null);
+  const [pending, ask] = useState<
+    Omit<ModelRoute, "provider"> | "current" | null
+  >(null);
   const [busy, setBusy] = useState(false);
   const [notice, say] = useState<Notice | null>(null);
   const newest = useRef<{ next: ProviderChoice | null } | null>(null);
@@ -297,9 +325,10 @@ export function ProviderPicker({
   }, [save]);
   if (applied !== null && !sameJson(value, applied.before))
     apply(busy ? { before: value, next: applied.next } : null);
-  const pick = standsAside((applied ? applied.next : value) ?? EMPTY);
+  const shown = applied ? applied.next : value;
+  const pick = standsAside(shown ?? EMPTY);
   const chosen = providerSelection(pick, defaults);
-  const exact = useMemo(() => catalogRows(options), [options]);
+  const exact = catalogRows(options);
   const families = useMemo(
     () => familyRows(exact, info.families),
     [exact, info.families],
@@ -333,15 +362,13 @@ export function ProviderPicker({
     !query && selected && filtered.indexOf(selected) >= limit
       ? [selected, ...filtered.filter((r) => r !== selected)]
       : filtered;
-  const kept = applied ? applied.next : value;
   const waits = awaitsAChoice(
     scope
-      ? selectionUnder(kept, info.defaults)
-      : providerSelection(kept && standsAside(kept), info.defaults),
+      ? selectionUnder(shown, info.defaults)
+      : providerSelection(shown && standsAside(shown), info.defaults),
   );
   const locked = info.catalog.find((p) => p.id === lock);
   const update = async (whole: ProviderChoice): Promise<void> => {
-    const shown = applied ? applied.next : value;
     const next =
       "routes" in whole || whole.model || whole.lock ? whole : cleared;
     const settled = shown !== null && !awaitsAChoice(shown);
@@ -382,7 +409,6 @@ export function ProviderPicker({
   const change = (next: readonly ModelRoute[], at: number) => {
     select(at);
     add(false);
-    open(false);
     ask(null);
     search("");
     void update(next.length ? { routes: next } : EMPTY);
@@ -412,13 +438,12 @@ export function ProviderPicker({
         ? eligible[0]
         : null;
     if (provider) place({ ...request, provider: provider.id });
-    else {
-      ask(request);
-      open(true);
-    }
+    else ask(request);
   };
-  const request = pending ??
-    active ?? { model, family: false, effort, nearest: false };
+  const request =
+    pending && pending !== "current"
+      ? pending
+      : (active ?? { model, family: false, effort, nearest: false });
   const candidates = routeCandidates(
     info.catalog,
     chosen,
@@ -460,29 +485,22 @@ export function ProviderPicker({
       data-provider-picker=""
       aria-busy={busy}
     >
-      {providers ? (
+      {pending ? (
         <>
-          <button
-            type="button"
-            className={ROW}
-            onClick={() => {
-              open(false);
-              ask(null);
-            }}
-          >
+          <button type="button" className={ROW} onClick={() => ask(null)}>
             ‹ Back to models
           </button>
           <div className="text-ui font-medium">
             Choose the provider for{" "}
             {request.model ? routeName(options, request) : "this route"}
           </div>
-          {!pending && !rows.length && (
+          {pending === "current" && !rows.length && (
             <button
               type="button"
               className={ROW}
               onClick={() => {
                 void update(EMPTY);
-                open(false);
+                ask(null);
               }}
             >
               Program default
@@ -663,14 +681,21 @@ export function ProviderPicker({
                       )
                     : null;
                   const family = families.includes(row);
-                  const usable = info.catalog.some((c) =>
-                    available(c, {
-                      model: row.id,
-                      effort: null,
-                      family,
-                      nearest: false,
-                    }),
-                  );
+                  const usable =
+                    (!family &&
+                      row.offers.some((o) =>
+                        info.catalog.some(
+                          (c) => c.id === o.provider && c.lockable,
+                        ),
+                      )) ||
+                    info.catalog.some((c) =>
+                      available(c, {
+                        model: row.id,
+                        effort: null,
+                        family,
+                        nearest: false,
+                      }),
+                    );
                   return (
                     <button
                       type="button"
@@ -728,7 +753,11 @@ export function ProviderPicker({
               </div>
             )}
             {!adding && (
-              <button type="button" className={ROW} onClick={() => open(true)}>
+              <button
+                type="button"
+                className={ROW}
+                onClick={() => ask("current")}
+              >
                 <span className="flex-1">Provider</span>
                 <span className="break-words">
                   {locked

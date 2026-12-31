@@ -208,6 +208,14 @@ export type ProviderListing = {
   readonly provider?: string;
   readonly models: readonly ModelOffer[];
 };
+export const providerListings = (
+  providers: readonly ModelProvider[],
+): readonly ProviderListing[] =>
+  providers.map(({ program, id, offers }) => ({
+    program,
+    provider: id,
+    models: offers,
+  }));
 export const namesProgramDefault = (
   listings: readonly ProviderListing[],
   model: ModelId,

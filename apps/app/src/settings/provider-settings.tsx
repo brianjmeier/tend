@@ -9,6 +9,7 @@ import {
   EMPTY_PROVIDER_CHOICE,
   modelIdentity,
   type ProviderChoice,
+  type ModelId,
   firstModel,
   hasModelChoice,
   legacyLock,
@@ -26,7 +27,7 @@ import {
   modelShown,
   ProviderPicker,
   providerWords,
-  routeProvider,
+  routeSummary,
   selectionUnder,
 } from "../kit/provider-picker";
 import { labelledPress } from "../kit/primitives";
@@ -67,17 +68,21 @@ export function ModelDefaults({
   const [notice, say] = useState<Notice | null>(null);
   const title = (id: RoleId | null) =>
     id === null ? name : (roles.find((r) => r.value === id)?.label ?? id);
-  const modelWords = (choice: ProviderChoice) => {
-    const id = firstModel(choice);
-    if (!id) return "routes" in choice ? "Program default" : null;
-    if ("routes" in choice && choice.routes[0]!.family)
-      return familyName(options.providers.families, id);
-    for (const one of [options, ...elsewhere]) {
+  const catalogs = [options, ...elsewhere];
+  const exactWords = (id: ModelId) => {
+    for (const one of catalogs) {
       const shown = modelShown(one, id);
       if (shown === "default") return null;
       if (shown) return subLine([shown.name, shown.served]);
     }
     return id.startsWith("separate.") ? "A model no provider lists now" : id;
+  };
+  const modelWords = (choice: ProviderChoice) => {
+    const id = firstModel(choice);
+    if (!id) return "routes" in choice ? "Program default" : null;
+    if ("routes" in choice && choice.routes[0]!.family)
+      return familyName(options.providers.families, id);
+    return exactWords(id);
   };
   const describe = (row: ModelDefault) => {
     if (awaitsAChoice(row))
@@ -86,19 +91,7 @@ export function ModelDefaults({
         !(here && hasModelChoice(here))
         ? "Work waits until you choose a model"
         : "";
-    if ("routes" in row)
-      return row.routes
-        .map((r) =>
-          [
-            routeProvider([options, ...elsewhere], r.provider),
-            modelWords({ routes: [r] }),
-            r.effort,
-            r.nearest ? "Nearest supported effort" : null,
-          ]
-            .filter(Boolean)
-            .join(" · "),
-        )
-        .join(" → ");
+    if ("routes" in row) return routeSummary(catalogs, row.routes, exactWords);
     const lock = legacyLock(providerSelection(row, EMPTY_PROVIDER_CHOICE));
     const locked = lock ? providerWords(options, lock.account) : null;
 
@@ -153,11 +146,7 @@ export function ModelDefaults({
                   type="button"
                   className={BUTTON}
                   onClick={async () =>
-                    say(
-                      await write(
-                        own.flatMap((r) => (r.role !== role ? [r] : [])),
-                      ),
-                    )
+                    say(await write(own.filter((r) => r.role !== role)))
                   }
                 >
                   {role ? "Use garden" : "Use default"}

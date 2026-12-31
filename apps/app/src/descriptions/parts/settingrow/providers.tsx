@@ -1,5 +1,5 @@
 import { Select } from "../../../kit/select";
-import { routeProvider } from "../../../kit/provider-picker";
+import { routeSummary } from "../../../kit/provider-picker";
 import { ReviewerPick } from "../../../kit/reviewer-pick";
 import { useState, type ReactNode } from "react";
 import {
@@ -9,7 +9,6 @@ import {
   MODEL_FAMILIES,
   ModelId,
   readModelFamilies,
-  familyName,
   REVIEWER_CHOICE,
   type SettingId,
   MODEL_DEFAULTS,
@@ -69,22 +68,7 @@ const choiceWords = (value: Json, catalogs: readonly ModelOptions[]) => {
   const read = decodeWith(providerChoice, value);
   if (read.kind === "refused") return "Choice unavailable";
   if ("routes" in read.value)
-    return read.value.routes
-      .map((r) => {
-        return [
-          routeProvider(catalogs, r.provider),
-          r.model === null
-            ? "Program default"
-            : r.family
-              ? familyName(catalogs[0]?.providers.families ?? [], r.model)
-              : r.model,
-          r.effort,
-          r.nearest ? "Nearest supported effort" : null,
-        ]
-          .filter(Boolean)
-          .join(" · ");
-      })
-      .join(" → ");
+    return routeSummary(catalogs, read.value.routes, (id) => id);
   const { model, effort, lock } = read.value;
   const credential = lock?.account.credential;
   return [
