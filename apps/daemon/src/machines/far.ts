@@ -23,7 +23,8 @@ import {
   type ListedAt,
   type Served,
 } from "../link/index";
-import { unservedWords } from "./forwarded";
+import { refused } from "../../../../packages/tend/src/answers";
+import { peerProcedure, socketProcedure, unservedWords } from "./forwarded";
 import { doneHereWords, isFromHere } from "./from-here";
 import type { Report } from "../scope/task";
 import {
@@ -215,9 +216,20 @@ export const farServed = (
         failed(
           `${unservedWords(procedure)}: it serves ${Object.keys(procedures).join(", ")} and its socket's own procedures`,
         );
-      const door = doorOf(socket, procedure, as);
+      const door = doorOf(socket, socketProcedure(procedure), as);
       if (door.kind === "none") return unserved();
       if (door.kind === "closed") return failed(door.why);
+      if (peerProcedure(door.handler.name) !== procedure)
+        return {
+          kind: "answered",
+          value: {
+            kind: "read",
+            answer: refused(
+              { kind: "unknown", closest: [] },
+              `Update Tend on ${placeWordsOf(from)} to read or change ordered provider routes.`,
+            ),
+          },
+        };
       const relayed = unrelayed(door.handler.name, as);
       if (relayed !== null) return failed(relayed);
       if (

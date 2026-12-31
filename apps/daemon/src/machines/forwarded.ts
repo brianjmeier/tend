@@ -63,6 +63,17 @@ const reasonOf = (link: Link, why: string): MachineReason => {
 export const endedRefusal = (name: string, machine: MachineId): Refusal =>
   refusal("gone", `${name} has ended on ${machine}`);
 
+const PICKER: readonly ProcedureName[] = ["tendy.options", "tendy.pick"];
+const ON_LINK = new Map<string, string>(
+  PICKER.map((name) => [name, `${name}.routes`]),
+);
+const ON_SOCKET = new Map([...ON_LINK].map(([name, peer]) => [peer, name]));
+
+export const peerProcedure = (name: string): string =>
+  ON_LINK.get(name) ?? name;
+export const socketProcedure = (name: string): string =>
+  ON_SOCKET.get(name) ?? name;
+
 export const unservedWords = (procedure: string): string =>
   `this machine serves no ${procedure} over its link`;
 
@@ -95,8 +106,9 @@ export const forwarded = async <A>(
         waited: 0,
       }),
     };
+  const procedure = peerProcedure(name);
   const sent = await inTime(patience, signal, (asking) =>
-    reached.request(id, by, name, input, asking),
+    reached.request(id, by, procedure, input, asking),
   );
   if (sent.kind === "late")
     return {
@@ -112,7 +124,7 @@ export const forwarded = async <A>(
     const reason = reasonOf(reached, sent.fault.reason);
     if (
       reason.kind === "refused" &&
-      reason.why.startsWith(`${unservedWords(name)}:`)
+      reason.why.startsWith(`${unservedWords(procedure)}:`)
     )
       return { kind: "refused", refusal: olderThere(to, name) };
     return {

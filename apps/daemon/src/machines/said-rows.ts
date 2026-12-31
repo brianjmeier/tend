@@ -47,10 +47,10 @@ const withUndoUntil = (value: Json): Json =>
       }
     : value;
 
-const beforeProviders = (procedure: string, value: Json): Json => {
+const beforeProviders = (value: Json): Json => {
   if (!isRecord(value) || value.kind !== "read") return value;
   const { answer } = value;
-  if (procedure === "accounts.list" && Array.isArray(answer))
+  if (Array.isArray(answer))
     return {
       ...value,
       answer: answer.map((row: Json) => {
@@ -59,18 +59,6 @@ const beforeProviders = (procedure: string, value: Json): Json => {
         return account;
       }),
     };
-  if (
-    procedure === "tendy.options" &&
-    isRecord(answer) &&
-    isRecord(answer.done) &&
-    isRecord(answer.done.options)
-  ) {
-    const { providers: _providers, ...options } = answer.done.options;
-    return {
-      ...value,
-      answer: { ...answer, done: { ...answer.done, options } },
-    };
-  }
   return value;
 };
 
@@ -83,8 +71,8 @@ export const linesFor = (
   if (procedure === "asks.answer")
     return { ...answer, value: withUndoUntil(answer.value) };
   if (read === "providers") return answer;
-  if (procedure === "accounts.list" || procedure === "tendy.options")
-    return { ...answer, value: beforeProviders(procedure, answer.value) };
+  if (procedure === "accounts.list")
+    return { ...answer, value: beforeProviders(answer.value) };
   return read === "origins" || !SAID_IN.includes(procedure)
     ? answer
     : { ...answer, value: withoutOrigins(answer.value) };

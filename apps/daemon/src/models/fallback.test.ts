@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   Effort,
+  familyRows,
   groupModels,
   groupOf,
   matchEvidence,
@@ -319,6 +320,75 @@ describe("falling back from Claude Code to Pi", () => {
     expect(
       providerDecision(result, result.routes[0]!, { kind: "wake" }, ledger),
     ).toMatchObject({ kind: "move", to: result.routes[1] });
+  });
+  test("regional family patterns retain their path in the picker and at launch", () => {
+    const us = "gateway/anthropic/us/claude-opus-";
+    const global = listed(
+      "gateway/anthropic/global/claude-opus-5-7",
+      "Opus 5.7",
+    );
+    const latest = listed(us + "5-6", "Opus 5.6");
+    const earlier = listed(us + "5-5", "Opus 5.5");
+    for (const pattern of [us + "*", "*/us/claude-opus-5-6"]) {
+      const families = [{ id: familyId, name: "Regional", members: [pattern] }];
+      for (const catalog of [
+        [global, earlier, latest],
+        [latest, earlier, global],
+        [global],
+      ]) {
+        const provider = { ...entries[0]!, catalog };
+        const routes = [row(provider, familyId, true)];
+        const groups = groupModels([{ program: CLAUDE, models: catalog }]);
+        const regional = familyRows(groups, families)[0]!.offers.map(
+          (o) => o.offer.id,
+        );
+        const launched = plan({ routes }, [], {
+          entries: [provider],
+          families,
+        }).routes.map((r) => r.model);
+        expect({ regional, launched }).toEqual({
+          regional: catalog
+            .filter(
+              (o) => o !== global && (pattern === us + "*" || o === latest),
+            )
+            .map((o) => o.id),
+          launched: catalog.includes(latest) ? [latest.id] : [],
+        });
+      }
+    }
+  });
+  test("a regional pattern selects only the matching listing within a shared release", () => {
+    const us = listed("gateway/anthropic/us/claude-opus-5-6", "Opus 5.6");
+    const global = listed(
+      "gateway/anthropic/global/claude-opus-5-6",
+      "Opus 5.6",
+    );
+    const catalog = [global, us];
+    const entry = { ...entries[0]!, catalog };
+    const route = row(entry, familyId, true);
+    const matches = catalog.map((offer) => ({
+      program: CLAUDE,
+      provider: route.provider,
+      id: offer.id,
+      evidence: matchEvidence(offer),
+      model: primary,
+    }));
+    const families = [
+      { id: familyId, name: "Regional", members: ["*/us/claude-opus-5-6"] },
+    ];
+    const groups = groupModels(
+      [{ program: CLAUDE, provider: route.provider, models: catalog }],
+      matches,
+    );
+    expect(
+      familyRows(groups, families)[0]!.offers.map((o) => o.offer.id),
+    ).toEqual([us.id]);
+    expect(
+      plan({ routes: [route] }, matches, {
+        entries: [entry],
+        families,
+      }).routes.map((r) => r.model),
+    ).toEqual([us.id]);
   });
   test("review: families use their own order, numeric version and effort rules without vendor defaults", () => {
     const catalog = [

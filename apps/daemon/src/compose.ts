@@ -4189,6 +4189,7 @@ const composeIn = async (
   const picker = modelChoices({
     machine,
     models: choices,
+    live: (tendy) => ran.live(tendy)?.plan.route ?? null,
     roster,
     standing,
     above: (id) => showing.grownAbove(id),

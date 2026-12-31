@@ -1,6 +1,7 @@
 import { test, expect } from "bun:test";
 import {
   firstModel,
+  providerId,
   ProgramName,
   RoleId,
   ModelId,
@@ -182,6 +183,79 @@ test("a child changing model still follows its parent endpoint and a child locki
     expect(plan.pick).toEqual({ model: opus, effort: high, lock });
     expect(plan.routes.map((r) => r.credential)).toEqual([key.credential]);
   }
+});
+
+const managed = { kind: "one", billing: "managed" } as const;
+const explicit = (
+  entries: ProviderInputs["entries"],
+  model: ModelId | null,
+): ProviderInputs => ({
+  ...input,
+  entries,
+  personal: {
+    routes: entries.map((entry) => ({
+      provider: providerId(input.machine, entry),
+      model,
+      family: false,
+      effort: model ? high : null,
+      nearest: false,
+    })),
+  },
+});
+
+test("a sole managed provider can run its listed model without being called a subscription", () => {
+  const program = ProgramName.spelled("antigravity");
+  const gemini = model(ModelId.spelled("gemini-3.8-flash"), "Gemini Flash");
+  const request = explicit(
+    programConnections(program, managed, [], () => [gemini]),
+    gemini.id,
+  );
+  const plan = resolveProviders(request);
+  expect(plan.routes).toEqual([
+    { program, credential: own.credential, model: gemini.id, effort: high },
+  ]);
+  expect(plan.providers[0]?.billing).toBe("managed");
+  expect(
+    resolveProviders({ ...request, restriction: () => "Not allowed" }).routes,
+  ).toEqual([]);
+  expect(
+    resolveProviders({
+      ...request,
+      ban: () => ({ model: gemini.id, on: { kind: "everywhere" } }),
+    }).routes,
+  ).toEqual([]);
+});
+
+const listedSonnet = () => [model(sonnet, "Sonnet")];
+test("a separately identified API key does not displace a program's own managed provider", () => {
+  const entries = programConnections(
+    program,
+    managed,
+    setup.setups.filter((s) => s.api),
+    listedSonnet,
+  );
+  expect(
+    resolveProviders(explicit(entries, sonnet)).routes.map((r) => r.credential),
+  ).toEqual([own.credential, key.credential]);
+});
+
+test("a catch-all, unlisted managed program or ambiguous managed sign-in cannot be chosen explicitly", () => {
+  for (const entries of [
+    programConnections(
+      program,
+      { kind: "many", how: () => "unknown" },
+      [],
+      listedSonnet,
+    ),
+    programConnections(program, managed, [], () => []),
+    programConnections(
+      program,
+      managed,
+      [{ account: work, resets: [] }],
+      listedSonnet,
+    ),
+  ])
+    expect(resolveProviders(explicit(entries, null)).routes).toEqual([]);
 });
 
 test("an API provider's own catalog determines eligibility, independent of the subscription", () => {

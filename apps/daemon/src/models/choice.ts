@@ -1,6 +1,7 @@
+import type { Route } from "../../../../packages/programs/src/index";
 import {
   accountNamed,
-  OWN_SIGN_IN,
+  providerId,
   groupModels,
   providerListings,
   providerLabel,
@@ -134,7 +135,7 @@ export function offeredProviders(options: ModelOptions) {
   }));
 }
 
-function forTool(options: ModelOptions) {
+function forTool(options: ModelOptions, live: Route | null) {
   const { machine, custom, temporary, issue, providers, current, next } =
     options;
   const choice = (pick: ProviderChoice | null) =>
@@ -145,21 +146,28 @@ function forTool(options: ModelOptions) {
           effort: pick.effort,
           provider: chosenProvider(pick),
         };
-  const running = (on: ModelOptions["current"] | ModelOptions["next"]) => {
+  const route = (
+    on: ModelOptions["current"] | ModelOptions["next"],
+    provider: string | null,
+  ) => {
     if (!on) return null;
-    const { credential, ...rest } = on;
-    const provider = providers.catalog.find((p) =>
-      same(p, { program: on.program, credential: credential ?? OWN_SIGN_IN }),
-    );
-    return { ...rest, provider: provider?.id ?? null };
+    const { credential: _, ...rest } = on;
+    return { ...rest, provider };
   };
   return {
     machine,
     custom,
     temporary,
     issue,
-    current: running(current),
-    next: running(next),
+    current: route(
+      current,
+      live &&
+        providerId(machine, { account: live, instance: live.instance ?? null }),
+    ),
+    next: route(
+      next,
+      next && (providers.catalog.find((p) => same(p, next))?.id ?? null),
+    ),
     providers: {
       catalog: offeredProviders(options).filter((p) => p.lockable),
       personal: choice(providers.personal),
@@ -173,6 +181,7 @@ function forTool(options: ModelOptions) {
 export type ModelPorts = {
   readonly machine: string;
   readonly models: Models;
+  readonly live: (tendy: TendyId) => Route | null;
   readonly roster: Pick<Tendies, "hosting" | "pin" | "unpin">;
   readonly catalog: (garden: TendyId, role: RoleId | null) => Pickable;
   readonly standing: (tendy: TendyId) => TendyId;
@@ -210,7 +219,7 @@ export function modelChoices(p: ModelPorts) {
       const v = read(tendy, by);
       return "kind" in v
         ? v
-        : done("options", by.kind === "tendy" ? forTool(v) : v);
+        : done("options", by.kind === "tendy" ? forTool(v, p.live(tendy)) : v);
     },
     pick: async (
       tendy: TendyId,

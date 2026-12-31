@@ -120,12 +120,20 @@ export const programConnections = (
     catalog: catalog(account),
     billing: billingOf(account),
   });
-  if (providing.kind === "one")
-    return [own, ...saved].map((setup) => ({
-      ...base(setup),
-      serves: everything,
-      lockable: !!setup.api || providing.billing === "subscription",
-    }));
+  if (providing.kind === "one") {
+    const standalone = saved.every((setup) => !!setup.api);
+    return [own, ...saved].map((setup) => {
+      const entry = base(setup);
+      return {
+        ...entry,
+        serves: everything,
+        lockable:
+          !!setup.api ||
+          providing.billing === "subscription" ||
+          (standalone && !!entry.catalog?.length),
+      };
+    });
+  }
   const listed = catalog(own.account);
   const signedIn = new Map(
     signInsListed(listed ?? []).flatMap(([provider]) => {

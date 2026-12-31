@@ -384,6 +384,13 @@ const latestMatching = (pattern: string, ids: readonly ModelId[]) => {
         (a === b ? 0 : a < b ? -1 : 1),
     );
 };
+const familyIds = (identity: ModelId, offer: ModelOffer) => {
+  if (identity.startsWith("review.") || identity.startsWith("separate."))
+    return [identity];
+  const release = releaseServed(identity);
+  const listed = namesItsProvider(offer) ? offer.id : identity;
+  return listed === release ? [release] : [listed, release];
+};
 const memberIds = (member: string, ids: readonly ModelId[]) =>
   member.includes("*")
     ? latestMatching(member, ids)
@@ -392,17 +399,27 @@ export function familyRows(
   rows: readonly ModelGroup[],
   families: readonly ModelFamily[],
 ): readonly ModelGroup[] {
-  const ids = rows.map((r) => releaseServed(r.id));
+  if (!families.length) return [];
+  const listings = rows.flatMap((row) =>
+    row.offers.map((listing) => ({
+      listing,
+      identity: row.id,
+      names: familyIds(row.id, listing.offer),
+    })),
+  );
+  const ids = [...new Set(listings.flatMap((l) => l.names))];
   return families.map(({ id, name, members }) => {
     const allowed = new Set(members.flatMap((m) => memberIds(m, ids)));
-    const included = rows.filter(
-      (r, i) => allowed.has(r.id) || allowed.has(ids[i]!),
+    const offers = listings.flatMap(({ identity, names, listing }) =>
+      allowed.has(identity) || names.some((id) => allowed.has(id))
+        ? [listing]
+        : [],
     );
     return {
       id,
       name,
-      offers: included.flatMap((r) => r.offers),
-      efforts: [...new Set(included.flatMap((r) => r.efforts))],
+      offers,
+      efforts: [...new Set(offers.flatMap(({ offer }) => offer.efforts))],
     };
   });
 }
@@ -467,8 +484,8 @@ export function routeCandidates<A extends PickedCredential>(
         ? (families.find((f) => f.id === row.model)?.members ?? [])
         : [row.model];
       const ids = members.some((m) => m.includes("*"))
-        ? c.offers.map((m) =>
-            releaseServed(modelIdentity(c.program, m, matches, provider)),
+        ? c.offers.flatMap((m) =>
+            familyIds(modelIdentity(c.program, m, matches, provider), m),
           )
         : [];
       const seen = new Set<ModelId>();

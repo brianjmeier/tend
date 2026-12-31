@@ -2200,8 +2200,8 @@ export const heldOutIn = (
   };
 };
 export const OLDER_SERVED = [
-  "tendy.options",
-  "tendy.pick",
+  "tendy.options.routes",
+  "tendy.pick.routes",
   FAR_HOME,
   FAR_HOME_COPY,
   "resources.read",

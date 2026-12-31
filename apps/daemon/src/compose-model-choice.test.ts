@@ -947,6 +947,44 @@ async function lockSignIn(daemon: Daemon, tendy: TendyId) {
   return { signIn, choice, options };
 }
 
+test("a running Tendy does not move to a replacement provider with the same name", async () => {
+  const daemon = await withLocalSignIns();
+  try {
+    const tendy = daemon.builder;
+    const call = await callerIn(daemon, daemon.home);
+    const { choice, signIn, options } = await lockSignIn(daemon, tendy);
+    const provider = providerId(signIn.machine, choice.lock);
+    const words = "Start with the original sign-in";
+    await rpcAnswer(daemon, "tendies.say", daemon.app, {
+      tendy,
+      words,
+      id: sayOf(words),
+      goes: "now",
+      files: [],
+      pointed: [],
+    });
+    await until(options, (seen) => seen.current?.credential?.kind === "home");
+    const running = { provider, model: choice.model };
+    expect(await call("tendy.options", { tendy })).toMatchObject({
+      done: { options: { current: running } },
+    });
+    for (const method of ["accounts.remove", "accounts.add"] as const)
+      expect((await rpcAnswer(daemon, method, daemon.app, signIn)).kind).toBe(
+        "done",
+      );
+    const replacement = (await options()).providers.catalog.find(
+      (p) => p.credential.kind === "home",
+    );
+    expect(replacement).toBeDefined();
+    expect(replacement?.id).not.toBe(provider);
+    expect(await call("tendy.options", { tendy })).toMatchObject({
+      done: { options: { current: running, next: null } },
+    });
+  } finally {
+    await daemon.stop();
+  }
+});
+
 test("Home refuses Haiku rather than using the machine sign-in after its locked sign-in is removed", async () => {
   const daemon = await withLocalSignIns();
   try {
