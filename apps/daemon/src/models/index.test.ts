@@ -170,6 +170,20 @@ const spentAt = (resets: string | null): ModelRefusal => ({
 });
 
 describe("marks and resets", () => {
+  test("an undated spend limit cannot shorten an existing reset", async () => {
+    const { models } = await bench(standard());
+    const one = accountOf(first);
+    const resets = "2026-01-06T09:00:00.000Z";
+    await models().mark(one, {
+      kind: "spent",
+      window: WindowName.spelled("spend_limit"),
+      resets,
+      reason: null,
+    });
+    await models().mark(one, { kind: "spend-limit" });
+    expect(models().freeAt(one)).toEqual({ at: resets, end: "known" });
+  });
+
   test("free_at is the latest end over a credential's marks, and the marks are there after a restart", async () => {
     const { models, restart } = await bench(standard());
     const one = { program: CLAUDE, credential: home("one") };
@@ -422,13 +436,13 @@ describe("retries", () => {
     expect(new Set(wakes).size).toBe(10);
   });
 
-  test("a spend-limit failure is never retried, and the last retry decision says why after a restart", async () => {
+  test("a spend limit defers to the budget check, and the last retry decision says why after a restart", async () => {
     const { models, restart } = await bench(standard());
     expect(
       await models().retry(tendy("builder-1"), { kind: "spend-limit" }, 0),
     ).toEqual({
       kind: "never",
-      why: "a credit or spend limit never frees by itself",
+      why: "the provider named no reset, so the next budget check decides when to retry",
     });
     await restart();
     expect(models().lastRetry(tendy("builder-1"))).toEqual({
@@ -437,7 +451,7 @@ describe("retries", () => {
       retried: 0,
       decision: {
         kind: "never",
-        why: "a credit or spend limit never frees by itself",
+        why: "the provider named no reset, so the next budget check decides when to retry",
       },
     });
   });

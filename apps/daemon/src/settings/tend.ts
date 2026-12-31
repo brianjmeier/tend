@@ -527,6 +527,22 @@ export const bannedIn = (value: Json): readonly ModelId[] =>
     return parsed.kind === "id" ? [parsed.id] : [];
   });
 
+export const AUTO_RESUME_SETTING: SettingDecl = {
+  shownOn: "page",
+  job: tendJobId("models"),
+  id: SettingId.spelled("models.autoResume"),
+  label:
+    "Resume automatically after a usage limit. Retry when a provider is available again. Leave this off to ask each time. API key charges may apply.",
+  default: false,
+  control: { kind: "toggle" },
+  refuses: switchRefusal,
+  critical: {
+    why: "a waiting turn can resume on a paid provider without asking",
+    runs: "never",
+    tightens: (value) => value === false,
+  },
+};
+
 export const MODELS_SPENT = SettingId.spelled("models.spent");
 
 const SPENT_WORDS =

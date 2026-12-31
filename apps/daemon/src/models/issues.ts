@@ -56,7 +56,8 @@ export function modelIssues({
       initialIssues.set(ask.from, keptIssue(ask.context));
   }
   const notices = serially<TendyId>();
-  const onIssue = (tendy: TendyId, why: string | null) => {
+  const onIssue = (tendy: TendyId, why: string | null, budget: boolean) => {
+    if (budget) return;
     const key = keyOf(tendy);
     const title = `${nameOf(tendy)} needs help with its program on ${machine}`;
     ownTask(scope, "reporting a program issue", report, () =>

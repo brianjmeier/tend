@@ -87,6 +87,7 @@ import type { Doc, PartKey, Writer } from "../state/index";
 import {
   accountOf,
   storedAccount,
+  budgetWindow,
   endedBy,
   FIRST_GUESS_MS,
   freeAt,
@@ -964,7 +965,7 @@ export const models = (options: ModelsOptions): Models => {
     const resets =
       setups().find((setup) => sameAccount(setup.account, marked))?.resets ??
       [];
-    const window = refused.kind === "spent" ? refused.window : null;
+    const window = budgetWindow(refused);
     const key = markKey(marked, window);
     const at = now();
     const guess = guessAfter(
@@ -980,7 +981,9 @@ export const models = (options: ModelsOptions): Models => {
       if (retired(doc, marked)) return new Map();
       const current = marksIn(doc);
       if (
-        (refused.kind === "spent" || refused.kind === "rate-limited") &&
+        (refused.kind === "spent" ||
+          refused.kind === "spend-limit" ||
+          refused.kind === "rate-limited") &&
         current.some(
           (one) =>
             sameAccount(one.account, marked) &&
@@ -988,7 +991,10 @@ export const models = (options: ModelsOptions): Models => {
             one.end === "known" &&
             one.until !== null &&
             Date.parse(one.until) > Date.parse(at) &&
-            olderReset(refused.resets, one.until),
+            olderReset(
+              refused.kind === "spend-limit" ? null : refused.resets,
+              one.until,
+            ),
         )
       )
         return new Map();

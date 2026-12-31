@@ -34,6 +34,7 @@ import {
   type Why,
   type Woken,
 } from "../models/index";
+import type { AskBudget } from "../models/budget";
 import { NO_PROVIDER, type Issue } from "../models/issues";
 import type { RunRecord, Runs } from "../runs/index";
 import type { Report } from "../scope/task";
@@ -68,7 +69,13 @@ export type RoutingOptions = {
   readonly runs: Pick<Runs, "live">;
   readonly conversations: Pick<Conversations, "of" | "warning">;
   readonly initialIssues?: ReadonlyMap<TendyId, Issue>;
-  readonly onIssue?: (tendy: TendyId, why: string | null) => void;
+  readonly budget: AskBudget;
+  readonly sleeping: (tendy: TendyId) => boolean;
+  readonly onIssue?: (
+    tendy: TendyId,
+    why: string | null,
+    budget: boolean,
+  ) => void;
   readonly held: (tendy: TendyId, held: boolean) => void;
   readonly roleOf: (tendy: TendyId) => RoleId | null;
   readonly nothingFollows: (tendy: TendyId) => void;
@@ -134,12 +141,8 @@ const askedAgainWords = (until: Free | null): string =>
     ? "Tend asks again once one of them is signed in or answers a turn."
     : `Tend asks again at ${until.at}.`;
 
-const heldWords = (
-  held: readonly HeldOn[],
-  until: Free | null,
-  names: RouteNames,
-): string =>
-  `${NO_PROVIDER} ${held.map((one) => `${routeWords(one.route, names)} ${unfreeWords(one.why)}`).join("; ")}. ${askedAgainWords(until)}`;
+const heldWords = (held: readonly HeldOn[], names: RouteNames): string =>
+  `${NO_PROVIDER} ${held.map((one) => `${routeWords(one.route, names)} ${unfreeWords(one.why)}`).join("; ")}.`;
 
 const IDLE: RoutingEvent = { kind: "idle" };
 
@@ -163,18 +166,24 @@ export const routing = (options: RoutingOptions): Routing => {
     names,
   } = options;
   const issues = new Map(options.initialIssues);
+  const budgets = new Map<TendyId, (() => void) | null>();
+  const awaitingBudget = (tendy: TendyId) => !!budgets.get(tendy);
+  const clearBudget = (tendy: TendyId) => {
+    budgets.get(tendy)?.();
+    budgets.delete(tendy);
+  };
   const problem = (tendy: TendyId, kind: Issue["kind"], why: string) => {
     const was = issues.get(tendy);
     if (was !== undefined && (was.kind === "program" || was.kind === kind))
       return;
     issues.set(tendy, { kind, why });
-    options.onIssue?.(tendy, why);
+    options.onIssue?.(tendy, why, kind === "provider" && budgets.has(tendy));
     touched();
   };
   const resolved = (tendy: TendyId) => {
     if (!issues.delete(tendy)) return;
     heldSaid.delete(tendy);
-    options.onIssue?.(tendy, null);
+    options.onIssue?.(tendy, null, false);
     touched();
   };
   const recheckProvider = (tendy: TendyId) => {
@@ -243,15 +252,49 @@ export const routing = (options: RoutingOptions): Routing => {
     const role = roleOf(tendy);
     const talk = conversations.of(tendy);
     if (role === null || talk === null) return;
-    const declined = needsChoice(tendy);
+    const kind = lastRefusal.get(tendy)?.refusal.kind;
+    const declined = kind === "content-refused";
+    const context = heldWords(models.heldOn(tendy, role, from), names(tendy));
+    const budget = pending.has(tendy) && !declined ? talk.budgetRetry() : null;
+    if (budget === "approved") budgets.set(tendy, null);
+    if (budget === "ask" && !awaitingBudget(tendy)) {
+      const cancel = options.budget(tendy, context, (resume) =>
+        serial(async () => {
+          if (!cancel || budgets.get(tendy) !== cancel) return false;
+          budgets.set(tendy, null);
+          resolved(tendy);
+          if (resume) {
+            await talk.keepRetry(RETRIES_PER_TURN);
+            options.held(tendy, true);
+            await route(tendy, WAKE);
+          } else {
+            await dropped(tendy);
+            if (await models.finishTurn(tendy)) await route(tendy, PINNED);
+            await talk.note("You chose not to retry this turn.", null);
+            await talk.carry();
+            nothingFollows(tendy);
+          }
+          return true;
+        }),
+      );
+      budgets.set(tendy, cancel);
+    }
     const words = declined
       ? "The model declined this turn and no backup model can continue."
-      : heldWords(models.heldOn(tendy, role, from), until, names(tendy));
+      : context +
+        " " +
+        (awaitingBudget(tendy)
+          ? "Choose whether to resume automatically."
+          : askedAgainWords(until));
     if (heldSaid.get(tendy) === words) return;
     heldSaid.set(tendy, words);
     problem(tendy, declined ? "program" : "provider", words);
-    void talk
-      .note(words, null)
+    const keep =
+      budgets.get(tendy) === null
+        ? talk.keepRetry(RETRIES_PER_TURN)
+        : Promise.resolve();
+    void keep
+      .then(() => talk.note(words, null))
       .catch((error: unknown) =>
         report(`telling ${tendy} why it is held`, error),
       );
@@ -292,6 +335,7 @@ export const routing = (options: RoutingOptions): Routing => {
   };
 
   const settle = (tendy: TendyId): void => {
+    clearBudget(tendy);
     holding(tendy, null);
     paid(tendy);
     streaks.delete(tendy);
@@ -443,7 +487,8 @@ export const routing = (options: RoutingOptions): Routing => {
         ),
       );
       toldWhyHeld(tendy, from, decision.until);
-      if (!needsChoice(tendy)) options.held(tendy, true);
+      if (needsChoice(tendy)) return;
+      options.held(tendy, true);
       if (decision.until !== null) ticking.at(tendy, "wake", decision.until.at);
       return;
     }
@@ -462,6 +507,11 @@ export const routing = (options: RoutingOptions): Routing => {
     tendy: TendyId,
     event: RoutingEvent,
   ): Promise<Decision | null> => {
+    if (
+      awaitingBudget(tendy) ||
+      (budgets.has(tendy) && options.sleeping(tendy))
+    )
+      return null;
     const run = runs.live(tendy);
     const role = roleOf(tendy);
     if (run === null || role === null) return null;
@@ -632,6 +682,7 @@ export const routing = (options: RoutingOptions): Routing => {
       if (needsChoice(tendy)) await dropped(tendy);
       if (!pending.has(tendy)) return settle(tendy);
       holding(tendy, null);
+      clearBudget(tendy);
       streaks.delete(tendy);
       return conversations.of(tendy)?.note(STILL_WAITS, null);
     }
@@ -691,8 +742,9 @@ export const routing = (options: RoutingOptions): Routing => {
   };
 
   const needsChoice = (tendy: TendyId) =>
-    holds.has(tendy) &&
-    lastRefusal.get(tendy)?.refusal.kind === "content-refused";
+    awaitingBudget(tendy) ||
+    (holds.has(tendy) &&
+      lastRefusal.get(tendy)?.refusal.kind === "content-refused");
   const wakeHeld = async (): Promise<void> => {
     for (const tendy of [...holds.keys()]) {
       if (needsChoice(tendy)) continue;
@@ -747,6 +799,7 @@ export const routing = (options: RoutingOptions): Routing => {
     },
     repinned: (tendy) =>
       inOrder(async () => {
+        if (awaitingBudget(tendy)) return;
         resolved(tendy);
         lastRefusal.delete(tendy);
         const decision = await route(tendy, PINNED);
@@ -762,6 +815,7 @@ export const routing = (options: RoutingOptions): Routing => {
     issue: (tendy) => issues.get(tendy)?.why ?? null,
     owes: (tendy) => pending.has(tendy) || refusedTurn.has(tendy),
     forget: (tendy) => {
+      clearBudget(tendy);
       limits.delete(tendy);
       backups.delete(tendy);
       issues.delete(tendy);

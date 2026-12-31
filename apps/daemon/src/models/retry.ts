@@ -56,12 +56,10 @@ export const retryOf = (
         ? nowMs + RATE_LIMIT_HOLD_MS
         : Date.parse(refusal.resets),
     );
-  if (refusal.kind === "spent")
+  if (refusal.kind === "spent" || refusal.kind === "spend-limit")
     return never(
-      "the provider named no reset, so its fallback map decides where it goes",
+      "the provider named no reset, so the next budget check decides when to retry",
     );
-  if (refusal.kind === "spend-limit")
-    return never("a credit or spend limit never frees by itself");
   if (refusal.kind === "signed-out") return never("it needs a sign-in");
   return never("the model refused the request, so its Models map decides");
 };

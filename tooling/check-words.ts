@@ -1,10 +1,7 @@
-import { tmpdir } from "node:os";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import {
-  command,
-  succeeded,
-  type Processes,
-} from "../packages/world/src/index";
+import { command, succeeded } from "../packages/world/src/index";
 import { realWorld } from "../packages/world/src/real";
 import schema from "./check-words.schema.json";
 import { isShipped } from "./shipped";
@@ -138,7 +135,7 @@ export const checkWords = async (
   )
     return {
       kind: "unchecked",
-      why: "Opus returned an invalid privacy report.",
+      why: "The reviewer returned an invalid privacy report.",
     };
   return found.length === 0
     ? { kind: "clean", lines: added.length }
@@ -146,7 +143,6 @@ export const checkWords = async (
 };
 
 const BASE = "origin/main";
-const JUDGE_MS = 180_000;
 
 export const shippingDiff = [
   "-c",
@@ -164,70 +160,33 @@ export const shippingDiff = [
 
 const decoded = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
 
-const verdictIn = (stdout: string): string => {
-  try {
-    const said = JSON.parse(stdout) as {
-      readonly is_error?: unknown;
-      readonly modelUsage?: unknown;
-      readonly structured_output?: unknown;
-    } | null;
-    const models = Object.keys(said?.modelUsage ?? {});
-    return said?.is_error === false &&
-      models.length > 0 &&
-      models.every((model) => model.includes("claude-opus"))
-      ? JSON.stringify(said.structured_output ?? null)
-      : "";
-  } catch {
-    return "";
-  }
-};
+export const reviewRequest = (prompt: string) => ({
+  id: createHash("sha256").update(prompt).digest("hex"),
+  prompt,
+  schema,
+});
 
-export const opusJudge =
-  (
-    processes: Pick<Processes, "run">,
-    cwd: string,
-    env: readonly (readonly [string, string])[],
-    deadline: () => AbortSignal,
-  ): Judge =>
+export const reviewedBy =
+  (model: string | undefined, report: () => Promise<string>): Judge =>
   async (prompt) => {
-    const signal = deadline();
+    if (!model?.trim())
+      return {
+        kind: "unreachable",
+        why: "Set TEND_REVIEW_MODEL to the current session’s model ID.",
+      };
     try {
-      const asked = await processes.run(
-        {
-          ...command(
-            "claude",
-            [
-              "-p",
-              "--model",
-              "opus",
-              "--effort",
-              "high",
-              "--safe-mode",
-              "--tools",
-              "",
-              "--strict-mcp-config",
-              "--disable-slash-commands",
-              "--no-session-persistence",
-              "--output-format",
-              "json",
-              "--json-schema",
-              JSON.stringify(schema),
-            ],
-            cwd,
-          ),
-          env: [...env, ["CLAUDE_CODE_DISABLE_ATTACHMENTS", "1"]],
-          stdin: new TextEncoder().encode(prompt),
-        },
-        signal,
-      );
-      if (!signal.aborted && succeeded(asked))
-        return { kind: "answered", text: verdictIn(decoded(asked.stdout)) };
+      const review = JSON.parse(await report());
+      if (
+        review?.model === model &&
+        review.request === reviewRequest(prompt).id &&
+        Object.keys(review).length === 3 &&
+        review.verdict !== undefined
+      )
+        return { kind: "answered", text: JSON.stringify(review.verdict) };
     } catch {}
     return {
       kind: "unreachable",
-      why: signal.aborted
-        ? "Opus timed out."
-        : "Opus did not return a verdict. Check that claude is signed in, and the installed CLI version.",
+      why: "Set TEND_WORDS_REVIEW to the current model’s report for these lines. Run bun tooling/check-words.ts --prompt to get the review request.",
     };
   };
 
@@ -239,7 +198,7 @@ export const wordsWords = (check: WordsCheck): string => {
   return check.found
     .map(
       (one) =>
-        `${one.file}:${one.line}: names "${one.words}", ${one.why}: shipped code names no person, login or private repository`,
+        `${one.file}:${one.line}: see the private review for the flagged words.`,
     )
     .join("\n");
 };
@@ -259,17 +218,26 @@ if (import.meta.main) {
     },
     null,
   );
-  const check = succeeded(diffed)
-    ? await checkWords(
-        decoded(diffed.stdout),
-        opusJudge(world.processes, tmpdir(), env, () =>
-          AbortSignal.timeout(JUDGE_MS),
-        ),
-      )
-    : ({
-        kind: "unchecked",
-        why: `git diff did not answer: ${decoded(diffed.stderr).trim()}`,
-      } as const);
+  if (!succeeded(diffed)) {
+    console.error(`git diff did not answer: ${decoded(diffed.stderr).trim()}`);
+    process.exit(1);
+  }
+  const diff = decoded(diffed.stdout);
+  if (process.argv.includes("--prompt")) {
+    const added = addedIn(diff);
+    if (!added) throw new Error("Cannot read the shipping diff.");
+    console.log(
+      JSON.stringify(added.length ? reviewRequest(promptOf(added)) : null),
+    );
+    process.exit(0);
+  }
+  const { TEND_REVIEW_MODEL, TEND_WORDS_REVIEW } = world.env.vars();
+  const check = await checkWords(
+    diff,
+    reviewedBy(TEND_REVIEW_MODEL, () =>
+      readFile(TEND_WORDS_REVIEW ?? "", "utf8"),
+    ),
+  );
   const said = wordsWords(check);
   if (check.kind === "clean") console.log(said);
   else {

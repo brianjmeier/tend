@@ -75,11 +75,26 @@
         </p>
         <h2>When usage resets</h2>
         <p>
-          Tend skips every route affected by a usage limit. If all providers are
-          at their limits, Tend waits for the earliest eligible reset. When
-          usage resets, Tend can return to a higher choice. An active turn
-          finishes before the switch. A change of provider starts a fresh
-          session with the conversation history.
+          Tend skips every route affected by a usage limit. If another provider
+          in your list can run the turn, Tend switches immediately. A change of
+          provider starts a fresh session with the conversation history. Tend
+          can return to a higher choice between turns.
+        </p>
+        <p>
+          If every eligible provider is out of budget, Tend asks whether to
+          retry the waiting turn. Choose <strong>Resume automatically</strong>
+          to retry when any eligible provider becomes available, even if it
+          offers a different member of the family. Choose
+          <strong>Don’t retry</strong> to leave the message in the conversation.
+          To skip the question for a garden, turn on
+          <strong>Resume automatically after a usage limit</strong> under
+          <strong>Programs and models</strong>. API key charges may apply.
+        </p>
+        <p>
+          Tend checks at the earliest eligible reset. Without a reset time, the
+          first check is in an hour and the wait doubles if the limit still
+          applies. Tend limits retries to four per turn and stops if the agent
+          has already taken action.
         </p>
         <p>
           Tend combines matching releases. Review uncertain names under

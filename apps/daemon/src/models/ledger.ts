@@ -247,6 +247,13 @@ export const SIGNED_OUT = WindowName.spelled(SIGNED_OUT_WINDOW);
 const RATE_LIMITED = WindowName.spelled("rate_limited");
 const SPEND_LIMIT = WindowName.spelled("spend_limit");
 
+export const budgetWindow = (refusal: ModelRefusal): WindowName | null =>
+  refusal.kind === "spent"
+    ? refusal.window
+    : refusal.kind === "spend-limit"
+      ? SPEND_LIMIT
+      : null;
+
 export type Evidence =
   | "signedIn"
   | "answered"
@@ -318,11 +325,12 @@ export const markOf = (
   });
   if (refusal.kind === "spent" && refusal.resets !== null)
     return marked(refusal.window, msOf(refusal.resets), "known");
-  if (refusal.kind === "spent") {
-    const declared = declaredEnd(refusal.window, nowMs, resets);
+  const window = budgetWindow(refusal);
+  if (window !== null) {
+    const declared = declaredEnd(window, nowMs, resets);
     return declared === null
-      ? marked(refusal.window, nowMs + guessMs, "guessed")
-      : marked(refusal.window, declared, "known");
+      ? marked(window, nowMs + guessMs, "guessed")
+      : marked(window, declared, "known");
   }
   if (refusal.kind === "rate-limited")
     return marked(
@@ -331,6 +339,5 @@ export const markOf = (
       "known",
     );
   if (refusal.kind === "signed-out") return marked(SIGNED_OUT, null, "known");
-  if (refusal.kind === "spend-limit") return marked(SPEND_LIMIT, null, "known");
   return null;
 };
