@@ -234,7 +234,7 @@ export const draftBy = (
 
 export const manualKey = (ref: PrRef): string => `manual:${keyOf(ref)}`;
 
-const queued = struct({ queued: text, seen: flag });
+const queued = struct({ queued: text, entry: text, seen: flag });
 
 export const queueApproval = (kept: Json | null) => {
   const read = decodeWith(queued, kept);

@@ -199,7 +199,7 @@ const MUTATION: { readonly [W in Write]: string } = {
 };
 
 const ENQUEUE =
-  "mutation($id: ID!, $head: GitObjectID!) { enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head }) { mergeQueueEntry { position } } }";
+  "mutation($id: ID!, $head: GitObjectID!) { enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head }) { mergeQueueEntry { id position } } }";
 
 export const startedBy = (tend: Tend): readonly string[] => {
   const acting = actingOf(tend);
@@ -1818,7 +1818,10 @@ export const githubSaidNo = (answer: Answer): string | null =>
     ? answer.refusal.why.slice(GITHUB_SAID_NO.length)
     : null;
 
-type FinishPress = (sent: Read<Json> | null) => Promise<void>;
+type FinishPress = (
+  sent: Read<Json> | null,
+  entry?: string | null,
+) => Promise<void>;
 
 const personalPress = (tend: Tend, ref: PrRef, queued: string | null) => {
   const key = manualKey(ref);
@@ -1827,14 +1830,13 @@ const personalPress = (tend: Tend, ref: PrRef, queued: string | null) => {
     token !== null && (kept === null || Array.isArray(kept))
       ? [...(kept ?? []), token]
       : kept;
-  const finish: FinishPress = async (sent) => {
+  const finish: FinishPress = async (sent, entry) => {
     if (token === null) return;
     const refused = sent?.kind === "fault" && isAnsweredNo(sent.fault);
     await tend.store.update(key, (now) => {
       if (now === null || (Array.isArray(now) && !now.includes(token)))
         return now;
-      if (queued !== null && sent?.kind === "read")
-        return { queued, seen: false };
+      if (queued !== null && entry) return { queued, entry, seen: false };
       if (!refused) return "person";
       if (!Array.isArray(now)) return now;
       const remaining = now.filter((one) => one !== token);
@@ -1876,17 +1878,20 @@ const enqueued = async (
   const sent = await sentOnce(tend, github, (within) =>
     within.graphql(ENQUEUE, { id: facts.id, head: facts.head }),
   );
-  await finish?.(sent);
-  if (sent.kind === "fault")
+  if (sent.kind === "fault") {
+    await finish?.(sent);
     return answeredRefusal(sent.fault, ref, "adding it to the merge queue");
+  }
   const read = decodeWith(enqueuedShape, sent.value);
+  const entry =
+    read.kind === "decoded"
+      ? read.value.enqueuePullRequest.mergeQueueEntry
+      : null;
+  await finish?.(sent, entry?.id);
   return wrote({
     queued: ref.number,
     head: facts.head,
-    position:
-      read.kind === "decoded"
-        ? (read.value.enqueuePullRequest.mergeQueueEntry?.position ?? null)
-        : null,
+    position: entry?.position ?? null,
   });
 };
 

@@ -380,6 +380,7 @@ export const judgingOf = (
   const approval = queueApproval(kept(manualKey(ref)));
   if (
     approval === null ||
+    approval.entry !== facts.queueEntryId ||
     approval.queued !== cardRevision(mergeCard(judging)) ||
     isHeldByReviewer(facts, rulings, now) ||
     !isSettling(facts, landBlocks(facts, rulings, true, now))

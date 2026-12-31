@@ -456,6 +456,8 @@ type Shows = {
   readonly more?: boolean;
   readonly renamed?: boolean;
   readonly queue?: "open" | "joined";
+  readonly entry?: string | null;
+  readonly position?: number;
   readonly drafts?: readonly ("ConvertToDraft" | "ReadyForReview")[];
   readonly labels?: readonly string[];
   readonly held?: boolean;
@@ -622,7 +624,13 @@ const planted = async (
           ? {}
           : {
               isMergeQueueEnabled: true,
-              mergeQueueEntry: now.queue === "joined" ? { position: 1 } : null,
+              mergeQueueEntry:
+                now.queue === "joined"
+                  ? {
+                      id: now.entry === undefined ? "Q1" : now.entry,
+                      position: now.position ?? 1,
+                    }
+                  : null,
             }),
         ...(now.autoMerge === true
           ? { autoMergeRequest: { mergeMethod: "SQUASH" } }
@@ -2844,7 +2852,9 @@ describe("a change waiting for a merge decision", () => {
       expect(p.yours()[0]?.context).toContain("cannot tell");
     answer(
       p.g.world.http,
-      graphqlOk({ enqueuePullRequest: { mergeQueueEntry: { position: 1 } } }),
+      graphqlOk({
+        enqueuePullRequest: { mergeQueueEntry: { id: "Q1", position: 1 } },
+      }),
     );
     doneOf(await p.g.answer(p.yours()[0]!.id, MERGE));
     expect(mutations(p.g)).toContain("enqueuePullRequest");
@@ -2860,12 +2870,25 @@ describe("a change waiting for a merge decision", () => {
     "Merge it keeps the approved commit in the queue without asking again (%s draft)",
     async (history) => {
       const p = await queuedByCard(history);
-      expect(await p.keep()).toMatchObject({ wrote: [], waits: [] });
+      expect(await p.keep({ position: 2 })).toMatchObject({
+        wrote: [],
+        waits: [],
+      });
       p.g.restart();
       await p.look({ queue: "joined", drafts: p.drafts });
       expect(await p.keep()).toMatchObject({ wrote: [], waits: [] });
       expect(p.yours()).toEqual([]);
       expect(mutations(p.g)).not.toContain("dequeuePullRequest");
+    },
+  );
+
+  test.each(["Q2", null])(
+    "a different or unknown queue entry (%s) needs its own approval",
+    async (entry) => {
+      const p = await queuedByCard("personal");
+      expect((await p.keep({ entry })).wrote).toEqual([
+        "out of the merge queue",
+      ]);
     },
   );
 
