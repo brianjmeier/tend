@@ -23,6 +23,7 @@ import { byClock } from "../github/client";
 import type { PrFacts } from "../github/facts";
 import {
   cardKey,
+  cardRevision,
   askedNumbers,
   isSame,
   isSameButRunning,
@@ -103,7 +104,13 @@ import {
   type PrRecord,
   type Tending,
 } from "./record";
-import { isAdr, isCiIn, isHeldByReviewer, type Gate } from "./gates";
+import {
+  isAdr,
+  isCiIn,
+  isHeldByReviewer,
+  landBlocks,
+  type Gate,
+} from "./gates";
 import { asksOf, spot, spottedKey } from "./hazards";
 import { together } from "./reviewers";
 import { everyChangeAsks, rulingsOf, type Rulings } from "./rulings";
@@ -120,6 +127,7 @@ import {
   handedBackMark,
   keepTaker,
   manualKey,
+  queueApproval,
   seenKey,
 } from "./drafts";
 
@@ -321,7 +329,7 @@ export const judgingOf = (
       ];
     return [];
   });
-  return {
+  const judging: Judging = {
     intervention,
     draftBy: draftBy(facts, history.made, history.seen, history.wasReady),
     tender,
@@ -368,6 +376,16 @@ export const judgingOf = (
     explaining,
     unread: files.kind === "unread" ? files.why : null,
   };
+  if (facts.queuePosition === null) return judging;
+  const approval = queueApproval(kept(manualKey(ref)));
+  if (
+    approval === null ||
+    approval.queued !== cardRevision(mergeCard(judging)) ||
+    isHeldByReviewer(facts, rulings, now) ||
+    !isSettling(facts, landBlocks(facts, rulings, true, now))
+  )
+    return judging;
+  return { ...judging, needs: [], agreement: { ...agreement, notYet: null } };
 };
 
 export const unreadWords = (why: string): string =>

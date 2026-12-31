@@ -1,5 +1,6 @@
 import {
   decodeWith,
+  flag,
   list,
   nullable,
   struct,
@@ -233,6 +234,13 @@ export const draftBy = (
 
 export const manualKey = (ref: PrRef): string => `manual:${keyOf(ref)}`;
 
+const queued = struct({ queued: text, seen: flag });
+
+export const queueApproval = (kept: Json | null) => {
+  const read = decodeWith(queued, kept);
+  return read.kind === "decoded" ? read.value : null;
+};
+
 const lastConversion = ({ log }: Drafts) =>
   log.map((event) => event.ready).lastIndexOf(false);
 
@@ -282,7 +290,7 @@ const takerRead = (
   record: PrRecord,
 ): Taker | null => {
   const before = kept(manualKey(ref));
-  if (before === "person") return "person";
+  if (before === "person" || queueApproval(before) !== null) return "person";
   const mark = madeWith(kept(draftKey(ref)), kept(outKey(ref)));
   const made = mark ?? provenMark(facts, record);
   const shown =
@@ -312,9 +320,16 @@ export const keepTaker = async (
   await tend.store.transact((store) => {
     const kept = (key: string) => store.get(key);
     const writes = new Map<string, Json>();
-    const taker = takerRead(kept, ref, facts, record);
-    if (taker !== null && taker !== kept(manualKey(ref)))
-      writes.set(manualKey(ref), taker);
+    const key = manualKey(ref);
+    const approval = queueApproval(kept(key));
+    if (approval === null) {
+      const taker = takerRead(kept, ref, facts, record);
+      if (taker !== null && taker !== kept(key)) writes.set(key, taker);
+    } else if (facts.queuePosition !== null && !approval.seen) {
+      writes.set(key, { ...approval, seen: true });
+    } else if (facts.queuePosition === null && approval.seen) {
+      writes.set(key, "person");
+    }
     const proven =
       kept(draftKey(ref)) === null ? provenMark(facts, record) : null;
     if (proven !== null) {

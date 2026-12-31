@@ -49,7 +49,7 @@ const cardCodec = filledSince(
 export const yesKey = (ref: PrRef): string =>
   `yes:${ref.owner}/${ref.repo}#${ref.number}`;
 
-const written = ({ asks, head, covers, shows }: Card): string =>
+export const cardRevision = ({ asks, head, covers, shows }: Card): string =>
   JSON.stringify({
     answers: answersFor(asks),
     asks,
@@ -59,7 +59,7 @@ const written = ({ asks, head, covers, shows }: Card): string =>
   });
 
 export const cardKey = (ref: PrRef, card: Card): string =>
-  `${yesKey(ref)}:${written(card)}`;
+  `${yesKey(ref)}:${cardRevision(card)}`;
 
 const readCard = (said: string): Card | null => {
   try {
@@ -74,7 +74,7 @@ const readCard = (said: string): Card | null => {
 };
 
 export const isSame = (open: Card | null, now: Card): boolean =>
-  open !== null && written(open) === written(now);
+  open !== null && cardRevision(open) === cardRevision(now);
 
 export const NOBODY = "nobody";
 
