@@ -25,6 +25,8 @@ import {
   REVIEWER_CHOICE,
   providerChoice,
   MODEL_DEFAULTS,
+  MODEL_FAMILIES,
+  readModelFamilies,
   MODEL_MATCHES,
   modelDefault,
   readModelMatches,
@@ -358,7 +360,7 @@ export const REVIEWER_CHOICE_SETTING: SettingDecl = {
     if (value === null) return null;
     const read = decodeWith(providerChoice, value);
     if (read.kind === "refused") return read.why;
-    return read.value.effort && !read.value.model
+    return "effort" in read.value && read.value.effort && !read.value.model
       ? "Choose a reviewer model for this effort."
       : null;
   },
@@ -378,8 +380,8 @@ export const MODEL_DEFAULTS_SETTING: SettingDecl = {
     kind: "list",
     titledBy: "role",
     shows: [],
-    starts: { role: null, model: null, effort: null, lock: null },
-    fields: ["role", "model", "effort", "lock"].map((field) => ({
+    starts: { role: null, routes: [] },
+    fields: ["role", "routes"].map((field) => ({
       path: [field],
       label: field,
       control: { kind: "json" as const },
@@ -394,6 +396,7 @@ export const MODEL_DEFAULTS_SETTING: SettingDecl = {
       if (seen.has(preset.role))
         return "Choose one default per role or garden.";
       seen.add(preset.role);
+      if ("routes" in preset) continue;
       if (!preset.model && preset.effort)
         return "Choose a model or lock a provider.";
       if (preset.lock && !preset.lock.machine.trim())
@@ -406,6 +409,34 @@ export const MODEL_DEFAULTS_SETTING: SettingDecl = {
     runs: "never",
   },
 };
+export const MODEL_FAMILIES_SETTING: SettingDecl = {
+  shownOn: "page",
+  job: tendJobId("models"),
+  id: MODEL_FAMILIES,
+  label: "Model families",
+  default: [],
+  control: {
+    kind: "list",
+    titledBy: "name",
+    shows: [],
+    starts: { id: "", name: "", members: [] },
+    fields: ["id", "name", "members"].map((field) => ({
+      path: [field],
+      label: field,
+      control: { kind: "json" as const },
+      when: null,
+    })),
+  },
+  refuses: (value) => {
+    const read = readModelFamilies(value);
+    return read.kind === "refused" ? read.why : null;
+  },
+  critical: {
+    why: "it changes which models can run on configured providers",
+    runs: "never",
+  },
+};
+
 export const MODEL_MATCHES_SETTING: SettingDecl = {
   shownOn: "page",
   job: tendJobId("models"),
@@ -442,7 +473,7 @@ export const MODEL_MATCHES_SETTING: SettingDecl = {
 };
 
 const BANNED_WORDS =
-  "each item names a model or pattern as { model } (banned everywhere) or { model, on } (banned on a program or account)";
+  "each item names a model or pattern as { model } (banned everywhere) or { model, on } (banned on a program or provider)";
 
 const banOf = (item: Json): ModelBan | null => {
   const read = decodeWith(pickedModelBan, item);
@@ -496,10 +527,26 @@ export const bannedIn = (value: Json): readonly ModelId[] =>
     return parsed.kind === "id" ? [parsed.id] : [];
   });
 
+export const AUTO_RESUME_SETTING: SettingDecl = {
+  shownOn: "page",
+  job: tendJobId("models"),
+  id: SettingId.spelled("models.autoResume"),
+  label:
+    "Resume automatically after a usage limit. Retry when a provider is available again. Leave this off to ask each time. API key charges may apply.",
+  default: false,
+  control: { kind: "toggle" },
+  refuses: switchRefusal,
+  critical: {
+    why: "a waiting turn can resume on a paid provider without asking",
+    runs: "never",
+    tightens: (value) => value === false,
+  },
+};
+
 export const MODELS_SPENT = SettingId.spelled("models.spent");
 
 const SPENT_WORDS =
-  "each item names the HTTP status of a provider's error and words that error holds, as { status, says }, for an error that means the key or account behind a model is spent";
+  "each item names the HTTP status of a provider's error and words that error holds, as { status, says }, for an error that means a provider has reached its limit";
 
 const spentSignOf = (item: Json): SpentSign | null => {
   if (
@@ -1271,6 +1318,8 @@ export type GardenRefusal = (
 export const gardenRefusal =
   ({ root, settings, registry }: GardenWriteOptions): GardenRefusal =>
   (garden, id, whole) => {
+    if (id === MODEL_FAMILIES && garden !== root())
+      return refused("denied", "Change model families at Home.");
     if (id === MODEL_DEFAULTS && Array.isArray(whole)) {
       for (const setting of whole) {
         const read = decodeWith(modelDefault, setting);

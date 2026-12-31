@@ -104,7 +104,7 @@ const nameRefusal = (name: string): string | null => {
     return `"${OWN}" is the machine's own sign-in; it is always there and cannot be added.`;
   return ACCOUNT_NAME.test(name)
     ? null
-    : `The account name ${JSON.stringify(name)} must be letters, digits, hyphens or underscores.`;
+    : `The provider name ${JSON.stringify(name)} must be letters, digits, hyphens or underscores.`;
 };
 
 export const accounts = (options: AccountsOptions): Accounts => {
@@ -278,7 +278,7 @@ export const accounts = (options: AccountsOptions): Accounts => {
     return found === null
       ? {
           kind: "refused",
-          why: `${program} has no account named ${name} that Tend added.`,
+          why: `${program} has no provider named ${name} that Tend added.`,
         }
       : { kind: "found", account: found.account };
   };
@@ -295,8 +295,8 @@ export const accounts = (options: AccountsOptions): Accounts => {
       return refused(
         "invalid",
         adapters[entry.kind].auth.keys === null
-          ? `${program} takes no accounts: it runs on its own sign-in.`
-          : `${program} takes no accounts. Add an API key instead.`,
+          ? `${program} uses its own sign-in.`
+          : `${program} does not support additional sign-ins. Add an API key instead.`,
       );
     const wrong = nameRefusal(name);
     if (wrong !== null) return refused("invalid", wrong);
@@ -317,7 +317,7 @@ export const accounts = (options: AccountsOptions): Accounts => {
     await models.removeAccount({ program, credential });
     return refused(
       "invalid",
-      `The account ${name} was not added: ${prepared.why}.`,
+      `The provider ${name} was not added: ${prepared.why}.`,
     );
   };
 
@@ -361,7 +361,7 @@ export const accounts = (options: AccountsOptions): Accounts => {
     )
       return refused(
         "invalid",
-        "This account no longer has that quota to retry.",
+        "This provider no longer has that quota to retry.",
       );
     return done("retrying", spent.window);
   };
@@ -462,7 +462,7 @@ export const accounts = (options: AccountsOptions): Accounts => {
     )
       return null;
     await models.mark(account, { kind: "signed-out" });
-    return `the account ${credential.name} holds no sign-in, so sign in to it again`;
+    return `sign in to the provider ${credential.name} again`;
   };
 
   return {

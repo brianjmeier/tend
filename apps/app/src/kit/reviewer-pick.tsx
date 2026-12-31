@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   EMPTY_PROVIDER_CHOICE,
+  chosenProvider,
   type ProviderChoice,
 } from "../../../../packages/protocol/src/index";
 import { fromPress } from "./dropdown";
@@ -12,7 +13,7 @@ import {
   type PickerHost,
   type Picks,
 } from "./route-picker";
-import { modelName, providerWords } from "./provider-picker";
+import { choiceName, choiceEffort, routeProvider } from "./provider-picker";
 export function reviewerPicks(picks: Picks): Picks {
   if (picks.kind !== "read") return picks;
   const { options } = picks;
@@ -44,12 +45,16 @@ export function ReviewerPick({
   const [open, setOpen] = useState(false);
   const reviewer = reviewerPicks(picks);
   const options = reviewer.kind === "read" ? reviewer.options : null;
+  const provider = chosen && chosenProvider(chosen);
   const label =
     options && chosen
       ? [
-          modelName(options, chosen.model),
-          chosen.effort,
-          chosen.lock ? providerWords(options, chosen.lock.account).name : null,
+          choiceName(options, chosen),
+          choiceEffort(chosen),
+          provider ? routeProvider([options], provider) : null,
+          chosen && "routes" in chosen && chosen.routes.length > 1
+            ? chosen.routes.length + " routes"
+            : null,
         ]
           .filter(Boolean)
           .join(" · ") || "Program default"
@@ -59,16 +64,15 @@ export function ReviewerPick({
       {label && (
         <span className="min-w-0 flex-1 text-row-title text-ink">{label}</span>
       )}
-      {!chosen &&
-        options?.providers.connections.some((c) => c.defaultAllowed) && (
-          <button
-            type="button"
-            className="text-ui text-ink underline"
-            onClick={() => void onChoose(EMPTY_PROVIDER_CHOICE)}
-          >
-            Use program default
-          </button>
-        )}
+      {!chosen && options?.providers.catalog.some((c) => c.defaultAllowed) && (
+        <button
+          type="button"
+          className="text-ui text-ink underline"
+          onClick={() => void onChoose(EMPTY_PROVIDER_CHOICE)}
+        >
+          Use program default
+        </button>
+      )}
       <ModelMenu
         scope="Safety reviewer"
         title="What the reviewer runs on"

@@ -173,6 +173,7 @@ Object.assign(globalThis, {
   HTMLElement: testWindow.HTMLElement,
   HTMLInputElement: testWindow.HTMLInputElement,
   Node: testWindow.Node,
+  NodeFilter: testWindow.NodeFilter,
   FormData: testWindow.FormData,
   Window: testWindow.constructor,
   ResizeObserver: testWindow.ResizeObserver,

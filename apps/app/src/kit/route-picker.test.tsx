@@ -113,17 +113,22 @@ test("search reaches models past the first page and combines credentials in one 
   const press = (name: string | RegExp) =>
     act(async () => void fireEvent.click(menu.getByRole("button", { name })));
   await press(/Example 55/);
+  await press(/^Claude Code · Subscription/);
   await press("high");
-  expect(writes.at(-1)).toEqual({
-    model: ModelId.spelled("model-1.55"),
-    effort: high,
-    lock: null,
+  expect(writes.at(-1)).toMatchObject({
+    routes: [
+      {
+        model: "model-1.55",
+        effort: high,
+        provider: options.providers.catalog[0]!.id,
+      },
+    ],
   });
 });
 test("effort commands cannot borrow an offer from another provider or freeze an inherited lock", () => {
-  const [own, regional] = options.providers.connections;
+  const [own, regional] = options.providers.catalog;
   const lock = {
-    account: regional!.account,
+    account: { program, credential: regional!.credential },
     machine: options.machine,
     instance: null,
   };
@@ -134,19 +139,19 @@ test("effort commands cannot borrow an offer from another provider or freeze an 
       providers: {
         ...options.providers,
         defaults: { model, effort: null, lock },
-        connections: [{ ...own!, offers: [] }, regional!],
+        catalog: [{ ...own!, offers: [] }, regional!],
       },
     },
   });
   expect(controls.effort(current, model)).toBeNull();
   expect(
     controls
-      .effort({ ...current, credential: regional!.account.credential }, model)
+      .effort({ ...current, credential: regional!.credential }, model)
       ?.choose(high),
   ).toEqual({ model, effort: high, lock: null });
 });
 test("changing effort while a chosen release runs on a regional listing keeps the release", () => {
-  const [own] = options.providers.connections;
+  const [own] = options.providers.catalog;
   const regional = ModelId.spelled("gateway/anthropic/us/claude-opus-4-6");
   const controls = modelControls({
     ...read,
@@ -155,15 +160,40 @@ test("changing effort while a chosen release runs on a regional listing keeps th
       providers: {
         ...options.providers,
         defaults: { model, effort: null, lock: null },
-        connections: [
-          { ...own!, offers: [{ ...own!.offers[0]!, id: regional }] },
-        ],
+        catalog: [{ ...own!, offers: [{ ...own!.offers[0]!, id: regional }] }],
       },
     },
   });
   const effort = controls.effort({ ...current, model: regional }, regional);
   expect(effort?.stale).toBe(false);
   expect(effort?.choose(high)).toEqual({ model, effort: high, lock: null });
+});
+test("the effort shortcut adjusts the active backup without pinning its release", () => {
+  const provider = options.providers.catalog[0]!.id;
+  const first = {
+    model: ModelId.spelled("claude-sonnet-5"),
+    provider,
+    family: false,
+    effort: null,
+    nearest: false,
+  };
+  const backup = { ...first, model: ModelId.spelled("writing"), family: true };
+  const controls = modelControls({
+    ...read,
+    options: {
+      ...options,
+      providers: {
+        ...options.providers,
+        defaults: { routes: [first, backup] },
+        families: [{ id: backup.model, name: "Writing", members: [model] }],
+      },
+    },
+  });
+  const level = controls.effort(current, model);
+  expect(level?.stale).toBe(false);
+  expect(level?.choose(high)).toEqual({
+    routes: [first, { ...backup, effort: high }],
+  });
 });
 test("a lock an update left behind is not named as the provider", () => {
   const controls = modelControls({

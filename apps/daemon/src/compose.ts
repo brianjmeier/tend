@@ -2,6 +2,7 @@ import { freedBy, retireOrders, settleWaiting } from "./models/retire";
 import { stampOf } from "../../../packages/world/src/index";
 import type { SignIns } from "../../../packages/programs/src/auth";
 import { programConnections, signInsListed } from "./models/providers";
+import { budgetQuestions } from "./models/budget";
 import { modelIssues } from "./models/issues";
 import type { Mailing } from "../../../packages/protocol/src/procedures";
 import { modelChoices } from "./models/choice";
@@ -69,6 +70,8 @@ import {
   REVIEWER_CHOICE,
   providerChoice,
   MODEL_DEFAULTS,
+  MODEL_FAMILIES,
+  readModelFamilies,
   list,
   MODEL_MATCHES,
   modelDefault,
@@ -514,9 +517,11 @@ import {
   MODELS_BANNED_SETTING,
   REVIEWER_CHOICE_SETTING,
   MODEL_DEFAULTS_SETTING,
+  MODEL_FAMILIES_SETTING,
   MODEL_MATCHES_SETTING,
   MODELS_SPENT,
   MODELS_SPENT_SETTING,
+  AUTO_RESUME_SETTING,
   moveChanges,
   safetyMoved,
   spentSignsIn,
@@ -747,8 +752,10 @@ export const TEND_SETTINGS: readonly SettingDecl[] = [
   MODELS_BANNED_SETTING,
   REVIEWER_CHOICE_SETTING,
   MODEL_DEFAULTS_SETTING,
+  MODEL_FAMILIES_SETTING,
   MODEL_MATCHES_SETTING,
   MODELS_SPENT_SETTING,
+  AUTO_RESUME_SETTING,
   ROLES_CARRY_SETTING,
   ROLE_LISTENERS_SETTING,
   ROLES_BOARD_SETTING,
@@ -1665,6 +1672,12 @@ const composeIn = async (
           ? [...rows, { ...reviewer.value, role: SAFETY_REVIEWER }]
           : rows;
       },
+      families: (garden) => {
+        const rows = readModelFamilies(
+          valueOf(settings.read(garden, MODEL_FAMILIES)),
+        );
+        return rows.kind === "decoded" ? rows.value : [];
+      },
       matches: (garden) => {
         const read = readModelMatches(
           valueOf(settings.read(garden, MODEL_MATCHES)),
@@ -1688,15 +1701,16 @@ const composeIn = async (
     ...modelSettings,
   });
   const reviewerProgram = (garden: TendyId): string | null => {
-    const starts = choices.startsOn(standing(garden), SAFETY_REVIEWER);
-    if (starts.kind === "runs") return starts.program;
-    const reviewer = decodeWith(
-      providerChoice,
-      valueOf(settings.read(standing(garden), REVIEWER_CHOICE)),
+    const { next, providers } = choices.options(
+      standing(garden),
+      null,
+      SAFETY_REVIEWER,
     );
-    return reviewer.kind === "decoded"
-      ? (reviewer.value.lock?.account.program ?? null)
-      : null;
+    if (next) return next.program;
+    const choice = providers.defaults;
+    if (!("routes" in choice)) return choice.lock?.account.program ?? null;
+    const provider = choice.routes[0]!.provider;
+    return providers.catalog.find((c) => c.id === provider)?.program ?? null;
   };
   const listedHere = (): readonly ProgramEntry[] => {
     const all = showing
@@ -1917,7 +1931,8 @@ const composeIn = async (
   const checkLiveProviders = () => {
     if (!routed) return;
     for (const run of ran.all())
-      if (!run.ended) checkProvider(run.tendy, run.plan.route, false);
+      if (!run.ended && !checkProvider(run.tendy, run.plan.route, false))
+        routed.watch(run.tendy);
     providersHeard();
   };
   const providersHeard = () => {
@@ -1939,7 +1954,11 @@ const composeIn = async (
     const root = roster.root();
     return root === null
       ? ""
-      : JSON.stringify(valueOf(settings.read(root, MODEL_DEFAULTS)));
+      : JSON.stringify(
+          [MODEL_DEFAULTS, MODEL_FAMILIES].map((id) =>
+            valueOf(settings.read(root, id)),
+          ),
+        );
   };
   let homeModelsWere: string | null = null;
   homeModelsHeard = () => {
@@ -2750,7 +2769,10 @@ const composeIn = async (
     mail: toldByTend,
     own: (what, work) => ownTask(runtime.scope("runs"), what, report, work),
     proposed: (tendy) => proposals.later(tendy),
-    woke: (tendy) => finishedLater?.woke(tendy),
+    woke: (tendy) => {
+      finishedLater?.woke(tendy);
+      if (routed?.held(tendy)) routed.reconsider(tendy);
+    },
     report,
   });
   const wrote = wroteFromHere(
@@ -2870,6 +2892,15 @@ const composeIn = async (
   });
   const typedSecrets = secretHandles(world);
   runtime.scope("serve").own(() => typedSecrets.stop());
+  const budget = budgetQuestions({
+    world,
+    asks: () => asking,
+    scope: runtime.scope("runs"),
+    report,
+    nameOf: tendyNamed,
+    automatic: (tendy) =>
+      valueOf(settings.read(standing(tendy), AUTO_RESUME_SETTING.id)) === true,
+  });
   const asks = await openAsks({
     machine,
     world,
@@ -2909,7 +2940,9 @@ const composeIn = async (
       reminder: nativeMcps.reminders(
         personal.reminders(
           porter.reminders(
-            deletions.reminders(projects.reminders(refusedHeld)),
+            budget.reminders(
+              deletions.reminders(projects.reminders(refusedHeld)),
+            ),
           ),
         ),
       ),
@@ -2926,6 +2959,7 @@ const composeIn = async (
     life: life.signal,
   });
   asking = asks;
+  budget.closeStale(asks);
   if (brought !== null)
     ownTask(
       runtime.scope("runs"),
@@ -2985,6 +3019,8 @@ const composeIn = async (
   });
   const paletteRuns = openPaletteRuns(writer, world.clock);
   const following = routing({
+    budget: budget.ask,
+    sleeping: roster.sleepsUnprovided,
     held: (tendy, held) => roster.heldForProvider(tendy, held),
     ...modelIssues({
       asks,
@@ -4173,6 +4209,7 @@ const composeIn = async (
   const picker = modelChoices({
     machine,
     models: choices,
+    live: (tendy) => ran.live(tendy)?.plan.route ?? null,
     roster,
     standing,
     above: (id) => showing.grownAbove(id),
@@ -4781,7 +4818,6 @@ const composeIn = async (
         );
         return {
           providers,
-          machine,
           claude: (program) => claudes.has(program),
         };
       },

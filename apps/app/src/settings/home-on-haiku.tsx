@@ -14,7 +14,7 @@ import { RowLabel } from "./row-label";
 const TITLE = "Home's Tendy answers on Haiku";
 
 const WHAT_IT_DOES =
-  "Only Home switches to a Haiku model listed by Claude Code. Home keeps its provider lock or uses subscriptions first. Turn this off to restore the previous model.";
+  "Only Home switches to a Haiku model listed by Claude Code. Home uses a configured provider. Turn this off to restore the previous model.";
 
 export type HomeHaikuCalls = {
   readonly read: () => Promise<Called<"tendies.homeOnHaiku">>;

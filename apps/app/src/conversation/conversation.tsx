@@ -384,7 +384,7 @@ export const waitingWords = (
   machine: string,
 ): string => {
   if (until.kind === "signIn")
-    return `Waiting for a sign-in: ${until.account} is signed out on ${machine}. Settings › ${SETTINGS_TOPICS.accounts} signs it in.`;
+    return `Waiting for a sign-in: ${until.account} is signed out on ${machine}. Sign in under Settings › ${SETTINGS_TOPICS.models}.`;
   return `Waiting for an agent: ${untilWords(until, stampOf(now), zone)}`;
 };
 

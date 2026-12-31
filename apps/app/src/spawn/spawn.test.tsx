@@ -766,9 +766,13 @@ describe("what the new Tendy runs on", () => {
     await act(async () => fireEvent.click(spawnPress(dialog())));
     expect(routes).toEqual([null]);
     expect(drafts[0]?.modelChoice).toMatchObject({
-      model: expect.any(String),
-      effort: "high",
-      lock: null,
+      routes: [
+        {
+          model: expect.any(String),
+          effort: "high",
+          provider: optionsFor(SERVED).providers.catalog[0]!.id,
+        },
+      ],
     });
   });
 

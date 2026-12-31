@@ -74,7 +74,7 @@ export const signInWords = (credential: PickedCredential): string => {
     case "signIn":
       return `its sign-in to ${providerName(held.provider)}`;
     case "folder":
-      return `the account ${held.name}`;
+      return `the provider ${held.name}`;
     case "key":
       return "an API key";
     case "name":

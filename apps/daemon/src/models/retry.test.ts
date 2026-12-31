@@ -50,10 +50,10 @@ describe("the retry rule", () => {
     });
   });
 
-  test("a credit or spend limit never retries", () => {
+  test("a credit or spend limit defers to the budget check", () => {
     expect(retryOf({ kind: "spend-limit" }, 0, NOW, 0)).toEqual({
       kind: "never",
-      why: "a credit or spend limit never frees by itself",
+      why: "the provider named no reset, so the next budget check decides when to retry",
     });
   });
 

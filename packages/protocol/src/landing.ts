@@ -43,7 +43,7 @@ export type Until =
   | { readonly kind: "checking" }
   | { readonly kind: "signIn"; readonly account: string };
 
-export const ACCOUNT_BEFORE_NAMED = "an account";
+export const ACCOUNT_BEFORE_NAMED = "a provider";
 
 const untilShape = union<Until>({
   at: { at },

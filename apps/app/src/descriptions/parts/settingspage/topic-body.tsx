@@ -53,9 +53,11 @@ export type Visit = (garden: TendyId, topic: string, row?: string) => void;
 
 const MODELS_ORDER: readonly string[] = [
   "models.defaults",
+  "models.families",
   "programs",
   "models.matches",
   "models.banned",
+  "models.autoResume",
   "models.spent",
 ];
 
@@ -97,7 +99,7 @@ const groupOf = (topic: Topic, one: ListedSetting) => {
         ? "Providers"
         : id === "models.banned"
           ? "Banned models"
-          : "When a key runs out";
+          : "Usage limits";
     case "roles":
       return one.heading === "Tend" ? "Roles" : one.heading;
     case "repositories":

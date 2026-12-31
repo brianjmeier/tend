@@ -3,11 +3,13 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { Command } from "../packages/world/src/index";
 import {
   addedIn,
   checkWords,
-  opusJudge,
+  reviewedBy,
+  wordsWords,
+  reviewRequest,
+  promptOf,
   shippingDiff,
   type Judge,
 } from "./check-words";
@@ -131,7 +133,7 @@ test("lines the judge finds nothing in pass, and a diff with no shipped lines as
 });
 
 test("a judge that cannot be reached, or answers in no shape the check reads, leaves the lines unchecked, which fails", async () => {
-  const gone = judged({ kind: "unreachable", why: "claude is not installed" });
+  const gone = judged({ kind: "unreachable", why: "no reviewer" });
   const garbled = judged({ kind: "answered", text: "Looks fine to me." });
   const wrong = judged({
     kind: "answered",
@@ -142,98 +144,61 @@ test("a judge that cannot be reached, or answers in no shape the check reads, le
     await checkWords(DIFF, garbled.judge),
     await checkWords(DIFF, wrong.judge),
   ]).toEqual([
-    { kind: "unchecked", why: "claude is not installed" },
+    { kind: "unchecked", why: "no reviewer" },
     {
       kind: "unchecked",
-      why: "Opus returned an invalid privacy report.",
+      why: "The reviewer returned an invalid privacy report.",
     },
     {
       kind: "unchecked",
-      why: "Opus returned an invalid privacy report.",
+      why: "The reviewer returned an invalid privacy report.",
     },
   ]);
 });
 
-const envelope = (verdict: string, usage = '{"claude-opus-5-6":{}}') =>
-  `{"type":"result","is_error":false,"modelUsage":${usage},"structured_output":${verdict}}`;
+const prompt = promptOf(addedIn(DIFF)!);
+const request = reviewRequest(prompt);
+const envelope = (verdict: string, model = "active-model") =>
+  JSON.stringify({ model, request: request.id, verdict: JSON.parse(verdict) });
 
-const cli = (code: number, output: string) => {
-  const calls: Command[] = [];
-  const signal = new AbortController().signal;
-  const judge = opusJudge(
-    {
-      run: async (request, abort) => {
-        expect(abort).toBe(signal);
-        calls.push(request);
-        return {
-          exit: { kind: "code", code },
-          stdout: new TextEncoder().encode(output),
-          stderr: new TextEncoder().encode("DO NOT ECHO THE SOURCE"),
-        };
-      },
-    },
-    "/temporary-review",
-    [
-      ["PATH", "/bin"],
-      ["CLAUDE_CODE_DISABLE_ATTACHMENTS", "0"],
-    ],
-    () => signal,
-  );
-  return { calls, judge };
-};
+const review = (report: string, model = "active-model") =>
+  reviewedBy(model, async () => report);
 
-test("Opus checks the diff on stdin with no tools, no personal setup and no saved session", async () => {
-  const { calls, judge } = cli(0, envelope(NAMED));
-  expect((await checkWords(DIFF, judge)).kind).toBe("named");
-  expect(calls).toHaveLength(1);
-  const call = calls[0]!;
-  const after = (flag: string) => call.args[call.args.indexOf(flag) + 1];
-  expect(call.program).toBe("claude");
-  expect(call.cwd).toBe("/temporary-review");
-  expect(call.args).toContain("-p");
-  expect(after("--model")).toBe("opus");
-  expect(after("--tools")).toBe("");
-  expect(call.args).toContain("--safe-mode");
-  expect(call.args).toContain("--strict-mcp-config");
-  expect(call.args).toContain("--no-session-persistence");
-  expect(JSON.parse(after("--json-schema")!)).toMatchObject({
-    required: ["named"],
-  });
-  expect(call.args.join(" ")).not.toContain("Dana");
-  expect(new TextDecoder().decode(call.stdin)).toContain("Dana Whitfield");
+test("the current model can report a finding or a clean review without a provider-specific program", async () => {
+  for (const model of ["active-model", "another-model"]) {
+    expect(
+      (await checkWords(DIFF, review(envelope(NAMED, model), model))).kind,
+    ).toBe("named");
+    expect(
+      await checkWords(DIFF, review(envelope('{"named":[]}', model), model)),
+    ).toEqual({ kind: "clean", lines: 2 });
+  }
+  expect(request.prompt).toContain("Dana Whitfield");
+  expect(request.prompt).not.toContain("elsewhere");
+  expect(request.schema.required).toEqual(["named"]);
 });
 
-test("a line that mentions a file with @ cannot make Claude read that file into the request", async () => {
-  const { calls, judge } = cli(0, envelope('{"named":[]}'));
-  await checkWords(DIFF, judge);
-  expect(Object.fromEntries(calls[0]!.env ?? [])).toEqual({
-    PATH: "/bin",
-    CLAUDE_CODE_DISABLE_ATTACHMENTS: "1",
-  });
+test("changing a shipping line invalidates the review even if the line count stays the same", async () => {
+  const judge = review(envelope('{"named":[]}'));
+  const changed = DIFF.replace("kept = 2", "kept = 3");
+  expect((await checkWords(changed, judge)).kind).toBe("unchecked");
 });
 
-test("a verdict from another model, or from none that is named, does not pass", async () => {
-  for (const usage of [
-    '{"claude-haiku-5-5":{}}',
-    '{"claude-opus-5-6":{},"claude-haiku-5-5":{}}',
-    "{}",
-    "null",
+test("a missing model, a different model or an unreadable report cannot approve shipping lines", async () => {
+  for (const judge of [
+    review(envelope('{"named":[]}', "another-model")),
+    review(envelope('{"named":[]}', ""), ""),
+    reviewedBy(undefined, async () => envelope(NAMED)),
+    reviewedBy("active-model", async () => {
+      throw new Error("DO NOT ECHO");
+    }),
   ]) {
-    const { judge } = cli(0, envelope('{"named":[]}', usage));
-    expect((await checkWords(DIFF, judge)).kind).toBe("unchecked");
+    const result = await checkWords(DIFF, judge);
+    expect(result.kind).toBe("unchecked");
+    expect(JSON.stringify(result)).not.toContain("DO NOT ECHO");
   }
 });
 
-test("a clean verdict passes", async () => {
-  const { judge } = cli(0, envelope('{"named":[]}'));
-  expect(await checkWords(DIFF, judge)).toEqual({ kind: "clean", lines: 2 });
-});
-
-test("a failed process cannot pass with clean-looking output or echo source in logs", async () => {
-  const result = await checkWords(DIFF, cli(1, envelope('{"named":[]}')).judge);
-  expect(result.kind).toBe("unchecked");
-  expect(JSON.stringify(result)).not.toContain("DO NOT ECHO");
-});
 test("garbled, partial or failed verdicts do not pass", async () => {
   for (const value of [
     `prefix ${envelope('{"named":[]}')}`,
@@ -243,38 +208,18 @@ test("garbled, partial or failed verdicts do not pass", async () => {
     envelope("{}"),
     envelope("null"),
     '{"named":[]}',
-    envelope('{"named":[]}').replace("structured_output", "result"),
-    envelope('{"named":[]}').replace('"is_error":false', '"is_error":true'),
-    envelope('{"named":[]}').replace('"is_error":false,', ""),
+    envelope('{"named":[]}').replace('"verdict"', '"result"'),
+    envelope('{"named":[]}').replace('{"model"', '{"error":true,"model"'),
     "null",
     "",
   ]) {
-    expect((await checkWords(DIFF, cli(0, value).judge)).kind).toBe(
-      "unchecked",
-    );
+    expect((await checkWords(DIFF, review(value))).kind).toBe("unchecked");
   }
 });
 
 test("a finding must quote a supplied line", async () => {
-  const cliResult = cli(
-    0,
+  const judge = review(
     envelope(NAMED.replace("Dana Whitfield", "Other words")),
-  );
-  expect((await checkWords(DIFF, cliResult.judge)).kind).toBe("unchecked");
-});
-
-test("timeout cannot turn into success even with an eventual answer", async () => {
-  const judge = opusJudge(
-    {
-      run: async () => ({
-        exit: { kind: "code", code: 0 },
-        stdout: new TextEncoder().encode(envelope('{"named":[]}')),
-        stderr: new Uint8Array(),
-      }),
-    },
-    "/tmp",
-    [],
-    () => AbortSignal.abort(),
   );
   expect((await checkWords(DIFF, judge)).kind).toBe("unchecked");
 });
@@ -355,4 +300,12 @@ test("NUL bytes in shipped additions stop review before any source is sent", asy
       lines: 2,
     });
   expect(clean.asked.join("")).not.toContain("\0");
+});
+
+test("verification logs point to findings without disclosing the source or reviewer’s explanation", async () => {
+  const result = await checkWords(DIFF, review(envelope(NAMED)));
+  const output = wordsWords(result);
+  expect(output).toContain("toolkits/news/index.ts:4");
+  expect(output).not.toContain("Dana");
+  expect(output).not.toContain("company");
 });

@@ -235,11 +235,11 @@ const shownOf = async (
     : program;
 };
 
-const spendsAccounts = (place: string): string =>
-  `every garden on ${place} may spend its accounts`;
+const providerAccess = (place: string): string =>
+  `gardens on ${place} can use this provider and may incur charges`;
 
 const REVIEWER_MAY_GO =
-  "Where Safety's reviewer has no other account to run on, Safety turns off, and calls there run unchecked";
+  "Where Safety's reviewer has no other provider to run on, Safety turns off, and calls there run unchecked";
 
 const askingAccounts = (
   calls: AccountCalls,
@@ -255,7 +255,7 @@ const askingAccounts = (
     asking(
       async () => ({
         title: title(await shownOf(calls, program), place()),
-        why: spendsAccounts(place()),
+        why: providerAccess(place()),
       }),
       call,
     );
@@ -273,7 +273,7 @@ const askingAccounts = (
       const at = place();
       const go = await asks({
         title: `Remove ${name} from ${await shownOf(calls, program)} on ${at}?`,
-        why: `${spendsAccounts(at)}. ${REVIEWER_MAY_GO}`,
+        why: `gardens on ${at} will lose access to this provider. ${REVIEWER_MAY_GO}`,
         types: null,
       });
       return go ? calls.remove(program, name) : refusal("cancelled", CANCELLED);
@@ -283,7 +283,7 @@ const askingAccounts = (
       asking(
         async () => ({
           title: `Retry ${accountNamed(account) ?? "the machine's sign-in"} for ${await shownOf(calls, program)} on ${place()}?`,
-          why: "Tend will forget this saved limit. Waiting work may resume and spend on this account. The provider can refuse it again.",
+          why: "Tend will forget this saved limit. Waiting work may resume and incur charges. The provider can refuse it again.",
         }),
         () => calls.retry(program, account, spent),
       ),

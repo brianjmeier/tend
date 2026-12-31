@@ -1207,7 +1207,7 @@ const HELD: Readonly<
   switching: (name) => `${name} to finish switching its program`,
   ended: (name) => `${name}'s program to start again`,
   signedOut: (name) =>
-    `${name}'s account to be signed in again in Settings, ${SETTINGS_TOPICS.accounts}`,
+    `${name}'s provider to be signed in again in Settings, ${SETTINGS_TOPICS.models}`,
 };
 
 type Refused = Extract<Answer, { readonly kind: "refused" }>;
@@ -2603,10 +2603,10 @@ const roster = (
         ? placeIn(role, start.parent, readerOf(by, start.parent))
         : await placeGiven(role, start.works);
     if (place.kind === "refused") return place;
-    if (start.choice && (by.kind !== "person" || start.route !== null))
+    if (start.choice && start.route !== null)
       return refused(
         "denied",
-        "A model choice belongs to the person starting this Tendy.",
+        "Choose either one route or a list of routes, not both.",
       );
     const picked = start.choice
       ? { kind: "choice" as const, ...start.choice }
@@ -4417,17 +4417,20 @@ const roster = (
     const next = free === null ? Infinity : Date.parse(free);
     if (next >= looksAgain) return;
     looksAgain = next;
-    options.background("waiting for a used-up account", async (life) => {
-      const wait = next - world.clock.now();
-      await sleep(
-        world.clock,
-        Math.min(Math.max(wait, FREED_AGAIN_MS), LONGEST_LOOK_MS),
-        life,
-      );
-      if (looksAgain !== next) return;
-      looksAgain = Infinity;
-      provided([]);
-    });
+    options.background(
+      "waiting for a provider limit to reset",
+      async (life) => {
+        const wait = next - world.clock.now();
+        await sleep(
+          world.clock,
+          Math.min(Math.max(wait, FREED_AGAIN_MS), LONGEST_LOOK_MS),
+          life,
+        );
+        if (looksAgain !== next) return;
+        looksAgain = Infinity;
+        provided([]);
+      },
+    );
   };
   const provided = (freed: readonly TendyId[]): void => {
     for (const tendy of new Set([...unprovided.all(), ...freed])) {
@@ -4613,7 +4616,6 @@ const roster = (
         kind: "asleep",
         why: `${entry.name} could not be launched again: ${launched.why}`,
       };
-    setAside.delete(entry.id);
     if (writer.doc().part(movedKey(entry.id)) !== null)
       await writer.commit(
         () => new Map<PartKey, Json | null>([[movedKey(entry.id), null]]),
@@ -6373,6 +6375,7 @@ const roster = (
       );
     }
     if (had !== null) setAside.set(entry.id, had);
+    else if (run !== null) setAside.delete(entry.id);
     await conversations.startedOver(entry.id);
     await models.finishTurn(entry.id);
     return doneAll({ startedOver: entry.id, setAside: setAside.has(entry.id) });
@@ -6967,7 +6970,7 @@ const roster = (
   const hosting = (tendy: TendyId): Hosted => {
     const entry = live(tendy);
     if (!isLive(entry)) return entry;
-    const on = nextOn(entry);
+    const on = runs.live(entry.id)?.plan.route ?? nextOn(entry);
     const pin = models.pinned(entry.id)?.on ?? null;
     const offers = conversations.of(entry.id)?.offers() ?? NOTHING_OFFERED;
     const programs = options.keptPrograms(gardenOf(entry));
@@ -7221,6 +7224,12 @@ const roster = (
     for await (const { tendy, event } of conversations.events.subscribe(
       signal,
     )) {
+      if (
+        event.kind === "started" &&
+        event.of === "work" &&
+        event.begun.kind !== "program"
+      )
+        setAside.delete(tendy);
       if (event.kind === "resumable") {
         const run =
           runs

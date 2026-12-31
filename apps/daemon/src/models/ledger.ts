@@ -12,6 +12,7 @@ import {
 import {
   WindowName,
   olderReset,
+  sameRoute,
   type Credential,
   type LimitAllowed,
   type ModelRefusal,
@@ -121,7 +122,12 @@ export type Mark = {
   readonly reason: string | null;
 };
 
-export type Ledger = { readonly at: At; readonly marks: readonly Mark[] };
+export type RetryHold = { readonly route: Route; readonly until: At };
+export type Ledger = {
+  readonly at: At;
+  readonly marks: readonly Mark[];
+  readonly retries?: readonly RetryHold[];
+};
 
 export type Free = { readonly at: At; readonly end: Ending };
 
@@ -158,6 +164,11 @@ export const freeAt = (ledger: Ledger, account: Account): Free | null => {
     mark.until === null ? [] : [{ at: msOf(mark.until), end: mark.end }],
   );
   if (ends.length < held.length) return null;
+  if (ledger.retries && "model" in account && "effort" in account) {
+    for (const retry of ledger.retries)
+      if (sameRoute(retry.route, account as Route))
+        ends.push({ at: msOf(retry.until), end: "known" });
+  }
   const last = Math.max(...ends.map((one) => one.at));
   const end: Ending = ends.some(
     (one) => one.at === last && one.end === "guessed",
@@ -236,6 +247,13 @@ export const SIGNED_OUT = WindowName.spelled(SIGNED_OUT_WINDOW);
 const RATE_LIMITED = WindowName.spelled("rate_limited");
 const SPEND_LIMIT = WindowName.spelled("spend_limit");
 
+export const budgetWindow = (refusal: ModelRefusal): WindowName | null =>
+  refusal.kind === "spent"
+    ? refusal.window
+    : refusal.kind === "spend-limit"
+      ? SPEND_LIMIT
+      : null;
+
 export type Evidence =
   | "signedIn"
   | "answered"
@@ -307,11 +325,12 @@ export const markOf = (
   });
   if (refusal.kind === "spent" && refusal.resets !== null)
     return marked(refusal.window, msOf(refusal.resets), "known");
-  if (refusal.kind === "spent") {
-    const declared = declaredEnd(refusal.window, nowMs, resets);
+  const window = budgetWindow(refusal);
+  if (window !== null) {
+    const declared = declaredEnd(window, nowMs, resets);
     return declared === null
-      ? marked(refusal.window, nowMs + guessMs, "guessed")
-      : marked(refusal.window, declared, "known");
+      ? marked(window, nowMs + guessMs, "guessed")
+      : marked(window, declared, "known");
   }
   if (refusal.kind === "rate-limited")
     return marked(
@@ -320,6 +339,5 @@ export const markOf = (
       "known",
     );
   if (refusal.kind === "signed-out") return marked(SIGNED_OUT, null, "known");
-  if (refusal.kind === "spend-limit") return marked(SPEND_LIMIT, null, "known");
   return null;
 };

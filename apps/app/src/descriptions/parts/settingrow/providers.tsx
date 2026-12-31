@@ -1,10 +1,14 @@
 import { Select } from "../../../kit/select";
+import { routeSummary } from "../../../kit/provider-picker";
 import { ReviewerPick } from "../../../kit/reviewer-pick";
 import { useState, type ReactNode } from "react";
 import {
   decodeWith,
   list,
   providerChoice,
+  MODEL_FAMILIES,
+  ModelId,
+  readModelFamilies,
   REVIEWER_CHOICE,
   type SettingId,
   MODEL_DEFAULTS,
@@ -26,6 +30,7 @@ import type { DeclaredState } from "../../../settings/use-declared";
 import { isHere, shown, shownItems } from "../../../settings/edits";
 import type { GardenRowAt } from "../../../settings/row-at";
 import type { MachinePicks } from "../../../settings/machine-picks";
+import { ModelFamilies } from "../../../settings/model-families";
 import { Note } from "../../../settings/note";
 import { FIELD } from "../../../kit/field";
 
@@ -58,10 +63,12 @@ const saveChoice = async (
     : { tone: "info" as const, words: "Nothing was changed." };
 };
 
-const choiceWords = (value: Json) => {
+const choiceWords = (value: Json, catalogs: readonly ModelOptions[]) => {
   if (value === null) return "No reviewer";
   const read = decodeWith(providerChoice, value);
-  if (read.kind === "refused") return JSON.stringify(value);
+  if (read.kind === "refused") return "Choice unavailable";
+  if ("routes" in read.value)
+    return routeSummary(catalogs, read.value.routes, (id) => id);
   const { model, effort, lock } = read.value;
   const credential = lock?.account.credential;
   return [
@@ -155,7 +162,31 @@ function Matches({ listed, state, at, options, own, machine }: EditorProps) {
     />
   );
 }
+function Families({
+  options,
+  elsewhere,
+  listed,
+  own,
+  above,
+  at,
+  state,
+}: EditorProps) {
+  const presses = usePresses();
+  const home = at.marks === "home";
+  const read = readModelFamilies(home ? own : above);
+  if (read.kind === "refused") return <p role="alert">{read.why}</p>;
+  return (
+    <ModelFamilies
+      catalogs={[options, ...elsewhere]}
+      rows={read.value}
+      editable={home}
+      mint={() => ModelId.spelled(presses.ids.mint())}
+      write={(rows) => saveChoice(state, listed.setting, rows)}
+    />
+  );
+}
 const editors = new Map<SettingId, Editor>([
+  [MODEL_FAMILIES, Families],
   [REVIEWER_CHOICE, Reviewer],
   [MODEL_DEFAULTS, Defaults],
   [MODEL_MATCHES, Matches],
@@ -203,11 +234,12 @@ export function ProviderSetting(props: Props) {
       {at.drawn.kind === "held" &&
         (setting.id === REVIEWER_CHOICE || !options) && (
           <div className="break-words text-meta text-muted">
-            <div>Current · {choiceWords(setting.value)}</div>
+            <div>Current · {choiceWords(setting.value, catalogs)}</div>
             <div>
               Proposed ·{" "}
               {choiceWords(
                 shown(listed, state.edits.get(setting.id), at.here).value,
+                catalogs,
               )}
             </div>
           </div>

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { chooseOption } from "../../test-support/select";
+import { chooseOption, optionsIn } from "../../test-support/select";
 import "../../test-support/dom";
 import { afterEach, expect, test } from "bun:test";
 import {
@@ -19,6 +19,7 @@ import {
   separateFrom,
   type ModelOptions,
   type ProviderChoice,
+  firstModel,
   AWAITS_A_CHOICE,
   type MapCard,
 } from "../../../../packages/protocol/src/index";
@@ -69,9 +70,12 @@ const opts: ModelOptions = {
   providers: {
     defaults: { model: opus, effort: high, lock: null },
     personal: null,
-    connections: [
+    catalog: [
       {
-        account: own,
+        ...own,
+        id: providerId("mac", { account: own, instance: null }),
+        reason: null,
+        until: null,
         billing: "subscription",
         offers: models,
         lockable: true,
@@ -79,7 +83,10 @@ const opts: ModelOptions = {
         defaultAllowed: true,
       },
       {
-        account: key,
+        ...key,
+        id: providerId("mac", lock),
+        reason: null,
+        until: null,
         billing: "key",
         offers: models,
         lockable: true,
@@ -89,6 +96,13 @@ const opts: ModelOptions = {
     ],
 
     source: "role",
+    families: [
+      {
+        id: ModelId.spelled("writers"),
+        name: "Writing",
+        members: ["claude-opus-*", "claude-sonnet-4-6"],
+      },
+    ],
     matches: [],
     keys: [
       {
@@ -104,12 +118,6 @@ const opts: ModelOptions = {
   temporary: false,
   issue: null,
   next: { ...own, model: models[0]!.id, effort: high },
-  available: [own, key].map((account) => ({
-    account,
-    until: null,
-    reason: null,
-    models: models.map((m) => m.id),
-  })),
 };
 const open = (value: ProviderChoice | null = null, options = opts) => {
   const writes: (ProviderChoice | null)[] = [];
@@ -135,31 +143,143 @@ const open = (value: ProviderChoice | null = null, options = opts) => {
     },
   };
 };
-test("a model choice follows available providers and never freezes the account list", async () => {
+const main = opts.providers.catalog[0]!.id;
+const meteredId = opts.providers.catalog[1]!.id;
+const family = ModelId.spelled("writers");
+const route = (model: ModelId, provider = main) => ({
+  model,
+  provider,
+  effort: high,
+  family: model === family,
+  nearest: false,
+});
+test("choose a family once and put two other routes on either side of a different provider", async () => {
   const { view, writes, press } = open();
-  expect(view.queryByText("Try next")).toBeNull();
-  await press(/Claude Sonnet 4.6/);
-  expect(writes).toEqual([{ model: sonnet, effort: high, lock: null }]);
-});
-test("resetting the personal model keeps a deliberate lock even if it matches the default today", async () => {
-  const { writes, press } = open({ model: sonnet, effort: high, lock });
-  await press(/Use default/);
-  expect(writes).toEqual([{ model: null, effort: null, lock }]);
-});
-test("only explicitly locking a provider persists it and shows the endpoint", async () => {
-  const { press, writes, view } = open();
-  await press(/Subscriptions first/);
+  await press("Writing");
+  await press(/^Claude Code · Subscription/);
+  expect(writes.at(-1)).toEqual({ routes: [route(family)] });
+  await press("Add route");
+  await press(/^Claude Sonnet 4.6/);
   await press(/EU West/);
-  expect(view.getByText(/eu.example.com/)).toBeTruthy();
-  expect(writes).toEqual([{ model: null, effort: null, lock }]);
+  await press("Add route");
+  await press(/^Claude Opus 5.6/);
+  await press(/^Claude Code · Subscription/);
+  await press("Move route 3 up");
+  expect(writes.at(-1)).toMatchObject({
+    routes: [
+      { model: family, provider: main },
+      { model: opus, provider: main },
+      { model: sonnet, provider: meteredId },
+    ],
+  });
+  await press("Move route 2 down");
+  await press("Remove route 3");
+  await press(/^Route 2 /);
+  await press("high");
+  await act(
+    async () =>
+      void fireEvent.click(
+        view.getByRole("switch", { name: "Use nearest supported effort" }),
+      ),
+  );
+  expect(writes.at(-1)).toEqual({
+    routes: [route(family), { ...route(sonnet, meteredId), nearest: true }],
+  });
+  await press("Use default · Claude Opus 5.6");
+  expect(writes.at(-1)).toBeNull();
+});
+
+test("the preview shows actual effort and availability in configured order, not billing order", () => {
+  const { view } = open(
+    {
+      routes: [
+        {
+          ...route(family, meteredId),
+          nearest: true,
+          effort: Effort.spelled("xhigh"),
+        },
+        route(sonnet),
+      ],
+    },
+    {
+      ...opts,
+      providers: {
+        ...opts.providers,
+        catalog: opts.providers.catalog.map((r, i) =>
+          i ? { ...r, reason: "Provider limit" } : r,
+        ),
+      },
+    },
+  );
+  const routes = within(
+    view.getByRole("list", { name: "Routes in order" }),
+  ).getAllByRole("listitem");
+  expect(routes).toHaveLength(3);
+  expect(routes[0]?.textContent).toMatch(
+    /Claude Opus 5.6.*high.*EU West.*Metered.*Provider limit/,
+  );
+  expect(routes[2]?.textContent).toMatch(
+    /Claude Sonnet 4.6.*high.*Subscription.*Available/,
+  );
+  expect(view.getByRole("status").textContent).toContain(
+    "Next turn via Claude Code",
+  );
+});
+test("choosing a provider first uses only its permitted program default", async () => {
+  const { view, writes, press } = open(null, {
+    ...opts,
+    providers: {
+      ...opts.providers,
+      defaults: { model: null, effort: null, lock: null },
+      catalog: opts.providers.catalog.map((p, i) => ({
+        ...p,
+        offers: [],
+        defaultAllowed: i === 0,
+      })),
+    },
+  });
+  await press(/^Provider/);
+  expect(
+    (view.getByRole("button", { name: /EU West/ }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  await press(/^Claude Code · Subscription/);
+  expect(writes).toEqual([
+    {
+      routes: [
+        {
+          provider: main,
+          model: null,
+          effort: null,
+          family: false,
+          nearest: false,
+        },
+      ],
+    },
+  ]);
+  expect(
+    view.queryByRole("switch", { name: "Use nearest supported effort" }),
+  ).toBeNull();
+});
+test("a single provider choice stays exact and can be cleared as a whole", async () => {
+  const { writes, press, view } = open({ routes: [route(sonnet, meteredId)] });
+  expect(view.getByText(/Next turn via EU West/)).toBeTruthy();
+  expect(view.getByText(/No fallback/)).toBeTruthy();
+  expect(view.container.textContent).not.toContain(meteredId);
+  expect(view.container.textContent).not.toMatch(/account|connection/i);
+  await press(/Use default/);
+  expect(writes).toEqual([null]);
 });
 test("a metered key takes over automatically when the first subscription is limited", () => {
   const { view } = open(null, {
     ...opts,
     next: { ...key, model: models[0]!.id, effort: high },
-    available: opts.available.map((one, i) =>
-      i ? one : { ...one, reason: "Account limit" },
-    ),
+    providers: {
+      ...opts.providers,
+      catalog: opts.providers.catalog.map((one, i) =>
+        i ? one : { ...one, reason: "Provider limit" },
+      ),
+    },
   });
   expect(view.getByText(/Next turn via EU West/)).toBeTruthy();
 });
@@ -171,7 +291,7 @@ import {
   type ModelMatch,
 } from "../../../../packages/protocol/src/index";
 
-test("setting one role default does not copy a garden provider or change its model", async () => {
+test("setting a role route keeps the selected provider and leaves its garden unchanged", async () => {
   const defaults: ModelDefault[][] = [];
   const view = render(
     <ModelDefaults
@@ -202,20 +322,27 @@ test("setting one role default does not copy a garden provider or change its mod
       { role: null, lock, model: sonnet, effort: high },
       {
         role: RoleId.spelled("builder"),
-        model: opus,
-        effort: high,
-        lock: null,
+        routes: [route(opus, meteredId)],
       },
     ],
   ]);
 });
 
-test("a manual model match records the provider id, offer and catalog evidence", async () => {
+test("a manual model match offers only exact releases and records the provider id, offer and catalog evidence", async () => {
   const writes: ModelMatch[][] = [];
+  const pending = { ...models[0]!, id: ModelId.spelled("opus-prod") };
   const view = render(
     <ModelMatches
       machine={null}
-      options={opts}
+      options={{
+        ...opts,
+        providers: {
+          ...opts.providers,
+          catalog: [
+            { ...opts.providers.catalog[0]!, offers: [pending, ...models] },
+          ],
+        },
+      }}
       own={[]}
       held={false}
       write={async (rows) => {
@@ -228,12 +355,15 @@ test("a manual model match records the provider id, offer and catalog evidence",
   );
   fireEvent.click(view.getByRole("button", { name: /Review|Change a match/ }));
   expect(view.getByRole("button", { name: /Ask a Tendy/ })).toBeTruthy();
+  expect(
+    await optionsIn(view.getByRole("combobox", { name: "Matches" })),
+  ).toEqual(["Claude Opus 5.6 · claude-opus-5-6"]);
   await act(async () => {
     fireEvent.click(view.getByRole("button", { name: "Keep separate" }));
   });
   expect(writes[0]?.[0]).toMatchObject({
     program,
-    id: models[0]!.id,
+    id: pending.id,
     model: null,
     evidence: expect.any(String),
   });
@@ -246,12 +376,14 @@ test("a new decision on a gateway model replaces the one saved before its provid
     id: ModelId.spelled("litellm/opus-prod"),
     route: "litellm",
   };
-  const connection = {
-    ...opts.providers.connections[0]!,
-    account: {
-      program: pi,
-      credential: { kind: "tag" as const, name: "signin.litellm" },
-    },
+  const signIn = {
+    program: pi,
+    credential: { kind: "tag" as const, name: "signin.litellm" },
+  };
+  const provider = {
+    ...opts.providers.catalog[0]!,
+    ...signIn,
+    id: providerId(opts.machine, { account: signIn, instance: null }),
     offers: [gateway],
   };
   const before: ModelMatch = {
@@ -272,7 +404,7 @@ test("a new decision on a gateway model replaces the one saved before its provid
         ...opts,
         providers: {
           ...opts.providers,
-          connections: [connection],
+          catalog: [provider],
           matches: [before],
         },
       }}
@@ -294,18 +426,11 @@ test("a new decision on a gateway model replaces the one saved before its provid
   const [rules] = writes;
   expect(rules).toEqual([{ ...before, model: null }]);
   const runs = (model: ModelId) =>
-    exactOffer(
-      pi,
-      [gateway],
-      model,
-      null,
-      rules,
-      providerId(opts.machine, connection),
-    )?.id ?? null;
+    exactOffer(pi, [gateway], model, null, rules, provider.id)?.id ?? null;
   expect([runs(opus), runs(gateway.id)]).toEqual([null, gateway.id]);
 });
 
-test("Use garden on a role resets only the model, and a provider-only default stays visible", async () => {
+test("Use garden clears the entire personal route and follows the garden", async () => {
   const writes: ModelDefault[][] = [];
   const role = RoleId.spelled("builder");
   const view = render(
@@ -317,7 +442,7 @@ test("Use garden on a role resets only the model, and a provider-only default st
       name="Home"
       home
       held={false}
-      own={[{ role, model: sonnet, effort: high, lock }]}
+      own={[{ role, model: opus, effort: high, lock }]}
       write={async (rows) => {
         writes.push([...rows]);
         return null;
@@ -328,8 +453,58 @@ test("Use garden on a role resets only the model, and a provider-only default st
   await act(async () => {
     fireEvent.click(view.getByRole("button", { name: "Use garden" }));
   });
-  expect(writes).toEqual([[{ role, model: null, effort: null, lock }]]);
+  expect(writes).toEqual([[]]);
 });
+test("editing a role keeps its backups and resetting restores the garden's family and effort policy", async () => {
+  const role = RoleId.spelled("builder");
+  const garden = { role: null, routes: [{ ...route(family), nearest: true }] };
+  const builder = { role, routes: [route(opus, meteredId), route(sonnet)] };
+  const writes: ModelDefault[][] = [];
+  const view = render(
+    <ModelDefaults
+      options={opts}
+      roles={[{ value: role, label: "Builder" }]}
+      name="Home"
+      home
+      machine={null}
+      elsewhere={[]}
+      held={false}
+      own={[garden, builder]}
+      write={async (rows) => {
+        writes.push([...rows]);
+        return null;
+      }}
+    />,
+    { wrapper: Timed },
+  );
+  const press = (name: string | RegExp) =>
+    act(async () => {
+      fireEvent.click(view.getByRole("button", { name }));
+    });
+  await press("Change model for Builder");
+  await press("Default");
+  expect(writes.at(-1)).toEqual([
+    garden,
+    {
+      role,
+      routes: [{ ...route(opus, meteredId), effort: null }, route(sonnet)],
+    },
+  ]);
+  await press(/^Use default · Writing/);
+  expect(writes.at(-1)).toEqual([garden]);
+  expect(
+    view.getByRole("switch", {
+      name: "Use nearest supported effort",
+      checked: true,
+    }),
+  ).toBeTruthy();
+  await press("Default");
+  expect(writes.at(-1)).toEqual([
+    garden,
+    { role, routes: [{ ...route(family), nearest: true, effort: null }] },
+  ]);
+});
+
 test("a child preset editor keeps the inherited lock when choosing a model", async () => {
   const view = render(
     <ModelDefaults
@@ -369,12 +544,11 @@ test("while work waits after an update every model can be chosen, and choosing o
   expect(sonnet46.hasAttribute("disabled")).toBe(false);
   expect(view.container.textContent).not.toContain("Choose a new provider");
   await press(/Claude Sonnet 4.6/);
-  expect(writes).toEqual([
-    expect.objectContaining({ model: sonnet, lock: null }),
-  ]);
+  await press(/^Claude Code · Subscription/);
+  expect(writes).toEqual([{ routes: [{ ...route(sonnet), effort: null }] }]);
 });
 
-test("a default left waiting by an update says so, and Subscriptions first settles it", async () => {
+test("a default left waiting by an update says so, and Program default settles it", async () => {
   const writes: ModelDefault[][] = [];
   const view = render(
     <ModelDefaults
@@ -399,7 +573,7 @@ test("a default left waiting by an update says so, and Subscriptions first settl
   fireEvent.click(view.getByRole("button", { name: "Change model for Home" }));
   fireEvent.click(view.getByRole("button", { name: /^Provider/ }));
   await act(async () => {
-    fireEvent.click(view.getByRole("button", { name: /Subscriptions first/ }));
+    fireEvent.click(view.getByRole("button", { name: /Program default/ }));
   });
   expect(writes).toEqual([
     [{ role: null, model: null, effort: null, lock: null }],
@@ -436,30 +610,31 @@ test("a release a locked key lists in one region can be chosen, and an older sav
     ...models[0]!,
     id: ModelId.spelled("gateway/anthropic/us/claude-opus-5-6"),
   };
-  const [subscription, metered] = opts.providers.connections;
+  const [subscription, metered] = opts.providers.catalog;
   const options: ModelOptions = {
     ...opts,
     providers: {
       ...opts.providers,
       defaults: { model: null, effort: null, lock: null },
-      connections: [subscription!, { ...metered!, offers: [regional] }],
+      catalog: [subscription!, { ...metered!, offers: [regional] }],
     },
-    available: [
-      opts.available[0]!,
-      { ...opts.available[1]!, models: [regional.id] },
-    ],
   };
   const { view, writes } = open({ model: null, effort: null, lock }, options);
+  expect(view.getByRole("button", { name: "Writing" })).toBeTruthy();
   const row = view
     .getAllByRole("button", { name: /Claude Opus 5.6/ })
     .find((one) => !one.textContent?.includes("US"))!;
   expect(row.hasAttribute("disabled")).toBe(false);
-  fireEvent.click(row);
-  expect(writes).toEqual([{ model: opus, effort: null, lock }]);
+  await act(async () => {
+    fireEvent.click(row);
+  });
+  expect(writes).toEqual([
+    { routes: [{ ...route(opus, meteredId), effort: null }] },
+  ]);
   cleanup();
   const older = open(
     {
-      model: separateFrom(providerId(opts.machine, subscription!), models[0]!),
+      model: separateFrom(subscription!.id, models[0]!),
       effort: null,
       lock: null,
     },
@@ -472,7 +647,7 @@ test("a release a locked key lists in one region can be chosen, and an older sav
   ).toBe("true");
 });
 
-test("Subscriptions first at Home is saved as a choice even when Home had none", async () => {
+test("Program default at Home is saved as a choice even when Home had none", async () => {
   const writes: ModelDefault[][] = [];
   const view = render(
     <ModelDefaults
@@ -493,7 +668,7 @@ test("Subscriptions first at Home is saved as a choice even when Home had none",
   );
   fireEvent.click(view.getByRole("button", { name: "Change model for Home" }));
   fireEvent.click(view.getByRole("button", { name: /^Provider/ }));
-  fireEvent.click(view.getByRole("button", { name: /Subscriptions first/ }));
+  fireEvent.click(view.getByRole("button", { name: /Program default/ }));
   await act(async () => {});
   expect(writes).toEqual([
     [{ role: null, model: null, effort: null, lock: null }],
@@ -540,15 +715,15 @@ test("a program default saved as a model is named as the program's default", () 
     id: ModelId.spelled("default"),
     preferred: true,
   };
-  const [subscription] = opts.providers.connections;
+  const [subscription] = opts.providers.catalog;
   const options = {
     ...opts,
     providers: {
       ...opts.providers,
-      connections: [{ ...subscription!, offers: [listed] }],
+      catalog: [{ ...subscription!, offers: [listed] }],
     },
   };
-  const saved = separateFrom(providerId(opts.machine, subscription!), listed);
+  const saved = separateFrom(subscription!.id, listed);
   expect(modelName(options, saved)).toBeNull();
   const { container } = render(
     <ModelDefaults
@@ -579,10 +754,11 @@ test("while work waits the picker never says it will run, and an empty choice in
   const says = "Work waits until you choose a model";
   expect(conversation.view.getByRole("status").textContent).toContain(says);
   await conversation.press(/^Provider/);
-  await conversation.press(/Subscriptions first/);
+  await conversation.press(/Program default/);
   expect(conversation.view.getByRole("status").textContent).toContain(says);
   expect(conversation.writes).toEqual([]);
   await conversation.press(/Claude Sonnet 4.6/);
+  await conversation.press(/^Claude Code · Subscription/);
   expect(conversation.view.getByRole("status").textContent).toContain(
     "Next turn via Claude Code",
   );
@@ -604,7 +780,7 @@ test("while work waits the picker never says it will run, and an empty choice in
   fireEvent.click(view.getByRole("button", { name: "Change model for Home" }));
   expect(view.getByRole("status").textContent).toContain(says);
   fireEvent.click(view.getByRole("button", { name: /^Provider/ }));
-  fireEvent.click(view.getByRole("button", { name: /Subscriptions first/ }));
+  fireEvent.click(view.getByRole("button", { name: /Program default/ }));
   expect(view.getByRole("status").textContent).toContain(
     "Next turn via Claude Code",
   );
@@ -652,7 +828,7 @@ test("in settings Use default says work will wait exactly where saving it leaves
     return [says, writes];
   };
   const waits = "Work waits until you choose a model";
-  const runs = "Next turn via Claude Code";
+  const runs = "Next turn via Claude Code · Program default · Default effort";
   expect([
     await afterUseDefault([{ ...chosen, role: null }], "Willow", false),
     await afterUseDefault([{ ...chosen, role: null }], "Willow", true),
@@ -673,7 +849,7 @@ test("in settings Use default says work will wait exactly where saving it leaves
   ]);
 });
 
-test("a garden set to Subscriptions first while Home waits says its work will run", () => {
+test("a garden set to Program default while Home waits says its work will run", () => {
   const view = render(
     <ModelDefaults
       options={waitingAtHome}
@@ -725,10 +901,11 @@ test("each press applies at once, stays open for the next one, and goes back wit
       .getAllByRole("button", { pressed: true })
       .map((one) => one.textContent);
   await press(/Claude Sonnet 4.6/);
+  await press(/^Claude Code · Subscription/);
   await press("Default");
   expect(writes).toEqual([
-    { model: sonnet, effort: high, lock: null },
-    { model: sonnet, effort: null, lock: null },
+    { routes: [route(sonnet)] },
+    { routes: [{ ...route(sonnet), effort: null }] },
   ]);
   const before = shown();
   refuse = true;
@@ -744,8 +921,9 @@ test("going back to the first model before the page heard of the second is saved
     opts,
   );
   await press(/Sonnet 4.6/);
+  await press(/^Claude Code · Subscription/);
   await press(/^Claude Opus 5.6/);
-  expect(writes.map((one) => one?.model)).toEqual([sonnet, opus]);
+  expect(writes.map((one) => one && firstModel(one))).toEqual([sonnet, opus]);
 });
 
 test("a role's first choice keeps its picker open as it was", async () => {
@@ -805,6 +983,12 @@ test("the reviewer's picker goes back with the reason when its choice is refused
   await act(async () => {
     fireEvent.click(menu.getByRole("button", { name: /Sonnet 4.6/ }));
   });
+  await act(
+    async () =>
+      void fireEvent.click(
+        menu.getByRole("button", { name: /^Claude Code · Subscription/ }),
+      ),
+  );
   expect(menu.getByRole("alert").textContent).toBe("Not from here");
   expect(
     menu
@@ -818,7 +1002,7 @@ test("the row that was pressed stays usable while its choice is saved, so the ke
   const view = render(
     <ProviderPicker
       options={opts}
-      value={null}
+      value={{ routes: [route(opus)] }}
       cleared={null}
       save={() => saving.promise}
     />,
@@ -853,6 +1037,7 @@ test("a press made while an earlier choice is saving is saved after it, with bot
       fireEvent.click(view.getByRole("button", { name }));
     });
   await press(/Sonnet 4.6/);
+  await press(/^Claude Code · Subscription/);
   await press(/^Provider/);
   await press(/EU West/);
   expect(writes).toHaveLength(1);
@@ -860,7 +1045,7 @@ test("a press made while an earlier choice is saving is saved after it, with bot
     "EU West",
   );
   await act(async () => first.resolve(null));
-  expect(writes.at(-1)).toMatchObject({ model: sonnet, lock });
+  expect(writes.at(-1)).toMatchObject({ routes: [route(sonnet, meteredId)] });
   expect(writes).toHaveLength(2);
 });
 
@@ -870,6 +1055,6 @@ test("pressing the provider setting a garden already has saves nothing", async (
     waitingAtHome,
   );
   await press(/^Provider/);
-  await press(/Subscriptions first/);
+  await press(/Program default/);
   expect(writes).toEqual([]);
 });

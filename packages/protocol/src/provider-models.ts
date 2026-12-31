@@ -1,6 +1,7 @@
 import {
   decodeWith,
   list,
+  refined,
   nullable,
   sameJson,
   text,
@@ -16,13 +17,17 @@ import {
 import { message, type MessageOf } from "./message";
 import type {
   ModelOffer,
+  ModelRoute,
+  PickedCredential,
+  ProviderLock,
   MapCard,
   ProviderChoice,
   ModelDefault,
 } from "./picks";
-import type { ProviderConnection } from "./model-choice";
+import type { ModelProvider } from "./model-choice";
 import { markOf } from "./marked";
 import { namesARegion, regionless } from "./served-by";
+import { resolveEffort } from "./model-match";
 
 export const providerId = (
   machine: string,
@@ -203,6 +208,14 @@ export type ProviderListing = {
   readonly provider?: string;
   readonly models: readonly ModelOffer[];
 };
+export const providerListings = (
+  providers: readonly ModelProvider[],
+): readonly ProviderListing[] =>
+  providers.map(({ program, id, offers }) => ({
+    program,
+    provider: id,
+    models: offers,
+  }));
 export const namesProgramDefault = (
   listings: readonly ProviderListing[],
   model: ModelId,
@@ -308,37 +321,227 @@ export function exactOffer(
   );
 }
 
-export function connectionOffer(
-  connection: ProviderConnection,
-  machine: string,
-  pick: ProviderChoice,
-  matches: readonly ModelMatch[],
-): { model: ModelId | null; effort: Effort | null } | null {
-  const id = providerId(machine, connection);
-  if (
-    pick.lock &&
-    (!connection.lockable || id !== providerId(pick.lock.machine, pick.lock))
-  )
+export const MODEL_FAMILIES = SettingId.spelled("models.families");
+export const modelFamily = refined(
+  message({ id: ModelId, name: text, members: list(text) }),
+  (row) => {
+    if (
+      !row.name.trim() ||
+      row.name !== row.name.trim() ||
+      row.name.length > 80
+    )
+      return "Name the family in 1 to 80 characters.";
+    if (!row.members.length) return "Add at least one model to the family.";
+    if (new Set(row.members).size !== row.members.length)
+      return "Choose each member once.";
+    for (const id of row.members) {
+      if (
+        id === "*" ||
+        id.split("*").length > 2 ||
+        ModelId.parse(id.replace("*", "1")).kind !== "id"
+      )
+        return "Choose a model ID or a pattern with one * and some fixed text.";
+    }
     return null;
-  if (!pick.model)
-    return connection.defaultAllowed ? { model: null, effort: null } : null;
-  const offered = exactOffer(
-    connection.account.program,
-    connection.offers,
-    pick.model,
-    pick.effort,
-    matches,
-    id,
+  },
+);
+export type ModelFamily = MessageOf<typeof modelFamily>;
+const modelFamilies = refined(list(modelFamily), (rows) =>
+  new Set(rows.map((r) => r.id)).size !== rows.length ||
+  new Set(rows.map((r) => r.name.toLowerCase())).size !== rows.length
+    ? "Choose a different name and ID for each family."
+    : null,
+);
+export const readModelFamilies = (value: Json) =>
+  decodeWith(modelFamilies, value);
+export const familyName = (families: readonly ModelFamily[], id: ModelId) =>
+  families.find((f) => f.id === id)?.name ?? "Missing family: " + id;
+export const chosenProvider = (choice: ProviderChoice) =>
+  "routes" in choice
+    ? choice.routes[0]!.provider
+    : choice.lock
+      ? providerId(choice.lock.machine, choice.lock)
+      : null;
+const collator = new Intl.Collator("en", { numeric: true });
+const latestMatching = (pattern: string, ids: readonly ModelId[]) => {
+  const [prefix, suffix] = pattern.split("*");
+  return ids
+    .filter(
+      (id) =>
+        !id.startsWith("separate.") &&
+        !id.startsWith("review.") &&
+        id.startsWith(prefix!) &&
+        id.endsWith(suffix!) &&
+        id.length >= pattern.length - 1,
+    )
+    .sort(
+      (a, b) =>
+        collator.compare(
+          b.replace(/-20\d{6}$/, ""),
+          a.replace(/-20\d{6}$/, ""),
+        ) ||
+        collator.compare(b, a) ||
+        (a === b ? 0 : a < b ? -1 : 1),
+    );
+};
+const familyIds = (identity: ModelId, offer: ModelOffer) => {
+  if (identity.startsWith("review.") || identity.startsWith("separate."))
+    return [identity];
+  const release = releaseServed(identity);
+  const listed = namesItsProvider(offer) ? offer.id : identity;
+  return listed === release ? [release] : [listed, release];
+};
+const memberIds = (member: string, ids: readonly ModelId[]) =>
+  member.includes("*")
+    ? latestMatching(member, ids)
+    : [ModelId.spelled(member)];
+export function familyRows(
+  rows: readonly ModelGroup[],
+  families: readonly ModelFamily[],
+): readonly ModelGroup[] {
+  if (!families.length) return [];
+  const listings = rows.flatMap((row) =>
+    row.offers.map((listing) => ({
+      listing,
+      identity: row.id,
+      names: familyIds(row.id, listing.offer),
+    })),
   );
-  return offered ? { model: offered.id, effort: pick.effort } : null;
+  const ids = [...new Set(listings.flatMap((l) => l.names))];
+  return families.map(({ id, name, members }) => {
+    const allowed = new Set(members.flatMap((m) => memberIds(m, ids)));
+    const offers = listings.flatMap(({ identity, names, listing }) =>
+      allowed.has(identity) || names.some((id) => allowed.has(id))
+        ? [listing]
+        : [],
+    );
+    return {
+      id,
+      name,
+      offers,
+      efforts: [...new Set(offers.flatMap(({ offer }) => offer.efforts))],
+    };
+  });
 }
 
-export const EMPTY_PROVIDER_CHOICE: ProviderChoice = {
+export const legacyLock = (pick: ProviderChoice | null) =>
+  pick && "lock" in pick ? pick.lock : null;
+export const firstModel = (choice: ProviderChoice) =>
+  "routes" in choice ? choice.routes[0]!.model : choice.model;
+export const hasModelChoice = (choice: ProviderChoice) =>
+  "routes" in choice || choice.model !== null;
+export const choiceOnly = (choice: ProviderChoice): ProviderChoice =>
+  "routes" in choice
+    ? { routes: choice.routes }
+    : { model: choice.model, effort: choice.effort, lock: choice.lock };
+
+type Request = Omit<ModelRoute, "provider"> & {
+  readonly provider: string | null;
+};
+function requests(choice: ProviderChoice): readonly Request[] {
+  return "routes" in choice
+    ? choice.routes
+    : [
+        {
+          provider: chosenProvider(choice),
+          model: choice.model,
+          effort: choice.effort,
+          nearest: false,
+          family: false,
+        },
+      ];
+}
+
+type OfferedBy<A extends PickedCredential> = Pick<
+  ModelProvider,
+  "id" | "program" | "instance" | "lockable" | "defaultAllowed" | "offers"
+> & { readonly credential: A };
+export function routeCandidates<A extends PickedCredential>(
+  providers: readonly OfferedBy<A>[],
+  choice: ProviderChoice,
+  matches: readonly ModelMatch[],
+  families: readonly ModelFamily[],
+) {
+  return requests(choice).flatMap((row, index) =>
+    providers.flatMap((c) => {
+      const provider = c.id;
+      if (row.provider !== null && (!c.lockable || row.provider !== provider))
+        return [];
+      const route = (model: ModelId | null, effort: Effort | null) => ({
+        index,
+        provider,
+        route: {
+          program: c.program,
+          credential: c.credential,
+          model,
+          effort,
+          ...(c.instance ? { instance: c.instance } : {}),
+        },
+      });
+      if (row.model === null)
+        return c.defaultAllowed ? [route(null, null)] : [];
+      const members = row.family
+        ? (families.find((f) => f.id === row.model)?.members ?? [])
+        : [row.model];
+      const ids = members.some((m) => m.includes("*"))
+        ? c.offers.flatMap((m) =>
+            familyIds(modelIdentity(c.program, m, matches, provider), m),
+          )
+        : [];
+      const seen = new Set<ModelId>();
+      return members.flatMap((member) => {
+        for (const id of memberIds(member, ids)) {
+          const exact = exactOffer(
+            c.program,
+            c.offers,
+            id,
+            row.effort,
+            matches,
+            provider,
+          );
+          const offered =
+            exact ??
+            (row.nearest
+              ? exactOffer(
+                  c.program,
+                  c.offers.filter((m) => m.efforts.length),
+                  id,
+                  null,
+                  matches,
+                  provider,
+                )
+              : null);
+          if (!offered) continue;
+          const effort = exact
+            ? row.effort
+            : resolveEffort(row.effort, offered);
+          if (row.effort && (!effort || !offered.efforts.includes(effort)))
+            continue;
+          if (seen.has(offered.id)) return [];
+          seen.add(offered.id);
+          return [route(offered.id, effort)];
+        }
+        return [];
+      });
+    }),
+  );
+}
+export function providerRoutes<A extends PickedCredential>(
+  providers: readonly OfferedBy<A>[],
+  choice: ProviderChoice,
+  matches: readonly ModelMatch[],
+  families: readonly ModelFamily[] = [],
+) {
+  return routeCandidates(providers, choice, matches, families).map(
+    (hit) => hit.route,
+  );
+}
+export const EMPTY_PROVIDER_CHOICE = {
   model: null,
   effort: null,
   lock: null,
 };
-export const AWAITS_A_CHOICE: ProviderChoice = {
+export const AWAITS_A_CHOICE = {
   model: null,
   effort: null,
   lock: {
@@ -349,16 +552,21 @@ export const AWAITS_A_CHOICE: ProviderChoice = {
       credential: { kind: "own" },
     },
   },
-};
+} satisfies ProviderChoice;
 
 export const awaitsAChoice = (choice: ProviderChoice | null): boolean =>
-  choice !== null && choice.model === null && standsIn(choice.lock);
+  choice !== null &&
+  "model" in choice &&
+  choice.model === null &&
+  standsIn(choice.lock);
 
-const standsIn = (lock: ProviderChoice["lock"]): boolean =>
+const standsIn = (lock: ProviderLock | null): boolean =>
   sameJson(lock, AWAITS_A_CHOICE.lock);
 
 const chosen = <C extends ProviderChoice>(choice: C, settled: boolean): C =>
-  standsIn(choice.lock) && (settled || choice.model !== null)
+  "lock" in choice &&
+  standsIn(choice.lock) &&
+  (settled || choice.model !== null)
     ? { ...choice, lock: null }
     : choice;
 
@@ -369,12 +577,14 @@ export const providerSelection = (
   own: ProviderChoice | null,
   base: ProviderChoice,
 ): ProviderChoice => {
-  const model = own?.model ?? base.model;
-  return withoutStandIn({
-    model,
-    effort: own?.model ? own.effort : base.effort,
-    lock: own?.lock ?? base.lock,
-  });
+  if (!own) return choiceOnly(base);
+  if ("routes" in own) return choiceOnly(own);
+  if ("routes" in base) {
+    if (!own.model && !own.lock) return choiceOnly(base);
+    return choiceOnly(own);
+  }
+  const { model, effort } = own.model ? own : base;
+  return withoutStandIn({ model, effort, lock: own.lock ?? base.lock });
 };
 
 export function providerDefaults(
@@ -399,10 +609,11 @@ export function providerDefaults(
     waits,
     personal: (own: ProviderChoice | null) => own && chosen(own, !waits),
     inherited: providerSelection(byRole, shared),
-    source: byRole?.model
-      ? ("role" as const)
-      : shared.model
-        ? ("garden" as const)
-        : ("home" as const),
+    source:
+      byRole && hasModelChoice(byRole)
+        ? ("role" as const)
+        : hasModelChoice(shared)
+          ? ("garden" as const)
+          : ("home" as const),
   };
 }

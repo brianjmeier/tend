@@ -845,6 +845,7 @@ const opening = async (
   const choices = models({
     providers: {
       machine: "local",
+      families: () => [],
       matches: () => [],
       entries: (_, accounts) => {
         const names = [
@@ -11599,6 +11600,75 @@ describe("the person starts a Tendy over", () => {
       "done",
       earlier,
       [["The shelf is up", { kind: "held", waitsFor: "this agent to start" }]],
+    ]);
+  });
+
+  test("a program that exits before naming its conversation leaves the earlier one to bring back", async () => {
+    let exit = false;
+    const { b, tendy, earlier } = await startedOver({
+      ...OPEN,
+      adapters: (program) =>
+        fakeAdapters(() => ({
+          ...program,
+          launch: async (plan, signal) => {
+            const launched = await program.launch(plan, signal);
+            if (!exit || launched.kind !== "running") return launched;
+            return {
+              kind: "running",
+              running: {
+                ...launched.running,
+                events: async function* () {
+                  yield { kind: "exited", code: 1 } as const;
+                },
+              },
+            };
+          },
+        })),
+    });
+    exit = true;
+    await b.roster.wake(tendy);
+    while (b.ran.live(tendy) !== null) await settle();
+    await parkedOn(b, tendy, "The shelf is up");
+    const back = await b.roster.bringBack(tendy, PERSON);
+    const waiting = await queuedOn(b, tendy);
+    await b.stop();
+    expect([kindOf(back), keptToken(b, tendy), waiting]).toEqual([
+      "done",
+      earlier,
+      [["The shelf is up", { kind: "held", waitsFor: "this agent to start" }]],
+    ]);
+  });
+
+  test("mail the program took before exiting closes the way back even if the program never named a conversation", async () => {
+    const setup = { ...OPEN };
+    const { b, tendy } = await startedOver(setup);
+    setup.names = false;
+    await b.roster.wake(tendy);
+    b.program.play([{ kind: "exit", code: 1 }]);
+    const delivered = await b.talks
+      .of(tendy)!
+      .deliver(fromTend("The shelf is up", "mail"));
+    while (b.ran.live(tendy) !== null) await settle();
+    const back = await b.roster.bringBack(tendy, PERSON);
+    const over = await b.roster.startOver(tendy, PERSON);
+    await b.stop();
+    expect([delivered.kind, kindOf(back), over]).toEqual([
+      "started",
+      "invalid",
+      doneAll({ startedOver: tendy, setAside: false }),
+    ]);
+  });
+
+  test("Tend's note about a failed start does not keep the earlier conversation from coming back", async () => {
+    const { b, tendy, earlier } = await startedOver(FAILS_AFTER_ONE);
+    await b.roster.goesOn(tendy);
+    const before = await lastKinds(b, tendy);
+    const back = await b.roster.bringBack(tendy, PERSON);
+    await b.stop();
+    expect([before, kindOf(back), keptToken(b, tendy)]).toEqual([
+      ["startedOver", "note"],
+      "done",
+      earlier,
     ]);
   });
 

@@ -13,6 +13,8 @@ import {
   Effort,
   ModelId,
   ProgramName,
+  providerId,
+  signInName,
   type Json,
   type ModelOffer,
   type Pickable,
@@ -179,13 +181,80 @@ describe("BannedModelsEditor", () => {
       { wrapper: Timed },
     );
     const page = within(document.body);
-    expect(page.getByText("on pi (Backup)")).toBeTruthy();
+    expect(page.getByText("on Pi · Backup")).toBeTruthy();
     fireEvent.click(page.getByRole("button", { name: /Add banned model/i }));
-    fireEvent.click(page.getByRole("radio", { name: "Account" }));
+    fireEvent.click(page.getByRole("radio", { name: "Provider" }));
     for (const name of ["Pi · Team", "Pi · Backup"])
       expect(page.getByRole("button", { name })).toBeTruthy();
   });
 
+  test("a sign-in discovered by the program can be selected directly from the provider catalog", async () => {
+    const options = optionsFor(PICKABLE);
+    const program = PI;
+    const credential = { kind: "tag" as const, name: signInName("litellm") };
+    const provider = {
+      program,
+      credential,
+      id: providerId(options.machine, {
+        account: { program, credential },
+        instance: null,
+      }),
+      instance: null,
+      billing: "managed" as const,
+      lockable: true,
+      defaultAllowed: true,
+      offers: [],
+      reason: null,
+      until: null,
+    };
+    const written: (readonly Json[])[] = [];
+    const view = render(
+      <BannedModelsEditor
+        items={[]}
+        picks={
+          new Map([
+            [
+              "local",
+              {
+                kind: "read",
+                pickable: PICKABLE,
+                readFor: new Map(),
+                options: {
+                  ...options,
+                  providers: { ...options.providers, catalog: [provider] },
+                },
+              },
+            ],
+          ])
+        }
+        readOnly={false}
+        write={async (next) => {
+          written.push(next);
+          return null;
+        }}
+      />,
+      { wrapper: Timed },
+    );
+    fireEvent.click(view.getByRole("button", { name: /Add banned model/i }));
+    fireEvent.change(view.getByRole("combobox", { name: "Model or pattern" }), {
+      target: { value: "example-1.0" },
+    });
+    fireEvent.click(view.getByRole("radio", { name: "Provider" }));
+    fireEvent.click(view.getByRole("button", { name: "Pi · LiteLLM" }));
+    expect(view.queryByRole("button", { name: /api-key/ })).toBeNull();
+    await act(
+      async () =>
+        void fireEvent.click(view.getByRole("button", { name: "Add ban" })),
+    );
+    expect(written).toEqual([
+      [
+        {
+          model: "example-1.0",
+          on: { kind: "provider", provider: provider.id },
+        },
+      ],
+    ]);
+  });
   test("removes an existing ban on click", async () => {
     const written: (readonly Json[])[] = [];
     render(

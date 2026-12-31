@@ -2,6 +2,11 @@ import {
   SETTINGS_TOPICS,
   isModelBanned,
   providerId,
+  choiceOnly,
+  firstModel,
+  hasModelChoice,
+  legacyLock,
+  type ModelFamily,
   modelIdentity,
   awaitsAChoice,
   placeWordsOf,
@@ -46,7 +51,6 @@ import {
   REST,
   type ModelBan,
   type ModelChoice,
-  type ModelAccount,
   sameJson,
   sameModelAccount,
   type Picked,
@@ -82,6 +86,8 @@ import { partKey } from "../runtime/stores";
 import type { Doc, PartKey, Writer } from "../state/index";
 import {
   accountOf,
+  storedAccount,
+  budgetWindow,
   endedBy,
   FIRST_GUESS_MS,
   freeAt,
@@ -98,6 +104,7 @@ import {
   type Free,
   type Ledger,
   type Mark,
+  type RetryHold,
   type Reset,
   type RunAccount,
   marksHolding,
@@ -137,6 +144,7 @@ export type ModelsOptions = {
       setups: readonly CredentialSetup[],
     ) => readonly ProviderEntry[];
     readonly defaults: (garden: TendyId) => readonly ModelDefault[];
+    readonly families: (garden: TendyId) => readonly ModelFamily[];
     readonly matches: (garden: TendyId) => readonly ModelMatch[];
   };
   readonly world: Pick<World, "clock" | "random">;
@@ -219,12 +227,12 @@ const pickedRoute = (picked: Picked): Route => ({
 });
 
 const AWAITS_A_CHOICE_WORDS =
-  "An update replaced your account order, so work waits until you choose a model. Choose one under Programs and models in Settings. At Home it covers every garden.";
+  "An update replaced your provider order, so work waits until you choose a model. Choose one under Programs and models in Settings. At Home it covers every garden.";
 
 export type Added = Exclude<Credential, { readonly kind: "own" }>;
 
 const missingAccountWords = (program: string, credential: Added): string =>
-  `this machine has no ${program} ${CREDENTIAL_WORDS[credential.kind]} named ${credential.name}: add it under ${SETTINGS_TOPICS.accounts} in this machine's settings`;
+  `this machine has no ${program} ${CREDENTIAL_WORDS[credential.kind]} named ${credential.name}: add it under ${SETTINGS_TOPICS.models} in this machine's settings`;
 
 export type TurnLimits = {
   answered(account: RunAccount): Promise<boolean>;
@@ -289,7 +297,6 @@ export type Models = {
     role: RoleId | null,
   ): {
     readonly providers: ProviderView;
-    readonly available: readonly ModelAccount[];
     readonly next: Picked | null;
   };
   pin(tendy: TendyId, role: RoleId, on: PinnedOn, by: Hand): Promise<Answer>;
@@ -591,13 +598,11 @@ export const models = (options: ModelsOptions): Models => {
     const state = kept(tendy);
     return state.turn ?? state.pin;
   };
-  const failedThisTurn = new Map<TendyId, readonly Mark[]>();
+  const failedThisTurn = new Map<TendyId, readonly RetryHold[]>();
   const ledger = (tendy?: TendyId | null): Ledger => ({
     at: now(),
-    marks:
-      tendy && failedThisTurn.has(tendy)
-        ? [...marks(), ...failedThisTurn.get(tendy)!]
-        : marks(),
+    marks: marks(),
+    retries: tendy ? failedThisTurn.get(tendy) : undefined,
   });
 
   const setups = (from: Doc = doc()): readonly CredentialSetup[] => {
@@ -641,12 +646,15 @@ export const models = (options: ModelsOptions): Models => {
     );
   };
   const banRefusal = (garden: TendyId, picked: Picked): Refusal | null => {
-    const offers =
-      port
-        .entries(garden, setups())
-        .find((entry) => sameModelAccount(entry.account, picked))?.catalog ??
-      [];
-    const hit = banOn(garden)(pickedRoute(picked), offers);
+    const entry = port
+      .entries(garden, setups())
+      .find((one) => sameModelAccount(one.account, picked));
+    const offers = entry?.catalog ?? [];
+    const provider = providerId(port.machine, {
+      account: picked,
+      instance: entry?.instance ?? null,
+    });
+    const hit = banOn(garden)({ ...pickedRoute(picked), provider }, offers);
     if (hit === null) return null;
     const where =
       hit.on.kind === "everywhere" ? "" : ` (${banScopeWords(hit.on)})`;
@@ -706,7 +714,7 @@ export const models = (options: ModelsOptions): Models => {
     if (!has(account))
       return {
         kind: "denied" as const,
-        why: "This account is no longer available.",
+        why: "This provider is no longer available.",
       };
     const why =
       role === null ? null : toolsRefusal(garden, role, account.program);
@@ -729,11 +737,10 @@ export const models = (options: ModelsOptions): Models => {
         : prefs;
     const matches = port.matches(garden);
     const needsReviewer = role === SAFETY_REVIEWER && !defaults.length;
-    const personal =
-      pin?.kind === "choice"
-        ? { model: pin.model, effort: pin.effort, lock: pin.lock }
-        : null;
+    const personal = pin?.kind === "choice" ? choiceOnly(pin) : null;
+    const families = port.families(garden);
     const plan = resolveProviders({
+      families,
       machine: port.machine,
       role,
       defaults,
@@ -750,6 +757,16 @@ export const models = (options: ModelsOptions): Models => {
     return { ...plan, matches };
   };
   const unavailable = (plan: ProviderPlan, role: RoleId | null) => {
+    if ("routes" in plan.pick) {
+      const missing = plan.pick.routes.find(
+        (r) => r.family && !plan.families.some((f) => f.id === r.model),
+      );
+      return missing
+        ? "The model family " +
+            missing.model +
+            " is missing. No configured route can run here."
+        : "No configured route can run here. Check its provider, model and effort under Programs and models.";
+    }
     const pick =
       [plan.pick.model, plan.pick.effort].filter(Boolean).join(" · ") ||
       "the default model";
@@ -769,7 +786,7 @@ export const models = (options: ModelsOptions): Models => {
       lockedOn !== port.machine &&
       role !== SAFETY_REVIEWER
     )
-      return `This work is locked to a provider on ${placeWordsOf(lockedOn)}, and this Tendy runs on ${words.here()}. No other provider will be used. ${plan.personal?.lock ? "Change it in this Tendy's model picker" : "Change it under Programs and models in Settings"}.`;
+      return `This work is locked to a provider on ${placeWordsOf(lockedOn)}, and this Tendy runs on ${words.here()}. No other provider will be used. ${legacyLock(plan.personal) ? "Change it in this Tendy's model picker" : "Change it under Programs and models in Settings"}.`;
     if (plan.pick.lock)
       return role === SAFETY_REVIEWER
         ? `The locked provider cannot run ${pick} on this machine. No other provider will be used. Choose a provider and model for the reviewer under Safety and permissions in Settings, or connect or turn on a provider for this machine under Programs and models in Settings.`
@@ -781,26 +798,23 @@ export const models = (options: ModelsOptions): Models => {
     role: RoleId | null,
     tendy?: TendyId,
   ): Spawn => {
-    if (!plan.providers.length && !plan.pick.lock && !plan.pick.model)
+    if (
+      !plan.providers.length &&
+      !legacyLock(plan.pick) &&
+      !hasModelChoice(plan.pick)
+    )
       return {
         kind: "refused",
         refusal: refusal("invalid", NO_PROGRAM_CHOSEN),
       };
     const now = ledger(tendy);
-    const first = plan.routes.find((r) => isFree(now, accountOf(r)));
+    const first = plan.routes.find((r) => isFree(now, r));
     return first
       ? { kind: "route", route: first }
       : {
           kind: "refused",
           refusal: refusal("denied", unavailable(plan, role)),
         };
-  };
-  const allowedChoice = (tendy: TendyId) => {
-    const state = kept(tendy);
-    const original = state.over ? state.over.pin : state.pin;
-    return original?.by.kind === "person" && original.on.kind === "choice"
-      ? original.on
-      : null;
   };
   const planOf = (tendy: TendyId, role: RoleId) =>
     planFor(gardenOf(tendy), role, activePin(tendy)?.on ?? null);
@@ -818,30 +832,29 @@ export const models = (options: ModelsOptions): Models => {
     const pin = tendy === null ? null : activePin(tendy);
     const plan = planFor(garden, role, pin?.on ?? null);
     const now = ledger(tendy);
-    const next = plan.routes.find((r) => isFree(now, accountOf(r)));
+    const next = plan.routes.find((r) => isFree(now, r));
     return {
       providers: {
-        connections: plan.connections,
+        catalog: plan.providers.map(({ why, ...provider }) => ({
+          ...provider,
+          reason:
+            why ??
+            (isFree(now, provider)
+              ? null
+              : marksHolding(now.marks, provider).some(
+                    (m) => m.window === SIGNED_OUT,
+                  )
+                ? "Signed out"
+                : "Provider limit"),
+          until: isFree(now, provider) ? null : knownEnd(freeAt(now, provider)),
+        })),
+        families: plan.families,
         personal: plan.personal,
         defaults: plan.inherited,
         source: plan.source,
         matches: plan.matches,
         keys: publicKeys(setups()),
       },
-      available: plan.providers.map(({ account, offers, why }) => ({
-        account,
-        models: offers.map((m) => m.id),
-        reason:
-          why ??
-          (isFree(now, account)
-            ? null
-            : marksHolding(now.marks, account).some(
-                  (m) => m.window === SIGNED_OUT,
-                )
-              ? "Signed out"
-              : "Account limit"),
-        until: isFree(now, account) ? null : knownEnd(freeAt(now, account)),
-      })),
       next: next ? routePick(next) : null,
     };
   };
@@ -854,27 +867,20 @@ export const models = (options: ModelsOptions): Models => {
     const invalid = pickRefusal(garden, role, route, by);
     if (invalid) return { kind: "refused", refusal: invalid };
     const plan = planFor(garden, role, null);
-    const connection = plan.connections.find((c) =>
-      sameModelAccount(c.account, route),
-    );
+    const provider = plan.providers.find((c) => sameModelAccount(c, route));
     const denied = (why: string) => ({
       kind: "refused" as const,
       refusal: refusal("denied", why),
     });
-    if (!connection || !connection.lockable)
+    if (!provider || !provider.lockable)
       return denied("This provider cannot be locked here.");
-    const id = providerId(port.machine, connection);
-    const required = plan.inherited.lock;
+    const id = provider.id;
+    const required = legacyLock(plan.inherited);
     if (required && id !== providerId(required.machine, required))
       return denied("The selected route is outside the locked provider.");
-    const offer = connection.offers.find((m) => m.id === route.model);
+    const offer = provider.offers.find((m) => m.id === route.model);
     const model = offer
-      ? modelIdentity(
-          route.program,
-          offer,
-          plan.matches,
-          providerId(port.machine, connection),
-        )
+      ? modelIdentity(route.program, offer, plan.matches, provider.id)
       : route.model;
     return {
       kind: "choice",
@@ -882,8 +888,8 @@ export const models = (options: ModelsOptions): Models => {
       effort: route.effort,
       lock: {
         machine: port.machine,
-        account: connection.account,
-        instance: connection.instance,
+        account: storedAccount(provider),
+        instance: provider.instance,
       },
     };
   };
@@ -931,9 +937,7 @@ export const models = (options: ModelsOptions): Models => {
     const plan = planOf(tendy, role);
     return (plan.routes.length ? plan.routes : [on]).map((route) => ({
       route,
-      why: plan.routes.length
-        ? limited(accountOf(route))
-        : { kind: "unserved" },
+      why: plan.routes.length ? limited(route) : { kind: "unserved" },
     }));
   };
   const steps = (
@@ -948,12 +952,10 @@ export const models = (options: ModelsOptions): Models => {
       state:
         on && sameRoute(route, on)
           ? "now"
-          : isFree(now, accountOf(route))
+          : isFree(now, route)
             ? "free"
             : "spent",
-      frees: isFree(now, route)
-        ? null
-        : knownEnd(freeAt(now, accountOf(route))),
+      frees: isFree(now, route) ? null : knownEnd(freeAt(now, route)),
     }));
   };
   const markAccount = async (
@@ -963,7 +965,7 @@ export const models = (options: ModelsOptions): Models => {
     const resets =
       setups().find((setup) => sameAccount(setup.account, marked))?.resets ??
       [];
-    const window = refused.kind === "spent" ? refused.window : null;
+    const window = budgetWindow(refused);
     const key = markKey(marked, window);
     const at = now();
     const guess = guessAfter(
@@ -979,7 +981,9 @@ export const models = (options: ModelsOptions): Models => {
       if (retired(doc, marked)) return new Map();
       const current = marksIn(doc);
       if (
-        (refused.kind === "spent" || refused.kind === "rate-limited") &&
+        (refused.kind === "spent" ||
+          refused.kind === "spend-limit" ||
+          refused.kind === "rate-limited") &&
         current.some(
           (one) =>
             sameAccount(one.account, marked) &&
@@ -987,7 +991,10 @@ export const models = (options: ModelsOptions): Models => {
             one.end === "known" &&
             one.until !== null &&
             Date.parse(one.until) > Date.parse(at) &&
-            olderReset(refused.resets, one.until),
+            olderReset(
+              refused.kind === "spend-limit" ? null : refused.resets,
+              one.until,
+            ),
         )
       )
         return new Map();
@@ -997,7 +1004,7 @@ export const models = (options: ModelsOptions): Models => {
   };
 
   const pinWords = (on: PinnedOn): Json =>
-    on.kind === "choice" ? (on.model ?? "provider") : "model";
+    on.kind === "choice" ? (firstModel(on) ?? "provider") : "model";
   const pinOver = async (
     tendy: TendyId,
     role: RoleId,
@@ -1011,25 +1018,9 @@ export const models = (options: ModelsOptions): Models => {
       if (choice.kind === "refused") return choice;
       on = choice;
     }
-    if ((!on.model && !on.lock) || (!on.model && on.effort))
+    if ("model" in on && ((!on.model && !on.lock) || (!on.model && on.effort)))
       return refused("invalid", "Choose a model or lock a provider.");
     const plan = planFor(gardenOf(tendy), role, on);
-    const kept = allowedChoice(tendy);
-    const allowed = kept && planFor(gardenOf(tendy), role, kept).personal;
-    if (by.kind === "tendy" && allowed?.model && allowed.model !== on.model)
-      return refused(
-        "denied",
-        "Only the person can replace their model choice.",
-      );
-    if (
-      by.kind === "tendy" &&
-      allowed?.lock &&
-      !sameJson(allowed.lock, plan.pick.lock)
-    )
-      return refused(
-        "denied",
-        "Only the person can replace their provider lock.",
-      );
     if (!plan.routes.length) return refused("denied", unavailable(plan, role));
     const at = now();
     await keep(tendy, (was) =>
@@ -1084,10 +1075,7 @@ export const models = (options: ModelsOptions): Models => {
   ): Promise<Answer> => {
     const state = kept(tendy);
     if (!state.over && !state.turn)
-      return refused(
-        "denied",
-        "Only the person can remove the original choice for this Tendy.",
-      );
+      return refused("denied", "There is no temporary choice to restore.");
     const original = state.over ? state.over.pin : state.pin;
     return original === null
       ? unpin(tendy, role, by)
@@ -1157,11 +1145,8 @@ export const models = (options: ModelsOptions): Models => {
         failedThisTurn.set(tendy, [
           ...(failedThisTurn.get(tendy) ?? []),
           {
-            account: accountOf(from),
-            window: WindowName.spelled("retry"),
+            route: from,
             until: retry.at,
-            end: "known",
-            reason: why.refusal.kind,
           },
         ]);
     }
@@ -1254,7 +1239,7 @@ export const models = (options: ModelsOptions): Models => {
     ) {
       return refused(
         "invalid",
-        `${program} already has an account named ${name}.`,
+        `${program} already has a provider named ${name}.`,
       );
     }
     await writer.commit(
@@ -1300,7 +1285,7 @@ export const models = (options: ModelsOptions): Models => {
     if (!added().some((setup) => sameAccount(setup.account, gone)))
       return refused(
         "invalid",
-        `${gone.program} has no account ${credentialWords(gone.credential)} that Tend added.`,
+        `${gone.program} has no provider ${credentialWords(gone.credential)} that Tend added.`,
       );
     await writer.commit(
       (doc) =>
@@ -1378,7 +1363,7 @@ export const models = (options: ModelsOptions): Models => {
     if (!added().some((setup) => sameAccount(setup.account, scheduled))) {
       return refused(
         "invalid",
-        `Only an account Tend added declares when it resets; ${scheduled.program} has no account ${credentialWords(scheduled.credential)} that Tend added.`,
+        `Only a provider Tend added declares when it resets; ${scheduled.program} has no provider ${credentialWords(scheduled.credential)} that Tend added.`,
       );
     }
     await writer.commit(
@@ -1411,6 +1396,7 @@ export const models = (options: ModelsOptions): Models => {
       if (sameRoute(on, next.route)) return true;
       return (
         steering &&
+        "lock" in plan.pick &&
         plan.pick.lock === null &&
         on.model === null &&
         on.credential.kind === "own" &&

@@ -1,11 +1,22 @@
+import type { Route } from "../../../../packages/programs/src/index";
 import {
   accountNamed,
+  providerId,
   groupModels,
+  providerListings,
+  providerLabel,
+  chosenProvider,
+  isProgramDefault,
+  modelIdentity,
+  matchEvidence,
+  servedBy,
+  type ProviderChoice,
   type KeyInfo,
   type MapCard,
   groupOf,
-  providerId,
-  connectionOffer,
+  providerRoutes,
+  legacyLock,
+  firstModel,
   providerSelection,
   sameModelAccount as same,
   type Answer,
@@ -39,25 +50,24 @@ const namesOf = (
       ];
 
 export function selection(change: Select, options: ModelOptions) {
+  if ("routes" in change) {
+    const { catalog, matches, families } = options.providers;
+    const choice = { kind: "choice" as const, routes: change.routes };
+    return providerRoutes(catalog, choice, matches, families).length
+      ? choice
+      : null;
+  }
   const { model, account, program, effort } = change;
   if (!model && !program && !account && !effort) return null;
   const view = options.providers;
   const current = providerSelection(view.personal, view.defaults);
-  const eligible = view.connections.filter((c) => {
-    const a = c.account;
-    if (program && a.program !== program) return false;
-    if (account && !namesOf(a, view.keys).includes(account)) return false;
-    if ((account || program) && !c.lockable) return false;
-    return options.available.some((l) => same(l.account, a) && !l.reason);
+  const eligible = view.catalog.filter((c) => {
+    if (c.reason) return false;
+    if (program && c.program !== program) return false;
+    if (account && !namesOf(c, view.keys).includes(account)) return false;
+    return (!account && !program) || c.lockable;
   });
-  const catalog = groupModels(
-    eligible.map((c) => ({
-      program: c.account.program,
-      provider: providerId(options.machine, c),
-      models: c.offers,
-    })),
-    view.matches,
-  );
+  const catalog = groupModels(providerListings(eligible), view.matches);
   const aliases = model
     ? catalog.filter((row) => row.offers.some((o) => o.offer.id === model))
     : [];
@@ -65,38 +75,114 @@ export function selection(change: Select, options: ModelOptions) {
     ? (catalog.find((row) => row.id === model)?.id ??
       (aliases.length === 1 ? aliases[0]!.id : null) ??
       (groupOf(catalog, model, view.matches) ? model : null))
-    : current.model;
+    : firstModel(current);
   if (model && !requested) return null;
   if (!requested && !account && !program) return null;
-  const level = effort ?? (requested === current.model ? current.effort : null);
+  if ("routes" in current && !model) {
+    if (program || account || !effort) return null;
+    return {
+      kind: "choice" as const,
+      routes: current.routes.map((r, i) => (i === 0 ? { ...r, effort } : r)),
+    };
+  }
+  const level =
+    effort ??
+    ("model" in current && requested === current.model ? current.effort : null);
   if (!requested && level) return null;
-  const match = eligible.find((c) =>
-    connectionOffer(
-      c,
-      options.machine,
-      { model: requested, effort: level, lock: current.lock },
-      view.matches,
-    ),
-  );
+  const choice = { model: requested, effort: level };
+  const required = legacyLock(view.defaults);
+  const route = providerRoutes(
+    eligible,
+    {
+      ...choice,
+      lock: required ?? (program || account ? null : legacyLock(view.personal)),
+    },
+    view.matches,
+  )[0];
+  const match = route && eligible.find((c) => same(c, route));
   if (!match) return null;
   const lock =
-    !current.lock && (program || account)
+    !required && (program || account)
       ? {
           machine: options.machine,
-          account: match.account,
+          account: { program: match.program, credential: match.credential },
           instance: match.instance,
         }
-      : (view.personal?.lock ?? null);
-  return { kind: "choice" as const, model: requested, effort: level, lock };
+      : legacyLock(view.personal);
+  return { kind: "choice" as const, ...choice, lock };
+}
+
+export function offeredProviders(options: ModelOptions) {
+  return options.providers.catalog.map((p) => ({
+    id: p.id,
+    program: p.program,
+    name: providerLabel(options, p).via,
+    billing: p.billing,
+    lockable: p.lockable,
+    defaultAllowed: p.defaultAllowed,
+    reason: p.reason,
+    until: p.until,
+    models: p.offers
+      .filter((m) => !isProgramDefault(m))
+      .map((m) => ({
+        id: modelIdentity(p.program, m, options.providers.matches, p.id),
+        name: m.name,
+        servedBy: servedBy(m.id),
+        efforts: m.efforts,
+        offer: m.id,
+        evidence: matchEvidence(m),
+      })),
+  }));
+}
+
+function forTool(options: ModelOptions, live: Route | null) {
+  const { machine, custom, temporary, issue, providers, current, next } =
+    options;
+  const choice = (pick: ProviderChoice | null) =>
+    !pick || "routes" in pick || !pick.lock
+      ? pick
+      : {
+          model: pick.model,
+          effort: pick.effort,
+          provider: chosenProvider(pick),
+        };
+  const route = (
+    on: ModelOptions["current"] | ModelOptions["next"],
+    provider: string | null,
+  ) => {
+    if (!on) return null;
+    const { credential: _, ...rest } = on;
+    return { ...rest, provider };
+  };
+  return {
+    machine,
+    custom,
+    temporary,
+    issue,
+    current: route(
+      current,
+      live &&
+        providerId(machine, { account: live, instance: live.instance ?? null }),
+    ),
+    next: route(
+      next,
+      next && (providers.catalog.find((p) => same(p, next))?.id ?? null),
+    ),
+    providers: {
+      catalog: offeredProviders(options).filter((p) => p.lockable),
+      personal: choice(providers.personal),
+      defaults: choice(providers.defaults),
+      families: providers.families,
+      source: providers.source,
+    },
+  };
 }
 
 export type ModelPorts = {
   readonly machine: string;
   readonly models: Models;
-  readonly roster: Pick<
-    Tendies,
-    "hosting" | "pin" | "unpin" | "layOver" | "takeOff"
-  >;
+  readonly live: (tendy: TendyId) => Route | null;
+  readonly roster: Pick<Tendies, "hosting" | "pin" | "unpin">;
   readonly catalog: (garden: TendyId, role: RoleId | null) => Pickable;
   readonly standing: (tendy: TendyId) => TendyId;
   readonly above: (tendy: TendyId) => readonly TendyId[];
@@ -121,36 +207,19 @@ export function modelChoices(p: ModelPorts) {
     return {
       machine: p.machine,
       catalog,
-      current: runsOn,
+      current: found.hosting.alive ? runsOn : null,
       custom: p.models.pinned(tendy) !== null,
       temporary: p.models.temporary(tendy),
       ...options,
       issue: p.models.blocked(tendy, role) ?? p.issue(tendy),
     };
   };
-  type Assignment = Extract<PickChange, { kind: "choice" }>;
-  const controls = (tendy: TendyId, by: Hand) => {
-    const pin = (on: Assignment) => p.roster.pin({ tendy, on }, by);
-    const turn = (on: Assignment) => p.roster.pin({ tendy, on }, by, true);
-    return by.kind === "person"
-      ? {
-          inherit: () => p.roster.unpin(tendy, by),
-          choice: pin,
-          tendy: pin,
-          turn,
-        }
-      : {
-          inherit: () => p.roster.takeOff(tendy, by),
-          choice: () =>
-            refused("denied", "Only the person changes a provider lock."),
-          tendy: (on: Assignment) => p.roster.layOver({ tendy, on }, by),
-          turn,
-        };
-  };
   return {
     options: (tendy: TendyId, by: Hand): Answer => {
       const v = read(tendy, by);
-      return "kind" in v ? v : done("options", v);
+      return "kind" in v
+        ? v
+        : done("options", by.kind === "tendy" ? forTool(v, p.live(tendy)) : v);
     },
     pick: async (
       tendy: TendyId,
@@ -164,19 +233,23 @@ export function modelChoices(p: ModelPorts) {
         );
       const v = read(tendy, by);
       if ("kind" in v) return v;
-      const apply = controls(tendy, by);
-      if (change.kind === "choice") return apply.choice(change);
-      if (change.kind === "inherit") return apply.inherit();
+      if (change.kind === "choice")
+        return p.roster.pin({ tendy, on: change }, by);
+      if (change.kind === "inherit") return p.roster.unpin(tendy, by);
       if (change.duration === "inherit")
-        return change.program || change.account || change.model || change.effort
+        return "routes" in change ||
+          change.program ||
+          change.account ||
+          change.model ||
+          change.effort
           ? refused("invalid", "Leave the other choices empty to inherit.")
-          : apply.inherit();
+          : p.roster.unpin(tendy, by);
       const on = selection(change, v);
       return on
-        ? apply[change.duration](on)
+        ? p.roster.pin({ tendy, on }, by, change.duration === "turn")
         : refused(
             "invalid",
-            "No approved, available account matches that choice. Read tendy.options again.",
+            "No approved, available provider matches that choice. Read tendy.options again.",
           );
     },
   };

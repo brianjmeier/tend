@@ -79,6 +79,7 @@ export const modelPatternMatches = (
 export type BanScope<C = PickedCredential> =
   | { readonly kind: "everywhere" }
   | { readonly kind: "program"; readonly program: ProgramName }
+  | { readonly kind: "provider"; readonly provider: string }
   | {
       readonly kind: "account";
       readonly program: ProgramName;
@@ -96,6 +97,11 @@ export const banScopeCodec = <C>(credential: Shaped<C>): Shaped<BanScope<C>> =>
   union<BanScope<C>>({
     everywhere: {},
     program: { program: ProgramName },
+    provider: {
+      provider: refined(text, (id) =>
+        id.trim() ? null : "Choose a provider.",
+      ),
+    },
     account: { program: ProgramName, credential },
   });
 
@@ -117,6 +123,7 @@ export const modelBanCodec = <C>(
 };
 
 export type BanContext<C = PickedCredential> = {
+  readonly provider: string;
   readonly program: ProgramName;
   readonly credential: C;
 };
@@ -127,6 +134,7 @@ export const banScopeMatches = <C extends PickedCredential>(
 ): boolean => {
   if (scope.kind === "everywhere") return true;
   if (scope.kind === "program") return context.program === scope.program;
+  if (scope.kind === "provider") return context.provider === scope.provider;
   return (
     context.program === scope.program &&
     (sameCredential(context.credential, scope.credential) ||
@@ -267,6 +275,7 @@ export const matchModelOffer = (
 export const banScopeWords = (scope: BanScope): string => {
   if (scope.kind === "everywhere") return "everywhere";
   if (scope.kind === "program") return `on ${scope.program}`;
+  if (scope.kind === "provider") return "on the selected provider";
   const cred =
     scope.credential.kind === "own" ? "own sign-in" : scope.credential.name;
   return `on ${scope.program} (${cred})`;

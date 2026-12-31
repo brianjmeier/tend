@@ -175,7 +175,7 @@ const kept = (start: readonly ProgramAccounts[], signing: Signing) => {
       sent.push(`add ${program} ${name}`);
       if (!NAME.test(name))
         return refused(
-          `The account name ${JSON.stringify(name)} must be letters, digits, hyphens or underscores.`,
+          `The provider name ${JSON.stringify(name)} must be letters, digits, hyphens or underscores.`,
         );
       const takes = held.find((one) => one.program === program)!.takes;
       const row: AccountRow =
@@ -373,7 +373,7 @@ describe("a machine's accounts", () => {
     expect([
       rowsOf("claude-code"),
       opener("claude-code")?.getAttribute("aria-expanded"),
-    ]).toEqual([["night | Account | signed out"], "true"]);
+    ]).toEqual([["night | Provider | signed out"], "true"]);
     await press(opener("claude-code")!);
     expect(rowsOf("claude-code")).toEqual([]);
   });
@@ -546,7 +546,7 @@ describe("a machine's accounts", () => {
       rowsOf("work-pi"),
       rowsOf("opencode"),
     ]).toEqual([
-      ["night | Account | signed out"],
+      ["night | Provider | signed out"],
       [
         "team | Key · resets daily 09:00 Europe/Berlin",
         "spare | Key · budget · frees at 11:00 AM | budget exceeded",
@@ -555,7 +555,7 @@ describe("a machine's accounts", () => {
     ]);
   });
 
-  test("a program that takes a home offers Add account in its ⋯, one that takes a key Add key, and one that takes none has no ⋯", async () => {
+  test("a program that takes a home offers Add provider in its ⋯, one that takes a key Add key, and one that takes none has no ⋯", async () => {
     const view = await shown(kept(STARTING, NO_SIGN_IN).calls);
     const items = async (name: string, shown: string) =>
       [
@@ -570,7 +570,7 @@ describe("a machine's accounts", () => {
       await items("claude-code", "Claude Code"),
       await items("work-pi", "Pi"),
       within(program("opencode")).queryByRole("button", { name: /^More for/ }),
-    ]).toEqual([["Add account"], ["Add key"], null]);
+    ]).toEqual([["Add provider"], ["Add key"], null]);
     expect(view.queryByRole("button", { name: /^Add/ })).toBeNull();
   });
 
@@ -623,10 +623,10 @@ describe("a machine's accounts", () => {
     await chosen(
       program("claude-code").querySelector("[data-program-row]") as HTMLElement,
       "Claude Code",
-      "Add account",
+      "Add provider",
     );
     const field = within(program("claude-code")).getByRole("textbox", {
-      name: "New Claude Code account name",
+      name: "New Claude Code provider name",
     }) as HTMLInputElement;
     fireEvent.change(field, { target: { value: "../away" } });
     await key(field, "Enter");
@@ -634,7 +634,7 @@ describe("a machine's accounts", () => {
       expect(
         within(program("claude-code")).getByRole("alert").textContent,
       ).toBe(
-        'The account name "../away" must be letters, digits, hyphens or underscores.',
+        'The provider name "../away" must be letters, digits, hyphens or underscores.',
       ),
     );
     expect(field.value).toBe("../away");
@@ -809,7 +809,7 @@ describe("a machine's accounts", () => {
       }),
     );
     expect(view.queryByText(reason)).toBeNull();
-    expect(rowsOf(CLAUDE)).toEqual(["night | Account | signed in"]);
+    expect(rowsOf(CLAUDE)).toEqual(["night | Provider | signed in"]);
     change(CLAUDE, () => rows[0]!.accounts);
     await act(async () => void clock.advance(60_000));
     expect(view.getAllByText(reason)).toHaveLength(2);
@@ -872,7 +872,7 @@ describe("a machine's accounts", () => {
     await act(async () => void clock.advance(60_000));
     expect([programRowOf(CLAUDE), rowsOf(CLAUDE)]).toEqual([
       "Claude Code | night | signed in",
-      ["night | Account | signed in"],
+      ["night | Provider | signed in"],
     ]);
   });
 
@@ -1145,7 +1145,7 @@ describe("an account signs in from its row", () => {
     });
     await press(panel.getByRole("button", { name: "Finish signing in" }));
     await waitFor(() =>
-      expect(rowsOf("claude-code")[1]).toBe("night | Account | signed in"),
+      expect(rowsOf("claude-code")[1]).toBe("night | Provider | signed in"),
     );
     expect([
       fake.sent,
@@ -1260,7 +1260,7 @@ describe("an account signs in from its row", () => {
     finished = true;
     await waited(clock);
     await waitFor(() =>
-      expect(rowsOf("work-device")[0]).toBe("box | Account | signed in"),
+      expect(rowsOf("work-device")[0]).toBe("box | Provider | signed in"),
     );
     expect(panel.queryByRole("link")).toBeNull();
   });
@@ -1358,7 +1358,7 @@ describe("an account signs in from its row", () => {
     expect([
       signInPress("claude-code", "night"),
       within(rowOf("claude-code", "night")).getByText(
-        "devbox must be updated before this account can be signed in from here.",
+        "devbox must be updated before you can sign in to this provider here.",
       ) !== null,
       within(rowOf("claude-code", "day")).queryByText(/must be updated/),
     ]).toEqual([null, true, null]);

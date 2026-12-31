@@ -452,6 +452,7 @@ export const handFacts = (changes: Partial<PrFacts>): PrFacts => ({
   decision: null,
   mergeQueue: false,
   queuePosition: null,
+  queueEntryId: null,
   autoMerge: false,
   autoMergeMethod: null,
   arms: { log: [], whole: false },

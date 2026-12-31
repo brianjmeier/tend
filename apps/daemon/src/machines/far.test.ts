@@ -1234,7 +1234,7 @@ describe("a call from a peer is judged after this daemon has read what the peer 
       peer.call(
         tendy,
         { kind: "person" },
-        "tendy.options",
+        "tendy.options.routes",
         { of: { kind: "tendy", tendy } },
         new AbortController().signal,
         home,
@@ -1650,6 +1650,67 @@ describe("reading a peer's settings across the addition of setting jobs", () => 
   } as const;
   const { passes: _passes, ...shown } = row;
   const { job: _job, ...prior } = shown;
+  test("a peer with the previous provider picker must update before reading or clearing a choice", async () => {
+    let choice = "personal";
+    const peer = farServed(
+      { [FAR_LISTED]: async () => ({ kind: "snapshot", value: {} }) },
+      [
+        procedure("tendy.options", "app", async () =>
+          done("options", { providers: { catalog: [] } }),
+        ),
+        procedure("tendy.pick", "app", async () => {
+          choice = "inherited";
+          return done("choice", choice);
+        }),
+      ],
+      noFrames,
+      nobodyClaims,
+      freshApplied(),
+      CAUGHT_UP,
+    );
+    const signal = new AbortController().signal;
+    await peer.call(
+      "listed",
+      TEND_HAND,
+      FAR_LISTED,
+      READS,
+      signal,
+      home,
+      LISTED,
+    );
+    const ask = (procedure: string, input: Json) =>
+      peer.call(
+        procedure,
+        { kind: "person" },
+        procedure,
+        input,
+        signal,
+        home,
+        LISTED,
+      );
+    const old = await Promise.all([
+      ask("tendy.options", { of: { kind: "tendy", tendy: ASH } }),
+      ask("tendy.pick", { tendy: ASH, change: { kind: "inherit" } }),
+    ]);
+    const update = {
+      kind: "answered",
+      value: {
+        kind: "read",
+        answer: {
+          kind: "refused",
+          refusal: {
+            kind: { kind: "unknown" },
+            why: expect.stringContaining("Update Tend"),
+          },
+        },
+      },
+    };
+    expect({ old, choice }).toMatchObject({
+      old: [update, update],
+      choice: "personal",
+    });
+  });
+
   test("a peer receives provider details only after that daemon instance advertises support", async () => {
     const program = ProgramName.spelled("claude-code");
     const account = {
@@ -1669,19 +1730,9 @@ describe("reading a peer's settings across the addition of setting jobs", () => 
         endpoint: "https://example.invalid",
       },
     ];
-    const options = {
-      machine: devbox,
-      order: { accounts: null, models: null },
-    };
-    const providers = { keys };
     const peer = farServed(
       { [FAR_LISTED]: async () => ({ kind: "snapshot", value: {} }) },
-      [
-        procedure("accounts.list", "app", async () => [{ ...account, keys }]),
-        procedure("tendy.options", "app", async () =>
-          done("options", { ...options, providers }),
-        ),
-      ],
+      [procedure("accounts.list", "app", async () => [{ ...account, keys }])],
       noFrames,
       nobodyClaims,
       freshApplied(),
@@ -1689,33 +1740,19 @@ describe("reading a peer's settings across the addition of setting jobs", () => 
     );
     const signal = new AbortController().signal;
     const ask = (at: ListedAt) =>
-      Promise.all([
-        peer.call(
-          "a",
-          { kind: "person" },
-          "accounts.list",
-          { machine: devbox },
-          signal,
-          home,
-          at,
-        ),
-        peer.call(
-          "m",
-          { kind: "person" },
-          "tendy.options",
-          { of: { kind: "tendy", tendy: ASH } },
-          signal,
-          home,
-          at,
-        ),
-      ]);
-    const old: [Answer, Answer] = [
-      { kind: "answered", value: { kind: "read", answer: [account] } },
-      {
-        kind: "answered",
-        value: { kind: "read", answer: done("options", options) },
-      },
-    ];
+      peer.call(
+        "a",
+        { kind: "person" },
+        "accounts.list",
+        { machine: devbox },
+        signal,
+        home,
+        at,
+      );
+    const old: Answer = {
+      kind: "answered",
+      value: { kind: "read", answer: [account] },
+    };
     await peer.call(
       "r",
       TEND_HAND,
@@ -1727,19 +1764,10 @@ describe("reading a peer's settings across the addition of setting jobs", () => 
     );
     expect(await ask(LISTED)).toEqual(old);
     await peer.call("r", TEND_HAND, FAR_LISTED, READS, signal, home, LISTED);
-    expect(await ask(LISTED)).toEqual([
-      {
-        kind: "answered",
-        value: { kind: "read", answer: [{ ...account, keys }] },
-      },
-      {
-        kind: "answered",
-        value: {
-          kind: "read",
-          answer: done("options", { ...options, providers }),
-        },
-      },
-    ]);
+    expect(await ask(LISTED)).toEqual({
+      kind: "answered",
+      value: { kind: "read", answer: [{ ...account, keys }] },
+    });
     expect(await ask({ ...LISTED, instance: "restarted" })).toEqual(old);
   });
 

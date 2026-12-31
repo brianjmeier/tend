@@ -3,21 +3,15 @@ import { useRef, useState, type ReactNode } from "react";
 import {
   banJson,
   banScopeWords,
-  heldBy,
-  keyName,
-  type KeyInfo,
-  credentialWords,
+  providerLabel,
+  sameModelAccount,
   decodeWith,
   EVERYWHERE_BAN,
-  OWN_SIGN_IN,
   pickedModelBan,
   ProgramName,
-  sameCredential,
   type BanScope,
   type Json,
   type ModelBan,
-  type PickedCredential,
-  type PickEntry,
 } from "../../../../packages/protocol/src/index";
 import { SuggestField } from "../kit/suggest-field";
 import { GlyphPress } from "../kit/glyph-press";
@@ -49,10 +43,10 @@ const sameScope = (a: BanScope, b: BanScope): boolean => {
   if (a.kind === "everywhere") return true;
   if (a.kind === "program" && b.kind === "program")
     return a.program === b.program;
+  if (a.kind === "provider" && b.kind === "provider")
+    return a.provider === b.provider;
   if (a.kind === "account" && b.kind === "account")
-    return (
-      a.program === b.program && sameCredential(a.credential, b.credential)
-    );
+    return sameModelAccount(a, b);
   return false;
 };
 
@@ -85,51 +79,6 @@ const readBans = (
   return { rows, own };
 };
 
-const labelOf = (
-  keys: readonly KeyInfo[],
-  program: ProgramName,
-  credential: PickedCredential,
-): string | null => {
-  const held = heldBy(credential);
-  return held.kind === "key"
-    ? (keys.find(
-        (key) => key.program === program && key.tag === keyName(held.id),
-      )?.label ?? null)
-    : null;
-};
-
-const scopeWords = (keys: readonly KeyInfo[], on: BanScope): string => {
-  const label =
-    on.kind === "account" ? labelOf(keys, on.program, on.credential) : null;
-  return on.kind === "account" && label !== null
-    ? `on ${on.program} (${label})`
-    : banScopeWords(on);
-};
-
-const accountsIn = (
-  entries: readonly PickEntry[],
-  keys: readonly KeyInfo[],
-): readonly {
-  readonly key: string;
-  readonly label: string;
-  readonly program: ProgramName;
-  readonly credential: PickedCredential;
-}[] =>
-  entries
-    .filter((entry) => entry.on)
-    .flatMap((entry) => {
-      const creds: readonly PickedCredential[] = [
-        OWN_SIGN_IN,
-        ...entry.accounts,
-      ];
-      return creds.map((credential) => ({
-        key: `${entry.name}:${credential.kind}:${credential.kind === "own" ? "" : credential.name}`,
-        label: `${entry.shown} · ${labelOf(keys, entry.name, credential) ?? credentialWords(credential)}`,
-        program: entry.name,
-        credential,
-      }));
-    });
-
 export function BannedModelsEditor({
   items,
   picks,
@@ -138,10 +87,33 @@ export function BannedModelsEditor({
 }: BannedModelsProps): ReactNode {
   const offered = allPicks(picks);
   const entries = offered.kind === "read" ? offered.pickable.entries : [];
-  const keys = [...picks.values()].flatMap((one) =>
-    one.kind === "read" ? one.options.providers.keys : [],
+  const providers = [...picks.values()].flatMap((pick) =>
+    pick.kind === "read"
+      ? pick.options.providers.catalog
+          .filter((provider) => provider.lockable)
+          .map((provider) => ({
+            provider,
+            label: [
+              picks.size > 1 ? pick.options.machine : null,
+              providerLabel(pick.options, provider).via,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          }))
+      : [],
   );
-  const allAccounts = accountsIn(entries, keys);
+  const scopeWords = (on: BanScope) => {
+    if (on.kind === "provider") {
+      const found = providers.find(
+        ({ provider }) => provider.id === on.provider,
+      );
+      return found ? "on " + found.label : "on an unavailable provider";
+    }
+    const named =
+      on.kind === "account" &&
+      providers.find(({ provider }) => sameModelAccount(provider, on));
+    return named ? "on " + named.label : banScopeWords(on);
+  };
   const suggestedModels = [
     ...new Set(
       entries.flatMap((entry) =>
@@ -157,8 +129,8 @@ export function BannedModelsEditor({
   const [programName, setProgramName] = useState<string>(
     entries.find((e) => e.on)?.name ?? "",
   );
-  const [accountKey, setAccountKey] = useState<string>(
-    allAccounts[0]?.key ?? "",
+  const [providerKey, setProviderKey] = useState<string>(
+    providers[0]?.provider.id ?? "",
   );
   const [notice, setNotice] = useState<Notice | null>(null);
 
@@ -201,17 +173,15 @@ export function BannedModelsEditor({
         return;
       }
       scope = { kind: "program", program: parsed.id };
-    } else if (scopeKind === "account") {
-      const chosen = allAccounts.find((one) => one.key === accountKey);
+    } else if (scopeKind === "provider") {
+      const chosen = providers.find(
+        (one) => one.provider.id === providerKey,
+      )?.provider;
       if (chosen === undefined) {
-        setNotice({ tone: "error", words: "Choose an account." });
+        setNotice({ tone: "error", words: "Choose a provider." });
         return;
       }
-      scope = {
-        kind: "account",
-        program: chosen.program,
-        credential: chosen.credential,
-      };
+      scope = { kind: "provider", provider: chosen.id };
     }
 
     const candidate: ModelBan = { model: trimmed, on: scope };
@@ -223,7 +193,7 @@ export function BannedModelsEditor({
     if (own.some((one) => sameBan(one, checked.value))) {
       setNotice({
         tone: "error",
-        words: `${checked.value.model} (${banScopeWords(checked.value.on)}) is already banned.`,
+        words: `${checked.value.model} (${scopeWords(checked.value.on)}) is already banned.`,
       });
       return;
     }
@@ -253,7 +223,7 @@ export function BannedModelsEditor({
               <span className="min-w-0 flex-1 text-ui text-ink">
                 <code className="font-mono text-ui">{row.ban.model}</code>{" "}
                 <span className="rounded-chip bg-turn px-2 py-0.5 text-meta text-muted">
-                  {scopeWords(keys, row.ban.on)}
+                  {scopeWords(row.ban.on)}
                 </span>
               </span>
               {row.keptAbove === null ? null : (
@@ -308,7 +278,7 @@ export function BannedModelsEditor({
               { value: "everywhere", label: "Everywhere" },
 
               { value: "program", label: "Program" },
-              { value: "account", label: "Account" },
+              { value: "provider", label: "Provider" },
             ]}
             onChange={setScopeKind}
           />
@@ -332,19 +302,19 @@ export function BannedModelsEditor({
                 })}
             </div>
           ) : null}
-          {scopeKind === "account" ? (
+          {scopeKind === "provider" ? (
             <div className="flex flex-wrap gap-1.5">
-              {allAccounts.map((acct) => {
-                const on = accountKey === acct.key;
+              {providers.map(({ provider, label }) => {
+                const on = providerKey === provider.id;
                 return (
                   <button
-                    key={acct.key}
+                    key={provider.id}
                     type="button"
                     aria-pressed={on}
                     className={`rounded-chip border px-2.5 py-1 text-meta ${on ? "border-ink bg-ink text-surface" : "border-line bg-surface text-ink"}`}
-                    onClick={() => setAccountKey(acct.key)}
+                    onClick={() => setProviderKey(provider.id)}
                   >
-                    {acct.label}
+                    {label}
                   </button>
                 );
               })}

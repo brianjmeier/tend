@@ -88,7 +88,7 @@ import {
 } from "./owed";
 import { madeSinceHead } from "./owes";
 import { atWrite, localNow, type Local } from "./at-write";
-import { cardKey } from "./card";
+import { cardKey, cardRevision } from "./card";
 import { replanned, unmoved, watchNo } from "./outvoted-plan";
 import {
   fresh,
@@ -199,7 +199,7 @@ const MUTATION: { readonly [W in Write]: string } = {
 };
 
 const ENQUEUE =
-  "mutation($id: ID!, $head: GitObjectID!) { enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head }) { mergeQueueEntry { position } } }";
+  "mutation($id: ID!, $head: GitObjectID!) { enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head }) { mergeQueueEntry { id position } } }";
 
 export const startedBy = (tend: Tend): readonly string[] => {
   const acting = actingOf(tend);
@@ -1818,21 +1818,25 @@ export const githubSaidNo = (answer: Answer): string | null =>
     ? answer.refusal.why.slice(GITHUB_SAID_NO.length)
     : null;
 
-type FinishPress = (sent: Read<Json> | null) => Promise<void>;
+type FinishPress = (
+  sent: Read<Json> | null,
+  entry?: string | null,
+) => Promise<void>;
 
-const personalPress = (tend: Tend, ref: PrRef) => {
+const personalPress = (tend: Tend, ref: PrRef, queued: string | null) => {
   const key = manualKey(ref);
   const token = thePerson(tend) ? tend.world.ids.mint() : null;
   const start = (kept: Json | null): Json | null =>
     token !== null && (kept === null || Array.isArray(kept))
       ? [...(kept ?? []), token]
       : kept;
-  const finish: FinishPress = async (sent) => {
+  const finish: FinishPress = async (sent, entry) => {
     if (token === null) return;
     const refused = sent?.kind === "fault" && isAnsweredNo(sent.fault);
     await tend.store.update(key, (now) => {
       if (now === null || (Array.isArray(now) && !now.includes(token)))
         return now;
+      if (queued !== null && entry) return { queued, entry, seen: false };
       if (!refused) return "person";
       if (!Array.isArray(now)) return now;
       const remaining = now.filter((one) => one !== token);
@@ -1847,19 +1851,21 @@ const personalPress = (tend: Tend, ref: PrRef) => {
 const atPress = async (
   tend: Tend,
   ref: PrRef,
-  decide: (local: Local) => Edited<null> | Refused,
+  decide: (local: Local) => Edited<string | null> | Refused,
 ) => {
-  const { key, start, finish } = personalPress(tend, ref);
   const cleared = await atWrite(tend, ref, (local) => {
     const edit = decide(local);
     if (edit.kind === "refused") return edit;
+    const { key, start, finish } = personalPress(tend, ref, edit.value);
     const others = new Map(edit.others);
     const kept = local.kept(key);
     const next = start(kept);
     if (next !== kept) others.set(key, next);
-    return { ...edit, others, value: local.record };
+    return { ...edit, others, value: { record: local.record, finish } };
   });
-  return cleared.kind === "refused" ? cleared : { ...cleared, finish };
+  return cleared.kind === "refused"
+    ? cleared
+    : { ...cleared, ...cleared.value };
 };
 
 const enqueued = async (
@@ -1872,17 +1878,20 @@ const enqueued = async (
   const sent = await sentOnce(tend, github, (within) =>
     within.graphql(ENQUEUE, { id: facts.id, head: facts.head }),
   );
-  await finish?.(sent);
-  if (sent.kind === "fault")
+  if (sent.kind === "fault") {
+    await finish?.(sent);
     return answeredRefusal(sent.fault, ref, "adding it to the merge queue");
+  }
   const read = decodeWith(enqueuedShape, sent.value);
+  const entry =
+    read.kind === "decoded"
+      ? read.value.enqueuePullRequest.mergeQueueEntry
+      : null;
+  await finish?.(sent, entry?.id);
   return wrote({
     queued: ref.number,
     head: facts.head,
-    position:
-      read.kind === "decoded"
-        ? (read.value.enqueuePullRequest.mergeQueueEntry?.position ?? null)
-        : null,
+    position: entry?.position ?? null,
   });
 };
 
@@ -2037,20 +2046,23 @@ export const merge = async (
   const cleared = await atPress(tend, ref, (local) => {
     const now = rulingsOf(tend);
     if (now.kind === "refused") return invalid(now.refusal.why);
+    let queued: string | null = null;
     if (revision !== undefined || tend.madeBy.kind === "offered") {
-      const judging = judgingOf(
-        tend,
-        local.kept,
-        ref,
-        local.record,
-        facts,
-        now.rulings,
-      );
+      const judge = (kept: Local["kept"]) =>
+        judgingOf(tend, kept, ref, local.record, facts, now.rulings);
+      const judging = judge(local.kept);
       if ("kind" in judging) return judging;
       if (revision !== cardKey(ref, mergeCard(judging)))
         return invalid(
           "The change shown on this card has changed. Read the new question before merging; nothing was merged or queued.",
         );
+      if (person && facts.mergeQueue && facts.queuePosition === null) {
+        const after = judge((key) =>
+          key === manualKey(ref) ? "person" : local.kept(key),
+        );
+        if ("kind" in after) return after;
+        queued = cardRevision(mergeCard(after));
+      }
     }
     const gated = blocksRefusal(
       ref,
@@ -2074,7 +2086,7 @@ export const merge = async (
       (held === null ? null : denied(held)) ??
       (facts.queuePosition === null && !facts.mergeQueue && how === "queue"
         ? invalid(noQueueWords(ref.number))
-        : unedited(null))
+        : unedited(queued))
     );
   });
   if (cleared.kind === "refused") return cleared;
@@ -2091,7 +2103,7 @@ export const merge = async (
   return merged(
     tend,
     ref,
-    cleared.value,
+    cleared.record,
     facts,
     how,
     async (no) => no,
@@ -2254,7 +2266,7 @@ const drafting = async (tend: Tend, ref: PrRef): Promise<Drafting> => {
   if (found.kind !== "found") return found;
   const { facts } = found;
   const person = thePerson(tend);
-  const press = personalPress(tend, ref);
+  const press = personalPress(tend, ref, null);
   if (person) {
     const kept = await tend.store.update(press.key, press.start);
     if (kept.kind === "closed")

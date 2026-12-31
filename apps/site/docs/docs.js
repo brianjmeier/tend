@@ -23,7 +23,7 @@
         [
           "fallbacks",
           "Models and providers",
-          "accounts models sign-ins API keys fallback",
+          "providers models families routes sign-ins API keys fallback",
         ],
         ["settings", "Settings", "ask a Tendy"],
         ["memory", "Memory"],

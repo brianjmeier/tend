@@ -5,6 +5,7 @@ import { attached } from "../attached/index";
 
 import {
   ModelId,
+  providerId,
   ProgramName,
   RoleId,
   SayId,
@@ -190,6 +191,8 @@ const listing = async (
             ];
         const ids = [
           "claude-opus-4-6",
+          "claude-haiku-4-5",
+          "gpt-6.1-luna",
           "first-1.0",
           "backup-1.0",
           "alternative",
@@ -224,6 +227,7 @@ const listing = async (
           }));
       },
       defaults: () => [],
+      families: () => [],
       matches: () => [],
     },
     gardenOf: (tendy) => tendy,
@@ -306,6 +310,8 @@ const listing = async (
   const heldSaid: boolean[] = [];
   const nothingFollowed: TendyId[] = [];
   const routed = routing({
+    budget: () => null,
+    sleeping: () => false,
     held: (_, held) => {
       if (heldSaid.at(-1) !== held) heldSaid.push(held);
     },
@@ -437,7 +443,7 @@ describe("a Tendy is moved when its route is spent", () => {
         pointed: [],
         how: { kind: "typed", from: "here" },
       },
-      "stand-in → stand-in: stand-in on the account one's usage is used up, so this conversation moved to stand-in on the account two.",
+      "stand-in → stand-in: stand-in on the provider one's usage is used up, so this conversation moved to stand-in on the provider two.",
       { kind: "agent", words: "carried on", ended: { kind: "whole" } },
     ]);
     expect(
@@ -454,7 +460,7 @@ describe("a Tendy is moved when its route is spent", () => {
       said: null,
       handed: expect.any(String),
       caveats: [
-        "stand-in on the account one's usage is used up, so this conversation moved to stand-in on the account two.",
+        "stand-in on the provider one's usage is used up, so this conversation moved to stand-in on the provider two.",
       ],
     });
     expect(b.reported).toEqual([]);
@@ -512,7 +518,7 @@ describe("a Tendy is moved when its route is spent", () => {
       b.ran.live(TENDY)?.leftFrom,
     ]).toEqual([2, [ONE, TWO, ONE], 0, null]);
     expect((await b.rows()).slice(-3).map((row) => said(row))).toEqual([
-      "stand-in → stand-in: stand-in on the account one is free again, so this conversation is back on stand-in on the account one.",
+      "stand-in → stand-in: stand-in on the provider one is free again, so this conversation is back on stand-in on the provider one.",
       {
         kind: "person",
         words: "and the tests",
@@ -1395,8 +1401,8 @@ describe("a move whose launch is refused", () => {
     b.fake.clock.advance(HOUR_MS);
     await settle();
     expect(notes).toEqual([
-      "Tend could not move this conversation to pi on the account two, so it stays where it was: the program pi is not listed: list it under Programs in the garden's settings.",
-      `No chosen account can continue this turn. stand-in on the account one is limited until ${stampOf(FAKE_START + HOUR_MS)}; pi on the account two is limited until ${stampOf(FAKE_START + 5 * 60_000)}. Tend asks again at ${stampOf(FAKE_START + 5 * 60_000)}.`,
+      "Tend could not move this conversation to pi on the provider two, so it stays where it was: the program pi is not listed: list it under Programs in the garden's settings.",
+      `No chosen provider can continue this turn. stand-in on the provider one is limited until ${stampOf(FAKE_START + HOUR_MS)}; pi on the provider two is limited until ${stampOf(FAKE_START + 5 * 60_000)}. Tend asks again at ${stampOf(FAKE_START + 5 * 60_000)}.`,
     ]);
     expect([
       routes(b.program),
@@ -1428,6 +1434,106 @@ describe("an owed turn and the timer", () => {
       b.held(),
     ]).toEqual([[ONE], ["build it", "build it"], null]);
     await b.stop();
+  });
+
+  test("a transient model failure can try a later model on the same account without repeating the failed model", async () => {
+    const b = await bench([ONE], setups(ONE));
+    try {
+      const provider = providerId("local", {
+        account: accountOf(ONE),
+        instance: null,
+      });
+      const rows = ["first-1.0", "backup-1.0"].map((id) => ({
+        provider,
+        model: ModelId.spelled(id),
+        family: false,
+        effort: null,
+        nearest: false,
+      }));
+      expect(
+        (
+          await b.choices.pin(
+            TENDY,
+            BUILDER,
+            { kind: "choice", routes: rows },
+            PERSON,
+          )
+        ).kind,
+      ).toBe("done");
+      await b.repinned();
+      b.program.play([refusedBy({ kind: "overloaded" })]);
+      b.program.play([{ kind: "say", text: "done" }]);
+      await b.say("use the second model");
+      expect(b.program.deliveries()).toHaveLength(2);
+      expect(routes(b.program).map((r) => String(r.model))).toContain(
+        "backup-1.0",
+      );
+      expect(b.choices.marksOf(accountOf(ONE))).toEqual([]);
+    } finally {
+      await b.stop();
+    }
+  });
+
+  test("all routes spent: the first account recovers before the last failure and delivers only once", async () => {
+    const b = await bench([ONE, TWO], setups(ONE, TWO));
+    try {
+      const [haiku, luna] = ["claude-haiku-4-5", "gpt-6.1-luna"].map((id) =>
+        ModelId.spelled(id),
+      );
+      const rows = [ONE, TWO, ONE].map((route, i) => ({
+        provider: providerId("local", {
+          account: accountOf(route),
+          instance: null,
+        }),
+        model: i === 0 ? haiku! : luna!,
+        family: false,
+        effort: null,
+        nearest: false,
+      }));
+      expect(
+        (
+          await b.choices.pin(
+            TENDY,
+            BUILDER,
+            { kind: "choice", routes: rows },
+            PERSON,
+          )
+        ).kind,
+      ).toBe("done");
+      await b.repinned();
+      const next = () => b.choices.options(TENDY, TENDY, BUILDER).next;
+      expect(next()?.model).toBe(haiku!);
+      b.program.play([refusedBy(spent)]);
+      b.program.play([
+        refusedBy({ ...spent, resets: stampOf(FAKE_START + 2 * HOUR_MS) }),
+      ]);
+      b.program.play([{ kind: "say", text: "completed once" }]);
+      await b.say("finish this");
+      expect(b.held()).toEqual({
+        kind: "at",
+        at: stampOf(FAKE_START + HOUR_MS),
+      });
+      expect(next()).toBeNull();
+      expect(b.program.deliveries()).toHaveLength(2);
+      b.fake.clock.advance(HOUR_MS);
+      await settle();
+      expect(b.held()).toBeNull();
+      expect(b.ran.live(TENDY)?.plan.route).toMatchObject({
+        ...ONE,
+        model: haiku,
+      });
+      expect(next()?.model).toBe(haiku!);
+      b.fake.clock.advance(HOUR_MS);
+      await settle();
+      expect(b.program.deliveries()).toHaveLength(3);
+      expect(
+        (await b.rows()).filter(
+          (r) => r.kind === "agent" && r.words === "completed once",
+        ),
+      ).toHaveLength(1);
+    } finally {
+      await b.stop();
+    }
   });
 
   test("the timer of a Tendy it holds walks on from the spent account it stands on to the one that freed", async () => {
@@ -1478,7 +1584,7 @@ describe("a move to another program", () => {
         "You: on it",
         "The person: and the tests",
         "Note: Moved from stand-in to pi. pi gets this conversation's history with the next message.",
-        "Note: stand-in on the account one's usage is used up, so this conversation moved to pi on the account two.",
+        "Note: stand-in on the provider one's usage is used up, so this conversation moved to pi on the provider two.",
         CLOSES,
         "and the tests",
       ].join("\n\n"),
@@ -1492,7 +1598,7 @@ describe("a move to another program", () => {
         pointed: [],
         how: { kind: "typed", from: "here" },
       },
-      "stand-in → pi: stand-in on the account one's usage is used up, so this conversation moved to pi on the account two. Handed: Moved from stand-in to pi. pi gets this conversation's history with the next message.",
+      "stand-in → pi: stand-in on the provider one's usage is used up, so this conversation moved to pi on the provider two. Handed: Moved from stand-in to pi. pi gets this conversation's history with the next message.",
       { kind: "agent", words: "carried on", ended: { kind: "whole" } },
     ]);
     await b.stop();
@@ -1536,7 +1642,7 @@ describe("a pin takes effect at once", () => {
       [],
     ]);
     expect((await b.rows()).slice(2).map((row) => said(row))).toEqual([
-      "stand-in → pi: Its pin changed, so this conversation moved to pi on its own sign-in. Handed: Moved from stand-in to pi. pi gets this conversation's history with the next message.",
+      "stand-in → pi: Its routes changed, so this conversation moved to pi on its own sign-in. Handed: Moved from stand-in to pi. pi gets this conversation's history with the next message.",
       {
         kind: "person",
         words: "and the tests",
@@ -1712,6 +1818,8 @@ describe("a Tendy held with every rung spent", () => {
     const turns = fakeTurnEvents();
     const life = new AbortController();
     const routed = routing({
+      budget: () => null,
+      sleeping: () => false,
       held: () => {},
       world: b.fake.world,
       models: b.choices,
@@ -1936,8 +2044,8 @@ describe("a turn that ends well on an account", () => {
     expect([b.ran.live(TENDY)?.plan.route, notes]).toEqual([
       TWO,
       [
-        "stand-in → stand-in: stand-in on the account two's usage is used up, so this conversation moved to stand-in on the account three.",
-        "stand-in → stand-in: stand-in on the account two is free again, so this conversation is back on stand-in on the account two.",
+        "stand-in → stand-in: stand-in on the provider two's usage is used up, so this conversation moved to stand-in on the provider three.",
+        "stand-in → stand-in: stand-in on the provider two is free again, so this conversation is back on stand-in on the provider two.",
       ],
     ]);
     await b.stop();
@@ -1978,6 +2086,8 @@ describe("a refusal routing cannot act on", () => {
     let role: RoleId | null = BUILDER;
     const life = new AbortController();
     const routed = routing({
+      budget: () => null,
+      sleeping: () => false,
       held: () => {},
       world: b.fake.world,
       models: b.choices,
@@ -2037,7 +2147,7 @@ describe("a refusal routing cannot act on", () => {
       [
         `dropping a refusal for ${TENDY}: Error: it has no live run`,
         `dropping a refusal for ${TENDY}: Error: it has no role`,
-        `dropping a refusal for ${TENDY}: Error: a move to another account is underway`,
+        `dropping a refusal for ${TENDY}: Error: a move to another provider is underway`,
       ],
       [TWO],
     ]);
@@ -2114,7 +2224,7 @@ describe("a refusal is charged to the account that gave it", () => {
       b.ran.live(TENDY)?.plan.route,
     ]).toEqual([[1, 0, 0, 0], [ONE, TWO], TWO]);
     expect(moves).toEqual([
-      "stand-in → stand-in: stand-in on the account one's usage is used up, so this conversation moved to stand-in on the account two.",
+      "stand-in → stand-in: stand-in on the provider one's usage is used up, so this conversation moved to stand-in on the provider two.",
     ]);
     expect((await b.rows()).at(-1)).toEqual({
       kind: "agent",
@@ -2131,6 +2241,8 @@ describe("a refusal is charged to the account that gave it", () => {
     let live: RunRecord = first;
     const life = new AbortController();
     const routed = routing({
+      budget: () => null,
+      sleeping: () => false,
       held: () => {},
       world: b.fake.world,
       models: b.choices,
@@ -2173,13 +2285,15 @@ describe("a refusal is charged to the account that gave it", () => {
     await b.stop();
   });
 
-  test("a turn that answered on the account it left, read once the next account's run is live, clears the limits of the account it left and not the live one", async () => {
+  test("a turn that answered on the provider it left, read once the next account's run is live, clears the limits of the account it left and not the live one", async () => {
     const b = await bench([ONE, TWO], setups(ONE, TWO));
     const turns = fakeTurnEvents();
     const first = b.ran.live(TENDY)!;
     const live: RunRecord = { ...first, plan: { ...first.plan, route: TWO } };
     const life = new AbortController();
     const routed = routing({
+      budget: () => null,
+      sleeping: () => false,
       held: () => {},
       world: b.fake.world,
       models: b.choices,
@@ -2224,6 +2338,8 @@ describe("a refusal is charged to the account that gave it", () => {
     const ahead = [TendyId.spelled("moss"), TendyId.spelled("sorrel")];
     const life = new AbortController();
     const routed = routing({
+      budget: () => null,
+      sleeping: () => false,
       held: () => {},
       world: b.fake.world,
       models: b.choices,
@@ -2357,7 +2473,7 @@ describe("a person's pick of a marked account is tried", () => {
   });
 });
 
-describe("a person's pick of another model on the account a Tendy runs on", () => {
+describe("a person's pick of another model on the provider a Tendy runs on", () => {
   test("moves it there for its next turn: the program starts again on that model and level, and the note names both", async () => {
     const b = await bench([ONE], setups(ONE));
     b.program.play([{ kind: "say", text: "on one" }]);
@@ -2383,7 +2499,7 @@ describe("a person's pick of another model on the account a Tendy runs on", () =
     expect(
       (await b.rows()).filter((row) => row.kind === "switched").map(said),
     ).toEqual([
-      "stand-in → stand-in: Its pin changed, so this conversation moved to stand-in on the account one (careful · high).",
+      "stand-in → stand-in: Its routes changed, so this conversation moved to stand-in on the provider one (careful · high).",
     ]);
     await b.stop();
   });
@@ -2471,8 +2587,8 @@ describe("a person's pick of another model on the account a Tendy runs on", () =
     expect(
       (await b.rows()).filter((row) => row.kind === "switched").map(said),
     ).toEqual([
-      "stand-in → stand-in: Its pin changed, so this conversation moved to stand-in on the account one (careful · high).",
-      "stand-in → stand-in: Its pin changed, so this conversation moved to stand-in on the account one (careful · max).",
+      "stand-in → stand-in: Its routes changed, so this conversation moved to stand-in on the provider one (careful · high).",
+      "stand-in → stand-in: Its routes changed, so this conversation moved to stand-in on the provider one (careful · max).",
     ]);
     await b.stop();
   });
@@ -2681,6 +2797,8 @@ describe("a Tendy standing on an account marked signed out", () => {
     const live: RunRecord = { ...first, plan: { ...first.plan, route: TWO } };
     const life = new AbortController();
     const routed = routing({
+      budget: () => null,
+      sleeping: () => false,
       held: () => {},
       world: b.fake.world,
       models: b.choices,
@@ -2769,7 +2887,7 @@ describe("a Tendy held with no account of its map free", () => {
     expect([b.held(), notes]).toEqual([
       { kind: "at", at: ONE_FREES },
       [
-        `No chosen account can continue this turn. stand-in on the account one is limited until ${ONE_FREES}; stand-in on the account two is signed out. Tend asks again at ${ONE_FREES}.`,
+        `No chosen provider can continue this turn. stand-in on the provider one is limited until ${ONE_FREES}; stand-in on the provider two is signed out. Tend asks again at ${ONE_FREES}.`,
       ],
     ]);
     await b.stop();
@@ -2985,6 +3103,8 @@ describe("a turn that answers disproves the account-wide limits on its account",
     const turns = fakeTurnEvents();
     const life = new AbortController();
     const routed = routing({
+      budget: () => null,
+      sleeping: () => false,
       held: () => {},
       world: b.fake.world,
       models: b.choices,
@@ -3042,7 +3162,7 @@ test("an automatic account switch is quiet. Exhaustion opens one issue until the
     b.program.play([refusedBy(spent)]);
     await b.say("second");
     expect(b.issues).toHaveLength(1);
-    expect(b.issues[0]).toContain("account");
+    expect(b.issues[0]).toContain("No chosen provider");
     b.program.play([{ kind: "say", text: "done" }]);
     b.fake.clock.advance(HOUR_MS + 1_000);
     await settle();
@@ -3057,7 +3177,7 @@ test("an idle Tendy that no account could run drops its trouble once its account
   try {
     await b.choices.mark(accountOf(ONE), { kind: "signed-out" });
     await b.repinned();
-    expect(b.issues).toEqual([expect.stringContaining("No chosen account")]);
+    expect(b.issues).toEqual([expect.stringContaining("No chosen provider")]);
     await b.signedIn(ONE);
     expect(b.issues).toEqual([expect.any(String), null]);
     expect(b.program.deliveries()).toEqual([]);
@@ -3077,7 +3197,7 @@ test("a Tendy with no program running drops its trouble as its account's limit r
     await b.choices.mark(accountOf(ONE), spent);
     b.released();
     await settle();
-    expect(b.issues).toEqual([expect.stringContaining("No chosen account")]);
+    expect(b.issues).toEqual([expect.stringContaining("No chosen provider")]);
     b.fake.clock.advance(HOUR_MS + 1_000);
     await settle();
     expect(b.issues).toEqual([expect.any(String), null]);
@@ -3092,7 +3212,7 @@ test("an idle Tendy that no account could run drops its trouble once it moves to
     for (const one of [ONE, TWO])
       await b.choices.mark(accountOf(one), { kind: "signed-out" });
     await b.repinned();
-    expect(b.issues).toEqual([expect.stringContaining("No chosen account")]);
+    expect(b.issues).toEqual([expect.stringContaining("No chosen provider")]);
     await b.signedIn(TWO);
     expect(b.ran.live(TENDY)?.plan.route).toEqual(TWO);
     expect(b.issues).toEqual([expect.any(String), null]);

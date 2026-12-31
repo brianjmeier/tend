@@ -126,25 +126,25 @@ describe("every program Tend runs", () => {
 describe("a program signed in to several providers", () => {
   test("offers each provider its own models and says how it is paid; a model with no provider stays with the program", () => {
     expect(
-      plan(null).connections.map((one) => [
-        heldBy(one.account.credential),
+      plan(null).providers.map((one) => [
+        heldBy(one.credential),
         one.billing,
         one.lockable,
         one.offers.map((offer) => String(offer.id)),
       ]),
     ).toEqual([
+      [{ kind: "program" }, "managed", false, [bare.id]],
       [
         { kind: "signIn", provider: "openai-codex" },
         "subscription",
         true,
         [codex.id],
       ],
-      [{ kind: "program" }, "managed", false, [bare.id]],
       [{ kind: "signIn", provider: "litellm" }, "key", true, [kimi.id]],
     ]);
   });
 
-  test("a program whose one sign-in is a subscription runs before a provider another program is signed in to", () => {
+  test("a program keeps its configured position regardless of how another program is billed", () => {
     const claude = ProgramName.spelled("claude-code");
     const opus = offerOf("claude-opus-5-5");
     const viaPi = offerOf("anthropic/claude-opus-5-5");
@@ -172,17 +172,15 @@ describe("a program signed in to several providers", () => {
       ban: () => null,
       fence: ANYTHING,
     });
-    expect(routes.map(({ program }) => program)).toEqual([claude, PI]);
+    expect(routes.map(({ program }) => program)).toEqual([PI, claude]);
   });
 
   test("a provider the program no longer lists is gone with its models", () => {
     expect(
-      plan(null, [codex]).connections.map((one) =>
-        heldBy(one.account.credential),
-      ),
+      plan(null, [codex]).providers.map((one) => heldBy(one.credential)),
     ).toEqual([
-      { kind: "signIn", provider: "openai-codex" },
       { kind: "program" },
+      { kind: "signIn", provider: "openai-codex" },
     ]);
   });
 
@@ -303,7 +301,7 @@ describe("what was saved before providers were told apart", () => {
         ],
         kimi.id,
         LISTED,
-        now.account,
+        { ...now.account, provider: providerId("local", now) },
       ) !== null;
     expect([
       banned(OWN),
@@ -328,8 +326,8 @@ describe("what was saved before providers were told apart", () => {
   });
 
   test("a saved name is still a key, offers every model the program lists, and can be the only one used", () => {
-    const work = plan(null, LISTED, [saved]).connections.find(
-      (one) => heldBy(one.account.credential).kind === "name",
+    const work = plan(null, LISTED, [saved]).providers.find(
+      (one) => heldBy(one.credential).kind === "name",
     );
     expect([work?.billing, work?.offers.length, work?.lockable]).toEqual([
       "key",

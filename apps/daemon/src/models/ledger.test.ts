@@ -175,13 +175,17 @@ describe("a mark", () => {
     ).toBe("2026-01-05T09:05:00.000Z");
   });
 
-  test("a sign-out and a spend limit wait on a sign-in or a probe", () => {
+  test("a sign-out needs a sign-in and an undated spend limit uses the next budget check", () => {
     expect(
       markOf(claude, { kind: "signed-out" }, NOW, [], FIRST_GUESS_MS)?.until,
     ).toBeNull();
     expect(
-      markOf(claude, { kind: "spend-limit" }, NOW, [], FIRST_GUESS_MS)?.until,
-    ).toBeNull();
+      markOf(claude, { kind: "spend-limit" }, NOW, [], FIRST_GUESS_MS),
+    ).toMatchObject({
+      window: "spend_limit",
+      end: "guessed",
+      until: "2026-01-05T10:00:00.000Z",
+    });
   });
 
   test("an overload, a server error and a refused request leave no mark", () => {

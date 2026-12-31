@@ -3115,7 +3115,7 @@ describe("the conversation region", () => {
     return within(await body().findByRole("dialog", { name: /runs on$/ }));
   };
 
-  test("a personal choice never freezes a preferred provider or changes a role", async () => {
+  test("a personal route keeps the chosen account without changing a role", async () => {
     const writes: unknown[] = [];
     talking(
       {
@@ -3143,9 +3143,17 @@ describe("the conversation region", () => {
         tendy: REED,
         change: {
           kind: "choice",
-          model: catalogRows(optionsFor(PICKS))[1]!.id,
-          effort: "high",
-          lock: null,
+          ...{
+            routes: [
+              {
+                model: catalogRows(optionsFor(PICKS))[1]!.id,
+                effort: "high",
+                family: false,
+                nearest: false,
+                provider: optionsFor(PICKS).providers.catalog[0]!.id,
+              },
+            ],
+          },
         },
       },
     ]);
@@ -3316,10 +3324,10 @@ describe("the conversation region", () => {
 
   test("a provider lock is a separate choice and a model edit keeps it", async () => {
     const options = optionsFor(PICKS);
-    const c = options.providers.connections[0]!;
+    const c = options.providers.catalog[0]!;
     const lock = {
       machine: options.machine,
-      account: c.account,
+      account: { program: c.program, credential: c.credential },
       instance: c.instance,
     };
     const writes: unknown[] = [];
@@ -3351,9 +3359,15 @@ describe("the conversation region", () => {
         tendy: REED,
         change: {
           kind: "choice",
-          model: catalogRows(options)[0]!.id,
-          effort: null,
-          lock,
+          routes: [
+            {
+              model: catalogRows(options)[0]!.id,
+              effort: null,
+              family: false,
+              nearest: false,
+              provider: c.id,
+            },
+          ],
         },
       },
     ]);
@@ -5461,7 +5475,7 @@ describe("a Tendy held with every rung of its ladder spent", () => {
     expect(waited).toEqual([
       "Waiting for an agent: free again at 21:00",
       "Waiting for an agent: no reset time given",
-      "Waiting for a sign-in: moss is signed out on the machine you sit at. Settings › Accounts and secrets signs it in.",
+      "Waiting for a sign-in: moss is signed out on the machine you sit at. Sign in under Settings › Programs and models.",
       null,
     ]);
   });

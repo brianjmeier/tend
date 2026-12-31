@@ -85,7 +85,7 @@ import { FYI_NOT_WAITING } from "../../../../packages/tend/src/ports";
 import { thrownWords, type World } from "../../../../packages/world/src/index";
 import type { Attached } from "../attached/index";
 import { whileLive, type Report } from "../scope/task";
-import { accountOf } from "../models/ledger";
+import { accountOf, budgetWindow } from "../models/ledger";
 import { assembler, type CallOf, type Moved } from "./assembler";
 import { ownerAdmission, programAdmission } from "./admission";
 import {
@@ -181,6 +181,7 @@ export type { HandOffWhy } from "./hand-off";
 export type LetterRow = { readonly words: string; readonly about: MailAbout };
 
 export type Delivery = {
+  readonly budgetRefusals?: number;
   readonly reminder?: number | null;
   readonly by: Hand;
   readonly words: string;
@@ -286,6 +287,8 @@ export type Conversation = {
   notify(notice: string): Promise<void>;
   note(words: string, detail: Json): Promise<void>;
   switched(move: Switch): Promise<void>;
+  budgetRetry(): "ask" | "approved" | null;
+  keepRetry(maxRefusals: number): Promise<void>;
   again(): Promise<Delivered | null>;
   callOff(refusals: number): Promise<boolean>;
   compact(): Promise<Refusal | null>;
@@ -747,17 +750,20 @@ const pointOf = async (kept: Transcript, n: number): Promise<PointFound> => {
 
 const markerOf = (before: number): TurnRow => ({ kind: "wentBack", before });
 
-const overAtEnd = (rows: readonly Row[]): number | null =>
-  rows[
-    rows.reduce(
-      (last, one, at) => (one.row.kind === "startedOver" ? last : at),
-      -1,
-    ) + 1
-  ]?.n ?? null;
+const overAtEnd = (rows: readonly Row[]): number | null => {
+  let over: number | null = null;
+  for (let at = rows.length - 1; at >= 0; at--) {
+    const { n, row } = rows[at]!;
+    if (row.kind === "startedOver") over = n;
+    else if (row.kind !== "note" && row.kind !== "turn") break;
+  }
+  return over;
+};
 
 type Ended = Extract<TurnEvent, { readonly kind: "ended" }>;
 
 type Asked = {
+  budget?: "ask" | "approved" | "kept";
   words: string | null;
   readonly unscreened: string | null;
   refusals: number;
@@ -855,6 +861,7 @@ type Owned = {
   programAdmission(): () => boolean;
   readonly conversation: Conversation;
   supersede(): void;
+  showQueue(): void;
   resting(): boolean;
   switchTo(
     to: Route,
@@ -1202,12 +1209,16 @@ const owned = ({
 
   const asksOf = (delivery: Delivery): readonly Asked[] => {
     if (isAnFyi(delivery) || tellsOfComing(delivery)) return [];
+    const previous = isAskedAgain(delivery)
+      ? delivery.budgetRefusals
+      : undefined;
     return (
       askedAgain.get(delivery) ?? [
         {
           words: joined(toSendAgain(delivery).map((one) => one.words)),
           unscreened: joined(unscreened(delivery).map((one) => one.words)),
-          refusals: 0,
+          refusals: previous ?? 0,
+          ...(previous && { budget: "approved" as const }),
         },
       ]
     );
@@ -1235,6 +1246,7 @@ const owned = ({
     const queued = [
       ...unread.flatMap((delivery) => sayOf(delivery, STEERING)),
       ...queuedOf(queue, steering, waitsNow()),
+      ...(gone ? owner.parked.map(parkedSay) : []),
       ...fyis.flatMap((delivery) => sayOf(delivery, FYI_WAITS)),
     ];
     const text = queuedText(queued);
@@ -1243,9 +1255,32 @@ const owned = ({
     grew(tendy, [{ kind: "queued", queued }]);
   };
 
+  const retryDelivery = (asks: readonly Asked[]): Delivery => ({
+    ...wakeOf(asks.map((one) => one.words).join("\n\n")),
+    ...(asks.every(approved) && {
+      reminder: null,
+      budgetRefusals: Math.max(...asks.map((one) => one.refusals)),
+    }),
+    letter: {
+      words: joined(asks.map((one) => one.unscreened)) ?? "",
+      about: ABOUT_NOTHING,
+    },
+  });
+
+  const approved = (one: Asked) =>
+    one.budget === "approved" || one.budget === "kept";
+
+  const approvedRetry = () => {
+    const saved = owner.refused.filter(
+      (one) => one.budget === "kept" && one.words !== null,
+    );
+    return saved.length ? [retryDelivery(saved)] : [];
+  };
+
   const snapshot = (): Held => ({
     stopped,
     words: [
+      ...approvedRetry(),
       ...unread
         .filter((delivery) => !isAnFyi(delivery))
         .flatMap(toSendAgain)
@@ -1792,14 +1827,24 @@ const owned = ({
     try {
       const result = await whileRunning(() => running.deliver(delivery), {
         kind: "gone",
+        ...(life.aborted ? { beforeSend: true } : {}),
       });
       if (
-        !identified(giving) ||
-        (!life.aborted && (result.kind !== "gone" || result.beforeSend))
+        (result.kind !== "gone" || result.beforeSend) &&
+        (!identified(giving) || !life.aborted)
       )
         return result;
     } catch (error) {
       if (!identified(giving)) throw error;
+    }
+    if (!identified(giving)) {
+      if (giving.kind === "mail" && queue.includes(giving)) {
+        queue = queue.filter((one) => one !== giving);
+        await write([
+          { kind: "note", words: LOST_RECEIPT, detail: shownOf(giving).words },
+        ]);
+      }
+      return { kind: "uncertain" };
     }
     if (!life.aborted) {
       await uncertainHandoff([giving]);
@@ -2439,7 +2484,11 @@ const owned = ({
     if (event.kind === "model-refused") {
       const cutsOffOwn = turn?.own === true && turn.refusal !== "last";
       if (turn !== null) {
-        if (!turn.workStarted && !isOvertaken(turn)) refuse(turn.asked);
+        if (!turn.workStarted && !isOvertaken(turn)) {
+          if (budgetWindow(event.refusal) !== null)
+            for (const one of turn.asked) one.budget ??= "ask";
+          refuse(turn.asked);
+        }
         turn.refusal = "last";
       }
       tell(tendy, {
@@ -2505,6 +2554,7 @@ const owned = ({
     const live = turn;
     owner.refused = [];
     late = [];
+    if (person) queue = queue.filter((item) => !item.budgetRefusals);
     const result = withdrawQueued(queue, person, continuing, isPerson);
     const taken = result.taken.map(returnedOf);
     queue = result.queue;
@@ -2773,6 +2823,7 @@ const owned = ({
       await write([{ kind: "note", words: UNREADABLE_HELD, detail: read.why }]);
     const taken = read.kind === "read" ? read.held : NOTHING_HELD;
     queue = [...taken.words];
+    if (queue[0]?.budgetRefusals && approvedRetry().length) queue.shift();
     continuing = restoredContinuation(queue);
     fyis = [...taken.fyis];
     stopped = taken.stopped;
@@ -3018,17 +3069,23 @@ const owned = ({
       });
       return begun ?? asked.promise;
     },
+    budgetRetry: () => {
+      const asks = owner.refused.filter((one) => one.words !== null);
+      if (!asks.some((one) => one.budget)) return null;
+      return asks.every(approved) ? "approved" : "ask";
+    },
+    keepRetry: (maxRefusals) =>
+      job(async () => {
+        for (const one of owner.refused)
+          if (one.refusals <= maxRefusals) one.budget = "kept";
+      }),
     again: async () => {
       const asks = owner.refused.filter((one) => one.words !== null);
       owner.refused = [];
       if (asks.length === 0) return null;
-      const wake: Delivery = {
-        ...wakeOf(asks.map((one) => one.words).join("\n\n")),
-        letter: {
-          words: joined(asks.map((one) => one.unscreened)) ?? "",
-          about: ABOUT_NOTHING,
-        },
-      };
+      const wake = retryDelivery(asks);
+      for (const one of asks)
+        if (one.budget === "kept") one.budget = "approved";
       askedAgain.set(wake, asks);
       const delivering = conversation.deliver(wake);
       await job(async () => {
@@ -3098,6 +3155,7 @@ const owned = ({
         stops,
         stoppedThrough,
       })),
+    showQueue,
     resting: () => rested,
     switchTo: (to, handover, at) => {
       const asked = Promise.withResolvers<Refusal | null>();
@@ -3785,7 +3843,7 @@ export const conversations = (
       return heldWhileResting<Stopped>(tendy, (was) => {
         const close = edges.get(tendy)?.edge === "opened";
         const { taken, queue } = withdrawQueued(
-          [...was.words],
+          was.words.filter((item) => !item.budgetRefusals),
           true,
           restoredContinuation(was.words),
           isPerson,
@@ -3871,7 +3929,8 @@ export const conversations = (
       const owner = ownerOf(tendy);
       return owner.run(async () => {
         owner.parked = letters;
-        if (openOwned(tendy) !== null) return;
+        const open = openOwned(tendy);
+        if (open !== null) return open.showQueue();
         const read = await pendingOf(tendy);
         tellsKept(tendy, read.kind === "read" ? read.held : NOTHING_HELD);
       });
