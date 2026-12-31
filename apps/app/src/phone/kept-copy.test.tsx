@@ -378,7 +378,6 @@ test("a chat that waits shows what the person wrote for it that has not gone yet
           words: "put jam on the shelf",
           goes: "now",
           pointed: [],
-          sight: null,
           slots: [
             {
               kind: "attached",
@@ -452,7 +451,6 @@ test("Stop is not offered on a kept copy, so what the person wrote before still 
           words: "put jam on the shelf",
           goes: "now",
           pointed: [],
-          sight: null,
           slots: [],
           first: false,
           handed: false,

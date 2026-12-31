@@ -30,6 +30,8 @@ the landing on main authorizes the phone builds alongside desktop.
 | `deliver-app-store` | Set `APP_STORE_API_KEY_ID` and `APP_STORE_API_ISSUER` as environment variables. Store the App Manager key’s PEM in the `APP_STORE_API_PRIVATE_KEY` environment secret. Keep this key separate from TestFlight and notarization.                                                                    |
 
 For Android push, the build reads the four public Firebase app variables.
+The official Android app automatically uses the [hosted sender](../apps/alerts/README.md).
+Users do not need a service account on their own computer.
 It also reads the `TEND_RELEASE_REPOSITORY` variable, so a phone behind its
 computer can open that version's release page to download the APK.
 For the iOS widget, share extension and push, the identity step also reads

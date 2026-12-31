@@ -10,7 +10,6 @@ import {
 } from "react";
 
 import type { ChatKeyboard } from "../../../../packages/protocol/src/overlay";
-import { STOP_LISTENING } from "../composer/composer";
 import type { TrayPort } from "./tray";
 
 export const PRESSED_FOR_MS = 5_000;
@@ -29,7 +28,6 @@ const OPEN = [
   "[role=menu]",
   "[role=listbox]",
   "[role=dialog]",
-  `button[aria-label="${STOP_LISTENING}"]`,
 ].join();
 
 export const inUseOn = (

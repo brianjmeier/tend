@@ -30,7 +30,6 @@ export type OverlayPage = {
 
 export const overlayPageOn = (
   clock: Pick<Clock, "setTimeout" | "clearTimeout">,
-  left: () => void,
 ): OverlayPage => {
   const waiting = new Set<() => void>();
   let changes = NONE_READ + 1;
@@ -49,7 +48,6 @@ export const overlayPageOn = (
   };
   const gone = (): void => {
     going = null;
-    left();
   };
   const there = (): boolean => waiting.size > 0 || going !== null;
   const shown = (): boolean => seen && there();
@@ -81,8 +79,7 @@ export const overlayPageOn = (
         signal,
         answer: () => {
           if (waiting.size === 0) {
-            if (signal.aborted) left();
-            else going = clock.setTimeout(gone, PAGE_GONE_MS);
+            if (!signal.aborted) going = clock.setTimeout(gone, PAGE_GONE_MS);
           }
           return {
             changes,

@@ -107,8 +107,6 @@ import {
   sameMcpProxySignIn,
   type McpProxySignIn,
   TEND_SERVER,
-  ON_THE_PHONE,
-  type Seen,
 } from "../../../packages/protocol/src/index";
 import { SEAL_VERSION } from "../../../packages/protocol/src/seal";
 import type { Judge } from "../../../packages/programs/src/acp/hook";
@@ -348,10 +346,7 @@ import { LOOKING, lookingOn, NOT_SEEN_NOW } from "./overlay/look";
 import { overlayPageOn } from "./overlay/page";
 import { capturesHideOverlay } from "./overlay/captures";
 import { errandsOn, PHONING } from "./phone/errands";
-import {
-  listedWords,
-  type SpokenSaying,
-} from "../../../packages/protocol/src/overlay";
+import { listedWords } from "../../../packages/protocol/src/overlay";
 import {
   accountOf,
   ANYTHING,
@@ -501,7 +496,6 @@ import {
   OVERLAY_OUT_OF_CAPTURES,
   OVERLAY_OUT_OF_CAPTURES_DECL,
   OVERLAY_SETTINGS,
-  OVERLAY_WAKE_WORDS,
   listenerSwitchOf,
   CODE_OWN,
   CODE_OWN_SETTING,
@@ -1803,10 +1797,8 @@ const composeIn = async (
   const overlay = overlayOn({
     processes: world.processes,
     program: world.program,
-    clock: world.clock,
-    wakeWords: () => listedWords(valueOf(settings.here(OVERLAY_WAKE_WORDS))),
   });
-  const overlayPage = overlayPageOn(world.clock, overlay.unheard);
+  const overlayPage = overlayPageOn(world.clock);
   const homeSees = (): HomeSees | null => {
     const left = valueOf(settings.here(OVERLAY_EXCLUDED));
     const kept = decodeWith(
@@ -4029,9 +4021,6 @@ const composeIn = async (
       overlayPage.changed(
         ids.includes(OVERLAY_OUT_OF_CAPTURES) ? "captures" : "others",
       );
-    if (ids.includes(OVERLAY_ON) && valueOf(settings.here(OVERLAY_ON)) !== "on")
-      await overlay.listen(false);
-    if (ids.includes(OVERLAY_WAKE_WORDS)) await overlay.rehear();
     const followed = ids.includes(MACHINES_LINKED)
       ? await machines.follow(valueOf(settings.here(MACHINES_LINKED)))
       : null;
@@ -4779,24 +4768,6 @@ const composeIn = async (
     const home = roster.root();
     return home === null ? null : getTendy(roster.roster(), home);
   };
-  const saidToHome = async (
-    spoken: Pick<SpokenSaying, "id" | "words" | "pointed">,
-    seen: Seen | null,
-  ): Promise<Answer> => {
-    const entry = homeEntry();
-    if (entry === null) return refused("unreachable", HOME_NOT_HERE);
-    const saying = {
-      ...spoken,
-      tendy: entry.id,
-      goes: "now" as const,
-      files: [],
-    };
-    return roster.say(
-      seen === null ? saying : { ...saying, spokenAt: seen },
-      [],
-      "here",
-    );
-  };
   const haikuFor = (by: Hand): HomeOnHaiku =>
     homeOnHaiku({
       home: () => homeEntry()?.id ?? null,
@@ -5306,34 +5277,11 @@ const composeIn = async (
           : asked("overlay.screen", { ...seen, id, files: [] }, PERSON),
       ),
     ),
-    reading("overlay.speak", "app", ({ sight, ...spoken }, _as, signal) =>
-      sights.sending(sight, signal, async (seen) => {
-        const tendy = roster.root();
-        if (seen !== null)
-          return asked("overlay.say", { ...spoken, seen }, PERSON);
-        return tendy === null
-          ? answered(refused("unreachable", HOME_NOT_HERE))
-          : asked(
-              "tendies.say",
-              { ...spoken, tendy, goes: "now", files: [] },
-              PERSON,
-            );
-      }),
-    ),
     reading("overlay.allow", "app", (input, _as, signal) =>
       overlay.allow(input.senses, signal),
     ),
-    procedure("overlay.listen", "app", (input) =>
-      overlay.listen(input.listening),
-    ),
-    reading("overlay.heard", "app", (input, _as, signal) =>
-      overlay.heard(input.after, input.seen, signal),
-    ),
     reading("overlay.here", "app", async (input, _as, signal) =>
       answered(await overlayPage.here(input, signal)),
-    ),
-    reading("overlay.there", "app", async () =>
-      answered({ there: overlayPage.shown() }),
     ),
     procedure("overlay.screen", "app", async ({ id, files, ...seen }) => {
       const entry = homeEntry();
@@ -5369,17 +5317,6 @@ const composeIn = async (
     }),
     procedure("overlay.look", "runtime", (input, as, signal) =>
       lookAtScreen(input, handOf(as), signal),
-    ),
-    procedure("overlay.say", "app", ({ seen, ...spoken }) =>
-      saidToHome(spoken, seen),
-    ),
-    procedure("phone.say", "app", ({ id, words, seen }) =>
-      saidToHome(
-        { id, words, pointed: [] },
-        seen === null
-          ? null
-          : { app: seen.app, title: ON_THE_PHONE, text: seen.text },
-      ),
     ),
     procedure("phone.do", "runtime", ({ errand }, as, signal) =>
       errands.ask(handOf(as), errand, signal),
@@ -5842,14 +5779,11 @@ const composeIn = async (
         as.kind === "app" && as.from === "here"
           ? writtenTo(handler.name, input, {
               asks: () => [...asks.open(), ...farListings.asks()],
-              root: roster.root,
             })
           : null;
       if (to !== null) {
         const id =
-          handler.name === "tendies.say" || handler.name === "overlay.say"
-            ? (input as { id: SayId }).id
-            : null;
+          handler.name === "tendies.say" ? (input as { id: SayId }).id : null;
         await wrote.note(to, nowAt(world.clock), id);
       }
       return handler.run(input, as, signal);

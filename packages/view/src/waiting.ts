@@ -23,8 +23,6 @@ const WORDS: { readonly [N in KeptName]: (named: Named) => string } = {
   "tendies.takeCards": ({ to, from }) => `Cards from ${from} to ${to}`,
   "tendies.end": ({ to }) => `End ${to}`,
   "tendies.say": ({ to }) => `Words to ${to}`,
-  "overlay.say": ({ to }) => `Words to ${to}`,
-  "phone.say": ({ to }) => `Words to ${to}`,
   "tendies.takeRole": ({ to }) => `A new role for ${to}`,
   "tendies.rename": ({ to }) => `Rename ${to}`,
   "tendies.move": ({ to }) => `Ask to move ${to} to another garden`,

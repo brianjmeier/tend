@@ -501,26 +501,22 @@ const toSenses = async (page: ReturnType<typeof tour>) => {
 const allowing = (allowed: {
   readonly screen: boolean;
   readonly accessibility: boolean;
-  readonly microphone: boolean;
-  readonly speech: boolean;
 }) => ({ "overlay.allow": () => answered(allowed) });
 
-test("on the Mac, after Safety, Tendy asks before the Mac asks for the Microphone, Speech Recognition and Screen Recording, and asks nothing before the answer", async () => {
+test("on the Mac, after Safety, Tendy asks before the Mac asks for Screen Recording and Accessibility, and asks nothing before the answer", async () => {
   const page = tour({}, true);
   await toSenses(page);
-  expect(page.says()).toBe("I can see and hear, too. If macOS lets me.");
+  expect(page.says()).toBe("I can see your screen, too. If macOS lets me.");
   expect(page.view.getByText(SENSES_ASKED)).toBeDefined();
   expect(page.presses()).toEqual(["Yes, ask macOS", "Not now"]);
   expect(page.inputs("overlay.allow")).toEqual([]);
 });
 
-test("yes asks the Mac once, turns nothing on, and says listening and watching wait for Settings; then the tour goes on to the list", async () => {
+test("yes asks the Mac once, turns nothing on, and says watching waits for Settings; then the tour goes on to the list", async () => {
   const page = tour(
     allowing({
       screen: true,
       accessibility: true,
-      microphone: true,
-      speech: true,
     }),
     true,
   );
@@ -531,11 +527,13 @@ test("yes asks the Mac once, turns nothing on, and says listening and watching w
     page.inputs("settings.write"),
     page.inputs("settings.writeHere"),
   ]).toEqual([
-    [{ senses: ["hearing", "seeing"] }],
+    [{ senses: ["seeing"] }],
     [{ tendy: JUNIPER, id: "gate.safety", path: [], value: "reviewing" }],
     [],
   ]);
-  expect(page.says()).toBe("macOS said yes. I'm all eyes and ears.");
+  expect(page.says()).toBe(
+    "macOS said yes. You can turn on watching in Settings.",
+  );
   expect(page.view.getByText(SENSES_KEPT_OFF)).toBeDefined();
   await page.press("Got it");
   expect(page.says()).toBe(
@@ -548,8 +546,6 @@ test("what macOS did not allow is named, with where to allow it", async () => {
     allowing({
       screen: false,
       accessibility: true,
-      microphone: true,
-      speech: false,
     }),
     true,
   );
@@ -558,7 +554,7 @@ test("what macOS did not allow is named, with where to allow it", async () => {
   expect(page.says()).toBe("macOS said no to some. That's fine.");
   expect(
     page.view.getByText(
-      `Not allowed: Speech Recognition, Screen Recording. Allow Tend in System Settings under Privacy & Security. If Tend is already on under Screen Recording, remove it there and add it again. ${SENSES_KEPT_OFF}`,
+      `Not allowed: Screen Recording. Allow Tend in System Settings under Privacy & Security. If Tend is already on under Screen Recording, remove it there and add it again. ${SENSES_KEPT_OFF}`,
     ),
   ).toBeDefined();
 });
@@ -568,7 +564,7 @@ test("not now asks the Mac nothing and says when macOS will ask instead", async 
   await toSenses(page);
   await page.press("Not now");
   expect(page.inputs("overlay.allow")).toEqual([]);
-  expect(page.says()).toBe("Eyes shut, ears off. Ask me any time.");
+  expect(page.says()).toBe("I’ll leave the screen alone. Ask me any time.");
   expect(page.view.getByText(SENSES_SKIPPED)).toBeDefined();
   expect(page.presses()).toEqual(["Got it"]);
 });
@@ -580,7 +576,7 @@ test("a refused ask says why and asks again", async () => {
         failed(
           400,
           "invalid",
-          "Glancing at the screen and listening need Tend for macOS with its tend-computer helper.",
+          "Glancing at the screen needs Tend for macOS with its tend-computer helper.",
         ),
     },
     true,
@@ -588,7 +584,7 @@ test("a refused ask says why and asks again", async () => {
   await toSenses(page);
   await page.press("Yes, ask macOS");
   expect(page.view.getByRole("alert").textContent).toContain(
-    "need Tend for macOS",
+    "needs Tend for macOS",
   );
   expect(page.presses()).toEqual(["Yes, ask macOS", "Not now"]);
 });

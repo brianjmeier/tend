@@ -27,7 +27,6 @@ import {
   type SendsFrom,
   type Stashes,
 } from "../composer/stash";
-import { sayBeside } from "../composer/talk";
 import {
   added,
   aheadOf,
@@ -377,18 +376,21 @@ export const outboxOf = ({
 
   const say = (
     tendy: TendyId,
-    { id, way, words, goes, pointed, sight, slots }: Send,
+    { id, way, words, goes, pointed, slots }: Send,
   ) => {
     const carried = attachedFiles(slots).map((file) => file.id);
     if (way === "share")
       return carried.length === 0
         ? call("shares.receive", { id, text: words })
         : call("shares.media", { id, text: words, files: carried });
-    return sayBeside(
-      call,
-      { tendy, words, id, goes, files: carried, pointed },
-      sight,
-    );
+    return call("tendies.say", {
+      tendy,
+      words,
+      id,
+      goes,
+      files: carried,
+      pointed,
+    });
   };
 
   const settled = ({ slots: sent }: Send): void => {

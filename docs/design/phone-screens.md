@@ -105,7 +105,7 @@ With the keyboard up, the faces become a slim row of names and the board's line 
 
 **Built.** All of it, on a phone, with every question on its sheet on an iPad too. Three things differ from the prototype:
 
-- The message field keeps its own presses: a file, the microphone and the program. Tendy stands at the end of the list's message bar, not of a page's.
+- The message field keeps its own presses: a file and the program. Tendy stands at the end of the list's message bar, not of a page's.
 - A finished column is not folded. Nothing a toolkit sends says that a group is finished, and a row that is well may still be at work (`PHONE-4`).
 - An iPhone can keep a pinned Tendy at the edge of the screen. It is off until the person turns it on, and is the only thing that floats over a screen.
 

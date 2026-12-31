@@ -16,7 +16,7 @@ export type SettingsTopic =
   | "accounts"
   | "mcp"
   | "phone"
-  | "voice"
+  | "screen"
   | "updates";
 
 export const SETTINGS_TOPICS: Readonly<Record<SettingsTopic, string>> = {
@@ -33,7 +33,7 @@ export const SETTINGS_TOPICS: Readonly<Record<SettingsTopic, string>> = {
   machines: "Machines",
   phone: "Phone and relay",
   look: "Appearance and shortcuts",
-  voice: "Voice and screen",
+  screen: "Screen access",
   updates: "Updates and setup",
 };
 
@@ -86,7 +86,7 @@ export const topicOfId = (id: string, job: JobId | null): TopicKey => {
     return "safety";
   if (id.startsWith("pr.") || id.startsWith("reviewers."))
     return "pullRequests";
-  if (id.startsWith("overlay.")) return "voice";
+  if (id.startsWith("overlay.")) return "screen";
   if (id.startsWith("resources.")) return "resources";
   if (/^(browsers|servers|databases|tunnels)\./.test(id)) return "roles";
   return job === null ? "machines" : topicOfJob(job);

@@ -28,7 +28,7 @@
       <main class="page">
         <h1>Privacy policy for Tend on your phone</h1>
         <p class="lede">
-          Effective 27 December 2026. This policy covers Tend &#8211; Agent
+          Updated 31 December 2026. This policy covers Tend &#8211; Agent
           Gardens, the app for iPhone, iPad and Android phones and tablets. Tend
           is free and open source, and is published by its maintainer, Brian
           Meier, an individual developer.
@@ -37,8 +37,9 @@
         <h2 id="short">The short version</h2>
         <ul>
           <li>
-            The developer of Tend receives nothing from the app. There is no
-            Tend server, no account, no analytics, no ads and no tracking.
+            Tend has no accounts, ads, analytics or tracking. If you turn on
+            Android alerts, Tend’s <a href="#alerts">notification sender</a>
+            handles delivery information.
           </li>
           <li>
             The app connects to Tend on your computer through a relay you run or
@@ -86,26 +87,6 @@
           number, contacts or location.
         </p>
         <p>
-          <b>Microphone (Android).</b> Versions you can talk to ask for the
-          microphone the first time you talk. Tend listens only while its
-          listening card is open, and turns what you say into text with your
-          phone's own speech recognition. It uses recognition that stays on the
-          phone where the phone has it for your language. Otherwise it uses the
-          phone's voice input, which may send the sound to whoever makes it,
-          such as Google, and the card says so. Tend keeps no recording. The
-          text goes to Tend on your computer, encrypted like everything else.
-        </p>
-        <p>
-          <b>What is on your screen (Android).</b> Only if you choose Tend as
-          your phone's assistant, and only when you call the assistant, Android
-          gives Tend the text of the screen you are on. Tend sends it nowhere
-          unless you press <b>Include</b> on the card, which names the app, and
-          then only with those words to your computer. It does not remember that
-          you pressed: the next time, the text is left out again. Tend takes no
-          picture, leaves out password fields, and Android leaves out screens an
-          app marks as private.
-        </p>
-        <p>
           <b>Apps on your phone (Android).</b> When you agree to open an app,
           Tend looks for it by name among the apps on the phone. It does not
           send the list of your apps anywhere. Links, messages, alarms and
@@ -122,11 +103,6 @@
             a conversation and the app's view settings.
           </li>
           <li>Things you shared into Tend that have not been sent yet.</li>
-          <li>
-            Words you said to Tend that have not been sent yet, with the text of
-            the screen the assistant read beside them. Text you did not include
-            is deleted with the words once they are sent, and never sent.
-          </li>
           <li>Your choices under This phone in Settings.</li>
         </ul>
         <p>
@@ -186,18 +162,35 @@
           What you send from the phone arrives at Tend on your computer. What
           the tools on that computer do with it, including any AI service you
           have signed in to there, is under your control and those services' own
-          terms. The phone app contains no AI model. Apart from the phone's own
-          voice input described above, it sends nothing to any AI service.
+          terms. The phone app contains no AI model and sends nothing directly
+          to an AI service.
         </p>
 
         <h2 id="alerts">Alerts</h2>
         <p>
-          Alerts are off until you turn them on under This phone in Settings.
-          The phone then asks for permission to show notifications and registers
-          with Apple's push service (iPhone and iPad) or Google's Firebase Cloud
-          Messaging (Android). The address these services give the phone, its
-          push token, is sent encrypted to your own computer. Your computer, not
-          the developer, asks Apple or Google to deliver an alert.
+          Alerts are off until you turn them on after pairing or in Settings.
+          Android can show alerts locally while Tend stays connected to your
+          computer. If push is available, the phone registers with Apple's push
+          service (iPhone and iPad) or Google's Firebase Cloud Messaging
+          (Android).
+        </p>
+        <p>
+          In the official Android app, the phone sends its Firebase delivery
+          token and a random registration code over HTTPS to Tend’s notification
+          sender on Vercel. The sender returns an encrypted delivery address
+          through Google. Your phone shares this address with your paired
+          computer. To send an alert, your computer gives the sender that
+          address and an encrypted ticket. The sender can read the delivery
+          token and timing. It has no key to read the ticket.
+        </p>
+        <p>
+          The sender keeps no database of devices. It briefly counts requests by
+          a hash of the token to limit repeated requests. Vercel handles network
+          information such as IP addresses and request times under
+          <a href="https://vercel.com/legal/privacy-policy"
+            >its privacy policy</a
+          >. Your computer sends Apple alerts directly to Apple. Android builds
+          configured with a separate Firebase project use that project directly.
         </p>
         <p>
           Apple or Google see the push token, when an alert is sent, and a short
@@ -206,9 +199,9 @@
           reads &#8220;A Tendy has a question.&#8221;
         </p>
         <p>
-          On Android, Google's Firebase library in the app also sends Google a
-          Firebase installation ID and basic app and device details so that it
-          can deliver messages. Google handles this under
+          On Android builds with push, Google's Firebase library also sends
+          Google a Firebase installation ID and basic app and device details so
+          that it can deliver messages. Google handles this under
           <a href="https://policies.google.com/privacy"
             >Google's privacy policy</a
           >, and Apple handles its push service under
@@ -221,8 +214,8 @@
 
         <h2 id="sharing">What is shared, sold or used for advertising</h2>
         <p>
-          Nothing. The developer has no data from the app to share or sell. The
-          app has no advertising, no analytics and no tracking, and does not
+          Tend shares delivery information as described above to send alerts. It
+          sells no data, has no advertising, analytics or tracking, and does not
           follow you across other apps or websites.
         </p>
         <p>
@@ -234,18 +227,15 @@
         <h2 id="children">Children</h2>
         <p>
           Tend is a tool for people who work with software. It is not directed
-          to children, and it collects no personal information from anyone.
+          to children.
         </p>
 
         <h2 id="deleting">Keeping and deleting</h2>
-        <p>
-          The developer holds none of your data, so there is nothing to ask the
-          developer to show, correct or delete. To remove what the app keeps:
-        </p>
+        <p>You can turn off alerts or remove the pairing at any time.</p>
         <ul>
           <li>
             On the phone, Forget pairing under This phone in Settings removes
-            the pairing, the copy of your gardens, shared files and spoken words
+            the pairing, the copy of your gardens, shared files and messages
             waiting to be sent, the push token and Tend's notifications from the
             phone.
           </li>

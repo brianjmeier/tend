@@ -281,7 +281,6 @@ const boxed = (
           <VisibilityContext.Provider value={seen}>
             <OnTheMac>
               <Talk
-                sighting={null}
                 lostKeyboard={false}
                 platform="other"
                 pointing={NOT_POINTING}

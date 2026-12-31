@@ -31,7 +31,7 @@ export const activity = (clock: Clock) => {
 export type Own = (task: (signal: AbortSignal) => Promise<void>) => void;
 
 export const notifications = (
-  world: Pick<World, "crypto" | "random" | "clock">,
+  world: Pick<World, "crypto" | "clock">,
   subscribers: () => Devices | null,
   active: () => boolean,
   providers: Providers,

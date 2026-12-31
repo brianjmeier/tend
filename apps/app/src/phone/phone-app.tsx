@@ -30,8 +30,10 @@ import type { WireOurs } from "../../../../packages/protocol/src/wire";
 import { PAIRING_CODE_LETTERS } from "../../../../packages/protocol/src/phone";
 import {
   openTicket,
+  sealTicket,
   pushKey,
 } from "../../../../packages/protocol/src/notifications";
+import { localAlerts } from "./alerts";
 import { HOME_NAME } from "../../../../packages/view/src/index";
 import {
   hostOf,
@@ -80,7 +82,6 @@ import { LineSheet, LineWordGiven } from "./line-word";
 import type { Visibility } from "../transcript/visibility";
 import { Errands } from "./errand";
 import { Sharing } from "./share";
-import { Talking } from "./talk";
 import {
   BottomSheet,
   SheetPresses,
@@ -88,7 +89,12 @@ import {
   TendyBubble,
   usePushTold,
 } from "./native";
-import { downloadFor, Download, ForgetPairing } from "./this-phone";
+import {
+  downloadFor,
+  Download,
+  ForgetPairing,
+  OfferAlerts,
+} from "./this-phone";
 import {
   NO_SURFACE,
   openedOf,
@@ -259,6 +265,7 @@ const pinnedArrival = (pin: Pin | null): Arrival =>
   pin === null ? { kind: "home" } : { kind: "tendy", tendy: pin.id };
 
 type PairedProps = {
+  readonly alerts: ReturnType<typeof localAlerts>;
   readonly words: PhoneWords;
   readonly keeps: PairingKeeps;
   readonly last: LastData | null;
@@ -361,6 +368,20 @@ function Paired(props: PairedProps) {
     read === null ? null : read.push,
     keyOf,
   );
+  const local =
+    read?.platform === "android" &&
+    (read.push.kind === "local" ||
+      read.push.kind === "pending" ||
+      ((read.push.kind === "hosted" || read.push.kind === "fcm") &&
+        pushFailure !== null));
+  const { alerts } = props;
+  useEffect(() => {
+    if (!local || inFront || state.kind !== "up") return;
+    return alerts.whenAway(async (from, needed) => {
+      const ticket = await sealTicket({ crypto }, await keyOf(), from);
+      if (needed()) await onAsk({ kind: "notify", ticket });
+    });
+  }, [local, inFront, state.kind, alerts, onAsk, keyOf, crypto]);
   const [later, setLater] = useState<string | null>(null);
   useEffect(
     () => (later === null ? undefined : onShown(() => setLater(null))),
@@ -427,14 +448,16 @@ function Paired(props: PairedProps) {
           {garden(client, reach, keeps)}
         </LineWordGiven>
       </Sharing>
-      <Talking
-        talk={read === null ? null : read.talk}
-        pin={pin}
-        up={state.kind === "up"}
-        call={client.call}
-        clock={clock}
+      <OfferAlerts
+        show={
+          inFront &&
+          state.kind === "up" &&
+          read?.platform === "android" &&
+          read.push.kind === "offer" &&
+          share === null
+        }
+        device={words.title}
         ask={onAsk}
-        sent={arrivals.hand}
       />
       <Errands
         on={state.kind === "up" && read !== null && read.platform === "android"}
@@ -647,6 +670,7 @@ export function PhoneApp({
   shownNow.current = { card, looked };
   const [native, setNative] = useState<SurfaceRead | null>(null);
   const arrivals = useMemo(heldArrivals, [pairing]);
+  const alerts = useMemo(localAlerts, [pairing]);
   const latest = useRef({ pairing, arrivals });
   latest.current = { pairing, arrivals };
   const nativeHeld = useRef("");
@@ -700,9 +724,10 @@ export function PhoneApp({
         kept.hasNone() &&
         (read.pin !== null ||
           read.share !== null ||
-          read.talk !== null ||
           read.bubble ||
-          (read.push.kind !== "off" && read.push.kind !== "unavailable"))
+          (read.push.kind !== "offer" &&
+            read.push.kind !== "off" &&
+            read.push.kind !== "unavailable"))
       )
         await clearNative();
       return;
@@ -1051,7 +1076,10 @@ export function PhoneApp({
       keeps.last,
       clock,
       visibility,
-      () => setFresh(true),
+      (data) => {
+        setFresh(true);
+        alerts.read(data);
+      },
       () => {
         if (kept.pairing() !== pairing) return;
         kept.unpaired(pairing);
@@ -1064,7 +1092,18 @@ export function PhoneApp({
       made.stop();
       setClient(null);
     };
-  }, [pairing, reach, ours, words, clock, visibility, kept, keeps, cleans]);
+  }, [
+    pairing,
+    reach,
+    ours,
+    words,
+    clock,
+    visibility,
+    kept,
+    keeps,
+    cleans,
+    alerts,
+  ]);
 
   useEffect(() => {
     const opened = (): void => {
@@ -1165,6 +1204,7 @@ export function PhoneApp({
         visibility={visibility}
         garden={garden}
         native={nativePhone}
+        alerts={alerts}
         arrivals={arrivals}
         onShown={links.shown}
         piece={surface.piece}

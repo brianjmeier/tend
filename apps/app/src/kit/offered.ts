@@ -97,9 +97,6 @@ export const designScriptsOn = (
   return { kind: "held", said: words.scriptsHeld };
 };
 
-export const canAssist = (native: NativePhone): boolean =>
-  native.kind === "native" && native.read.assistant !== "unavailable";
-
 const windowMachineWords: MachineNaming = (data) =>
   machineWordsAt(hereMachineOf(data));
 

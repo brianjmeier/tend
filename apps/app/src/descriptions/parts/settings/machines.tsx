@@ -116,7 +116,7 @@ export const onTopic = (one: ListedSetting, topic: string | undefined) => {
   const where = [
     "mcp",
     "roles",
-    "voice",
+    "screen",
     "safety",
     "resources",
     "accounts",

@@ -163,8 +163,6 @@ const androidSurface = (
     bubble: false,
     open: null,
     share: null,
-    talk: null,
-    assistant: "unavailable",
     update: true,
   }),
   ask: async (ask) => {
@@ -1236,7 +1234,6 @@ describe("the phone with a pairing", () => {
       words: "put jam on the shelf",
       goes: "now",
       pointed: [],
-      sight: null,
       slots: [],
     });
     await waitFor(() => expect(asleep.pending()).toHaveLength(1));
@@ -1348,44 +1345,6 @@ describe("the phone with a pairing", () => {
     fireEvent.click(offer()!.getByRole("button", { name: "Close" }));
     fireEvent.click(lineWord()!);
     expect(sheets()).toEqual(["Cannot reach your computer"]);
-  });
-
-  test("while what was said too long ago asks what to do with it, the line's sheet stays closed", async () => {
-    const { fake, daemon } = await mounted(true, OURS, {
-      ...NO_SURFACE,
-      read: async () => ({
-        platform: "ios",
-        push: { kind: "off" },
-        pin: null,
-        bubble: false,
-        open: null,
-        share: null,
-        talk: {
-          id: "talk-1",
-          words: "water the ferns",
-          at: FAKE_START - 10 * 60_000,
-          to: "home",
-          offered: null,
-          included: false,
-        },
-        assistant: "unavailable",
-        update: true,
-      }),
-    });
-    const sheets = () =>
-      body()
-        .queryAllByRole("dialog")
-        .map((one) => within(one).getByRole("heading").textContent);
-    await waitFor(() =>
-      expect([gardenShown(), sheets()]).toEqual([true, ["What you said"]]),
-    );
-    daemon.answering(false);
-    await drop(fake);
-    await missRetry(fake, 1);
-    await missRetry(fake, 2);
-    act(() => fake.clock.advance(2_000));
-    fireEvent.click(lineWord()!);
-    expect(sheets()).toEqual(["What you said"]);
   });
 
   test("pressing “Pair with this instead” pairs with the link that arrived, keeps the new pairing, and the garden comes back", async () => {

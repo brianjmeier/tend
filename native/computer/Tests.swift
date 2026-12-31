@@ -206,101 +206,12 @@ enum Tests {
         around = [:]
     }
 
-    static func listen() throws {
-        precondition(sentences("Hey Tendy, what's on my screen? It says build failed. Fix it!") == ["Hey Tendy, what's on my screen?", "It says build failed.", "Fix it!"])
-        precondition(sentences("hey tendy what is this") == ["hey tendy what is this"])
-        precondition(sentences("  \n ").isEmpty)
-        let lines = String(decoding: try heardLines("Open the chat. Stop watching/now \"please\""), as: UTF8.self)
-        precondition(lines == #"{"final":true,"kind":"heard","said":"Open the chat."}"# + "\n" + #"{"final":true,"kind":"heard","said":"Stop watching/now \"please\""}"# + "\n", lines)
-        let silent = try heardLines(" ")
-        precondition(silent.isEmpty)
-        try refused("Microphone") { try checkListening(microphone: false, speech: true) }
-        try refused("Speech Recognition") { try checkListening(microphone: true, speech: false) }
-        try checkListening(microphone: true, speech: true)
-        let listening = try Request(Data(#"{"action":"listen"}"#.utf8))
-        let unhinted = try listening.hints()
-        precondition(listening.action == .listen && unhinted.isEmpty)
-        let hinted = try Request(Data(#"{"action":"listen","hints":["hey Tendy","hey Fern"]}"#.utf8)).hints()
-        precondition(wakeHints(hinted) == ["Tendy", "hey Tendy", "hey Fern"], "\(hinted)")
-        precondition((try? Request(Data(#"{"action":"listen","hints":"hey Fern"}"#.utf8)).hints()) == nil)
-        let allowing = try Request(Data(#"{"action":"allow","senses":["hearing","seeing"]}"#.utf8))
+    static func screenRequests() throws {
+        let allowing = try Request(Data(#"{"action":"allow","senses":["seeing"]}"#.utf8))
         let senses = try allowing.senses()
-        precondition(allowing.action == .allow && senses == [.hearing, .seeing])
+        precondition(allowing.action == .allow && senses == [.seeing])
         precondition((try? Request(Data(#"{"action":"allow"}"#.utf8)).senses()) == nil)
         precondition((try? Request(Data(#"{"action":"allow","senses":["smelling"]}"#.utf8)).senses()) == nil)
-        let partial = String(decoding: try hearingLine(" Hey Tendy, what's on "), as: UTF8.self)
-        precondition(partial == #"{"final":false,"kind":"heard","said":"Hey Tendy, what's on"}"# + "\n", partial)
-        precondition(loudness(0) == 0 && loudness(1) == 1 && loudness(2) == 1)
-        precondition(abs(loudness(pow(10, -25.0 / 20)) - 0.5) < 0.0001)
-        var meter = Meter(rate: 1000)
-        precondition(meter.window == 50)
-        let hush = meter.take([Float](repeating: 0, count: 100))
-        precondition(hush.ready && hush.levels == [0, 0], "Silent frames still prove the microphone is delivering audio")
-        let loud = meter.take([Float](repeating: 0.5, count: 100))
-        precondition(!loud.ready && loud.levels.count == 2 && loud.levels[0] > 0 && loud.levels[1] > loud.levels[0], "\(loud)")
-        let held = meter.take([Float](repeating: 0.5, count: 50))
-        precondition(!held.ready && held.levels.count == 1)
-        let fading = meter.take([Float](repeating: 0.0001, count: 50))
-        precondition(fading.levels[0] < held.levels[0] && held.levels[0] - fading.levels[0] < loud.levels[0], "release is slower than attack: \(loud) \(held) \(fading)")
-        let ear = String(decoding: try earLines((ready: true, levels: [0.25])), as: UTF8.self)
-        precondition(ear == #"{"kind":"ready"}"# + "\n" + #"{"kind":"level","level":0.25}"# + "\n", ear)
-        let started = String(decoding: try startedLine(), as: UTF8.self)
-        precondition(started == #"{"kind":"started"}"# + "\n", started)
-        let quiet = try hearingLine("  ")
-        precondition(quiet.isEmpty)
-        precondition(WAKE_HINTS.contains("Tendy") && WAKE_HINTS.contains("hey Tendy"))
-        precondition(!usableInput(rate: .infinity, channels: 1))
-        precondition(!usableInput(rate: 0, channels: 1))
-        precondition(!usableInput(rate: 44100, channels: 0))
-        precondition(usableInput(rate: 48000, channels: 2))
-        var mic = Microphone(now: 0)
-        for second in 1...20 {
-            precondition(mic.received(generation: 0, now: Double(second)))
-            precondition(mic.poll(now: Double(second)) == .keep)
-        }
-        precondition(mic.poll(now: 24) == .rebuild)
-        precondition(!mic.received(generation: 0, now: 25))
-        mic.changed(generation: 0)
-        precondition(mic.poll(now: 25) == .keep)
-        mic.changed(generation: 1)
-        precondition(!mic.received(generation: 1, now: 25))
-        precondition(mic.poll(now: 25) == .rebuild)
-        for n in 2..<MIC_RESTARTS { precondition(mic.poll(now: Double(n)*4 + 25) == .rebuild) }
-        precondition(mic.poll(now: 100) == .stop)
-        var switching = Microphone(now: 0)
-        for device in 0...MIC_RESTARTS {
-            let start = Double(device * 12)
-            for second in 1...11 {
-                precondition(switching.received(generation: device, now: start + Double(second)))
-            }
-            switching.changed(generation: device)
-            precondition(switching.poll(now: start + 12) == .rebuild)
-        }
-        var voice = Meter(rate: 1000)
-        _ = voice.take(Array(repeating: 0.0002, count: 1500))
-        _ = voice.take(Array(repeating: 0.001, count: 150))
-        _ = voice.take(Array(repeating: 0, count: 2500))
-        precondition(!voice.overlaps(start: 0, end: 1))
-        precondition(voice.overlaps(start: 1.3, end: 1.53))
-        precondition(voice.overlaps(start: 1.62, end: 1.8))
-        precondition(!voice.overlaps(start: 2.5, end: 4))
-        var fan = Meter(rate: 1000)
-        _ = fan.take(Array(repeating: 0.008, count: 4000))
-        precondition(!fan.overlaps(start: 0, end: 4))
-        _ = fan.take(Array(repeating: 0, count: 50))
-        var soft = Meter(rate: 1000)
-        for rms: Float in [0.0011, 0.0009, 0.0012, 0.0013, 0.001, 0.0012] {
-            _ = soft.take(Array(repeating: rms, count: 50))
-        }
-        let fallingNoise = fan.overlaps(start: 3.8, end: 4.05)
-        let quietStart = soft.overlaps(start: 0, end: 0.3)
-        precondition(!fallingNoise && quietStart, "falling noise: \(fallingNoise), quiet start: \(quietStart)")
-        var immediate = Meter(rate: 1000)
-        _ = immediate.take(Array(repeating: 0.001, count: 200))
-        _ = immediate.take(Array(repeating: 0, count: 500))
-        precondition(immediate.overlaps(start: 0, end: 0.2))
-        _ = fan.take(Array(repeating: 0.8, count: 50))
-        precondition(!fan.overlaps(start: 4, end: 4.1))
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let hidden = String(decoding: try encoder.encode(Hidden()), as: UTF8.self)
@@ -1266,7 +1177,7 @@ enum Tests {
         precondition(bare.contains("Accessibility, turn on /opt/tend/tend-daemon."), bare)
         let both = Failure.refused([.screen, .accessibility]).words(daemon: installed, covers: { _, _ in true })
         precondition(both.contains("has not allowed Tend Screen & System Audio Recording and Accessibility. Only the person can") && both.contains("Screen & System Audio Recording and Accessibility, turn on /Applications/Tend.app."), both)
-        func may(_ screen: Bool, _ accessibility: Bool) -> Allowed { Allowed(screen: screen, accessibility: accessibility, microphone: false, speech: false) }
+        func may(_ screen: Bool, _ accessibility: Bool) -> Allowed { Allowed(screen: screen, accessibility: accessibility) }
         try may(true, true).orRefuses()
         try refused("has not allowed Tend Accessibility.") { try may(true, false).orRefuses() }
         try refused("has not allowed Tend Screen & System Audio Recording.") { try may(false, true).orRefuses() }
@@ -1301,7 +1212,7 @@ enum Tests {
         precondition(shooting.action == .shot && shotExcluded == ["com.example.one"])
         try glance()
         try await oneLook()
-        try listen()
+        try screenRequests()
         print("The Mac helper passed with synthetic pixels and unposted events.")
     }
 }

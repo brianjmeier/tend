@@ -17,6 +17,7 @@ import {
   answered,
   failed,
   fakeClient,
+  wireLines,
   type Script,
 } from "../../../../packages/client/src/fake";
 import type { Client } from "../../../../packages/client/src/index";
@@ -36,6 +37,7 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { phoneWordsFor } from "../../../../packages/view/src/phone-line";
 import {
+  openTicket,
   pushKey,
   sealTicket,
 } from "../../../../packages/protocol/src/notifications";
@@ -91,7 +93,6 @@ import {
   type Surface,
   type SurfaceAsk,
   type SurfaceRead,
-  type Talk,
 } from "./surface";
 
 afterEach(cleanup);
@@ -113,15 +114,6 @@ const SCRIPT: Script = {
     }),
 };
 
-const TALK: Talk = {
-  id: SHARE_ID,
-  words: "Have someone fix this",
-  at: FAKE_START,
-  to: "home",
-  offered: { app: "Slack", text: "The release build fails" },
-  included: true,
-};
-
 const RESTING: SurfaceRead = {
   platform: "android",
   push: { kind: "off" },
@@ -129,8 +121,6 @@ const RESTING: SurfaceRead = {
   bubble: false,
   open: null,
   share: null,
-  talk: null,
-  assistant: "unavailable",
   update: true,
 };
 
@@ -304,10 +294,11 @@ const drawn = (
   here: string = "0.1.1",
   garden: ReturnType<typeof gardenWith> = gardenWith(NO_ALERTS),
   last: LastSeen = memoryLast(null),
+  visibility = fakeVisibility(),
 ) =>
   render(
     <PhoneApp
-      visibility={fakeVisibility()}
+      visibility={visibility}
       kept={keptInMemory(keep, last)}
       reach={{
         lines: fake.lines,
@@ -364,11 +355,7 @@ const ticketFor = async (
   const kept = pairingOn(keep);
   if (kept.kind !== "kept") throw new Error("nothing is kept");
   const key = await pushKey(fake.world.crypto, kept.pairing.key.secret, device);
-  return sealTicket(
-    { crypto: fake.world.crypto, random: fake.world.random },
-    key,
-    tendy,
-  );
+  return sealTicket(fake.world, key, tendy);
 };
 
 const rpcBodies = (daemon: SceneDaemon, name: string): readonly unknown[] =>
@@ -403,23 +390,6 @@ describe("what the phone's shell says about its native surfaces", () => {
         open: "tend://pinned",
         share: { id: SHARE_ID, text: "a link" },
       },
-      {
-        ...RESTING,
-        talk: { ...TALK, offered: null, included: false },
-        assistant: "on",
-      },
-      { ...RESTING, talk: TALK },
-      { ...RESTING, talk: { ...TALK, id: "not-a-uuid" } },
-      { ...RESTING, talk: { ...TALK, words: " " } },
-      { ...RESTING, talk: { ...TALK, to: "t-moss" } },
-      {
-        ...RESTING,
-        talk: {
-          ...TALK,
-          offered: { app: "Slack", text: "a".repeat(4_097) },
-        },
-      },
-      { ...RESTING, assistant: "maybe" },
       { ...RESTING, share: { id: "not-a-uuid", text: "a link" } },
       { ...RESTING, share: { id: SHARE_ID, text: "" } },
       { ...RESTING, share: { id: SHARE_ID, text: "a".repeat(32_769) } },
@@ -434,13 +404,6 @@ describe("what the phone's shell says about its native surfaces", () => {
     expect(shown.map((one) => one !== null)).toEqual([
       true,
       true,
-      true,
-      true,
-      false,
-      false,
-      false,
-      false,
-      false,
       false,
       false,
       false,
@@ -666,27 +629,6 @@ describe("an alert the phone was opened by", () => {
     await waitFor(() => expect(tabShown("Moss")).toBe(true));
   });
 
-  test("words said to the phone while Moss is open go to Home once with the screen beside them, are cleared, and Home comes to the front", async () => {
-    const { daemon, links, surface } = await mounted(
-      { open: "tend://pinned", pin: { id: MOSS, name: "Moss" } },
-      {
-        "phone.say": () => answered({ kind: "done", done: { said: "t-home" } }),
-      },
-    );
-    await waitFor(() => expect(tabShown("Moss")).toBe(true));
-    surface.change({ open: null, talk: TALK });
-    await act(async () => links.front());
-    await waitFor(() =>
-      expect(surface.asks).toContainEqual({ kind: "talked", id: TALK.id }),
-    );
-    surface.change({ talk: null });
-    await act(async () => links.front());
-    await waitFor(() => expect(gardenShown()).toBe(true));
-    expect(rpcBodies(daemon, "phone.say")).toEqual([
-      { id: TALK.id, words: TALK.words, seen: TALK.offered },
-    ]);
-  });
-
   test("an Android phone shows what Home asks of it; an iPhone never offers to", async () => {
     const asked: Script = {
       "phone.errands": ({ seen }) =>
@@ -731,13 +673,6 @@ describe("an alert the phone was opened by", () => {
     await waitFor(() => expect(surface.asks).toEqual([{ kind: "clear" }]));
   });
 
-  test("with no pairing, words left from an earlier one are cleared and go nowhere", async () => {
-    const fake = fakeWorld(FAKE_START);
-    const surface = fakeSurface({ talk: TALK });
-    drawn(fake, memoryKeep(), linksOver(surface));
-    await waitFor(() => expect(surface.asks).toContainEqual({ kind: "clear" }));
-  });
-
   test("with no pairing, an alert opens nothing and a pin left from an earlier pairing is cleared", async () => {
     const fake = fakeWorld(FAKE_START);
     const surface = fakeSurface({
@@ -753,6 +688,45 @@ describe("an alert the phone was opened by", () => {
 });
 
 describe("alerts on this phone", () => {
+  test("on first connection Tend offers alerts before asking Android, then registers the token", async () => {
+    const { daemon, surface } = await mounted({ push: { kind: "offer" } });
+    const prompt = await body().findByRole("dialog", {
+      name: "Get notifications?",
+    });
+    expect(prompt.textContent).toContain(
+      "Find → Settings → This phone → Alerts",
+    );
+    expect(surface.asks).toEqual([]);
+    fireEvent.click(
+      within(prompt).getByRole("button", { name: "Turn on alerts" }),
+    );
+    await waitFor(() =>
+      expect(rpcBodies(daemon, "phone.push")).toContainEqual(
+        expect.objectContaining({ kind: "fcm", token: "fcm-token-1" }),
+      ),
+    );
+    expect(surface.asks).toEqual([{ kind: "push", on: true }]);
+    expect(body().queryByRole("dialog")).toBeNull();
+  });
+
+  test("Not now keeps notifications off across returning to the app and leaves the choice in Settings", async () => {
+    const { links, surface } = await mounted({ push: { kind: "offer" } });
+    fireEvent.click(await body().findByRole("button", { name: "Not now" }));
+    await waitFor(() =>
+      expect(surface.asks).toEqual([{ kind: "push", on: false }]),
+    );
+    await act(async () => links.front());
+    expect(body().queryByRole("dialog")).toBeNull();
+    fireEvent.click(
+      within(
+        document.querySelector("[data-shell-side]") as HTMLElement,
+      ).getByRole("button", { name: "Settings" }),
+    );
+    expect(
+      await body().findByRole("button", { name: "Turn on alerts" }),
+    ).toBeDefined();
+  });
+
   test("the push token is told to the computer with this pairing's key once the line is up, and off once it is turned off", async () => {
     const { fake, keep, daemon, links, surface } = await mounted({
       push: { kind: "fcm", token: "fcm-token-1" },
@@ -775,6 +749,117 @@ describe("alerts on this phone", () => {
         { kind: "off" },
       ]),
     );
+  });
+
+  test("when Android blocks alerts the Settings button opens the system notification settings", async () => {
+    const { surface } = await mounted({ push: { kind: "denied" } });
+    fireEvent.click(
+      within(
+        document.querySelector("[data-shell-side]") as HTMLElement,
+      ).getByRole("button", { name: "Settings" }),
+    );
+    fireEvent.click(
+      await body().findByRole("button", { name: "Open Android settings" }),
+    );
+    expect(surface.asks).toEqual([{ kind: "notificationSettings" }]);
+  });
+
+  test.each(["local", "unconfigured", "fcm", "off"] as const)(
+    "a new question arriving out of view alerts once locally only when Android needs it (%s)",
+    async (mode) => {
+      const fake = fakeWorld(FAKE_START);
+      const { daemon, keep } = await paired(
+        fake,
+        mode === "unconfigured"
+          ? {
+              "phone.push": () =>
+                failed(
+                  409,
+                  "invalid",
+                  "Push notifications are not configured on this computer.",
+                ),
+            }
+          : {},
+      );
+      const push =
+        mode === "unconfigured" || mode === "fcm"
+          ? { kind: "fcm" as const, token: "token" }
+          : { kind: mode };
+      const surface = fakeSurface({ push });
+      const visibility = fakeVisibility();
+      drawn(
+        fake,
+        keep,
+        linksOver(surface),
+        "0.1.1",
+        undefined,
+        memoryLast(null),
+        visibility,
+      );
+      await waitFor(() => expect(gardenShown()).toBe(true));
+      await act(async () => visibility.hide());
+      const data = fixture();
+      const next = {
+        ...data,
+        asks: [
+          ...data.asks,
+          { ...data.asks[0]!, id: CallId.spelled("ask-new"), from: MOSS },
+        ],
+      };
+      const tell = async () =>
+        act(async () => daemon.tell(wireLines([next])[0]! + "\n"));
+      await tell();
+      await tell();
+      if (mode === "off" || mode === "fcm")
+        return expect(surface.asks).toEqual([]);
+      await waitFor(() => expect(surface.asks).toHaveLength(1));
+      const note = surface.asks[0]!;
+      const kept = pairingOn(keep);
+      if (note.kind !== "notify" || kept.kind !== "kept")
+        throw new Error("Expected a question alert");
+      const key = await pushKey(
+        fake.world.crypto,
+        kept.pairing.key.secret,
+        "d-1",
+      );
+      expect(await openTicket(fake.world.crypto, key, note.ticket)).toBe(MOSS);
+    },
+  );
+
+  test("a phone that has never chosen alerts leaves the choice for after pairing", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const surface = fakeSurface({ push: { kind: "offer" } });
+    const links = linksOver(surface);
+    drawn(fake, memoryKeep(), links);
+    await act(async () => links.front());
+    expect(surface.reads()).toBeGreaterThan(0);
+    expect(
+      body().queryByRole("dialog", { name: "Get notifications?" }),
+    ).toBeNull();
+    expect(surface.asks).toEqual([]);
+  });
+
+  test("silent Firebase registration upgrades a pending Android without another permission prompt", async () => {
+    const { surface, links, daemon } = await mounted({
+      push: { kind: "pending" },
+    });
+    const token = "a".repeat(250);
+    surface.change({ push: { kind: "hosted", token } });
+    await act(async () => links.front());
+    await waitFor(() =>
+      expect(rpcBodies(daemon, "phone.push")).toEqual([
+        { kind: "hosted", token, key: expect.any(String) },
+      ]),
+    );
+    fireEvent.click(
+      within(
+        document.querySelector("[data-shell-side]") as HTMLElement,
+      ).getByRole("button", { name: "Settings" }),
+    );
+    expect(
+      await body().findByText("On, even when Tend is closed"),
+    ).toBeDefined();
+    expect(surface.asks).toEqual([]);
   });
 
   test("a token waiting on the phone's permission is not told", async () => {
@@ -869,31 +954,6 @@ describe("alerts on this phone", () => {
       [false, "Home"],
       [true, "Backyard"],
     ]);
-  });
-
-  test("Settings offers the phone's assistant only where the phone can have one, and says when Tend is it", async () => {
-    const settings = async () => {
-      fireEvent.click(
-        within(
-          document.querySelector("[data-shell-side]") as HTMLElement,
-        ).getByRole("button", { name: "Settings" }),
-      );
-      return waitFor(() =>
-        within(body().getByRole("region", { name: "This phone" })),
-      );
-    };
-    const { surface, links } = await mounted({ assistant: "off" });
-    const section = await settings();
-    fireEvent.click(section.getByRole("button", { name: "Choose Tend" }));
-    await waitFor(() => expect(surface.asks).toEqual([{ kind: "assistant" }]));
-    surface.change({ assistant: "on" });
-    await act(async () => links.front());
-    await waitFor(() =>
-      expect(section.getByRole("button", { name: "Change" })).toBeDefined(),
-    );
-    cleanup();
-    await mounted({});
-    expect((await settings()).queryByText("Assistant")).toBeNull();
   });
 
   test("Settings shows the Tendy the widget and bubble open: Home until another is pinned", async () => {

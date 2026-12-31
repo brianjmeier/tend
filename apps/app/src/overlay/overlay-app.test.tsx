@@ -37,7 +37,6 @@ import {
   HERE_AGAIN_MS,
   OVERLAY_OUT_OF_CAPTURES_SETTING,
   type DrawsTendy,
-  type Glance,
   type LetGo,
 } from "../../../../packages/protocol/src/overlay";
 import type { Data } from "../../../../packages/view/src/index";
@@ -64,20 +63,10 @@ import { fakeStored } from "../stored/fake";
 import { RESTING_APPEARANCE } from "../../test-support/appearance";
 import { letThrough } from "../../test-support/typed-gate";
 
-import {
-  answerOf,
-  type Call as Ask,
-  type Client,
-} from "../../../../packages/client/src/index";
+import { answerOf, type Client } from "../../../../packages/client/src/index";
 import { overlayHome, overlaySetting } from "../../test-support/overlay";
-import {
-  OVERLAY_LISTEN,
-  OVERLAY_ON,
-  OVERLAY_WAKE_WORDS,
-  OVERLAY_WATCH,
-} from "./watch";
-import { TOAST_MS } from "../kit/refusal";
-import { HEARD_AGAIN_MS, NO_APP_YET } from "./companion";
+import { OVERLAY_WATCH } from "./watch";
+import { NO_APP_YET } from "./companion";
 import { CAPTURES_REFUSED, CAPTURES_UNREAD } from "./captures";
 
 const homes = new Set<Awaited<ReturnType<typeof overlayHome>>>();
@@ -289,36 +278,8 @@ const sprite = async (): Promise<HTMLElement> =>
       Promise.reject(new Error("no sprite")),
   );
 
-const GLANCED: Glance = {
-  kind: "seen",
-  n: 7,
-  app: "Terminal",
-  title: "tend — bun test",
-  text: "error: expected 2, received 3",
-  fingerprint: btoa("x".repeat(256)),
-};
-
 const stood = (clock: Pick<ReturnType<typeof manualClock>, "advance">) =>
   act(async () => clock.advance(PRESSED_AFTER_MS));
-
-const besideScreen = (words: string) => ({
-  words,
-  id: expect.any(String),
-  pointed: [],
-  sight: 7,
-});
-
-const sendsOf = (client: Pick<ReturnType<typeof fakeClient>, "calls">) =>
-  client.calls.filter(({ name }) =>
-    ["tendies.say", "overlay.speak", "files.begin"].includes(name),
-  );
-
-const ALLOWED = {
-  screen: true,
-  accessibility: true,
-  microphone: true,
-  speech: true,
-};
 
 describe("Home's Tendy over your other windows", () => {
   test("at rest it is Home's sprite alone, posed as Home's own corner Tendy is: presenting while anything waits on you", async () => {
@@ -603,127 +564,6 @@ describe("Home's Tendy over your other windows", () => {
     ]).toEqual([["drag"], true]);
   });
 
-  test("listening, what the person says after hey Tendy reaches Home verbatim with what the screen shows and asks macOS nothing, and the sprite says it is listening", async () => {
-    let heard = 0;
-    const { client } = mountedWith(fixture(), () => NOWHERE, {
-      "settings.listHere": () =>
-        answered([
-          TURNED_ON,
-          overlaySetting("overlay.listen", true, { kind: "toggle" }, false),
-        ]),
-      "overlay.listen": () =>
-        answered({ kind: "done", done: { listening: true } }),
-      "overlay.heard": () =>
-        (heard += 1) === 1
-          ? answered({
-              kind: "heard",
-              lines: [
-                {
-                  kind: "said",
-                  n: 1,
-                  said: "So it failed.",
-                  at: "2026-12-18T10:00:00.000Z",
-                },
-                {
-                  kind: "said",
-                  n: 2,
-                  said: "Hey Tendy, what's on my screen?",
-                  at: "2026-12-18T10:00:01.000Z",
-                },
-              ],
-              started: true,
-              ready: true,
-              level: 0,
-            })
-          : failed(503, "unreachable", "Tend's daemon is not answering"),
-      "overlay.glance": () => answered(GLANCED),
-      "overlay.speak": () =>
-        answered({ kind: "done", done: { said: JUNIPER } }),
-    });
-    await body().findByRole("button", { name: /^Talk to Home, / });
-    await waitFor(() =>
-      expect(sendsOf(client)).toEqual([
-        { name: "overlay.speak", input: besideScreen("what's on my screen?") },
-      ]),
-    );
-    expect(client.calls.map((call) => call.name)).not.toContain(
-      "overlay.allow",
-    );
-  });
-
-  test("a talk press in Home's chat sends the sentence heard with what the screen shows, taking no screenshot", async () => {
-    const { client, told } = mountedWith(fixture(), () => NOWHERE, {
-      "settings.listHere": () => answered([]),
-      "overlay.allow": () => answered(ALLOWED),
-      "overlay.listen": () =>
-        answered({ kind: "done", done: { listening: true } }),
-      "overlay.heard": () =>
-        answered({
-          kind: "heard",
-          lines: [
-            {
-              kind: "said",
-              n: 1,
-              said: "Why does this fail?",
-              at: "2999-01-01T00:00:00.000Z",
-            },
-          ],
-          started: true,
-          ready: true,
-          level: 0,
-        }),
-      "overlay.glance": () => answered(GLANCED),
-      "overlay.speak": () =>
-        answered({ kind: "done", done: { said: JUNIPER } }),
-    });
-    await sprite();
-    told({ kind: "open", left: true, up: true });
-    fireEvent.click(await body().findByRole("button", { name: "Talk" }));
-    await waitFor(() =>
-      expect(sendsOf(client)).toEqual([
-        { name: "overlay.speak", input: besideScreen("Why does this fail?") },
-      ]),
-    );
-  });
-
-  test("the first talk press in Home's chat whose window cannot be read asks macOS for the screen, and says the words went without it when refused", async () => {
-    const { client, told } = mountedWith(fixture(), () => NOWHERE, {
-      "settings.listHere": () => answered([]),
-      "overlay.allow": () => answered({ ...ALLOWED, screen: false }),
-      "overlay.listen": () =>
-        answered({ kind: "done", done: { listening: true } }),
-      "overlay.heard": () =>
-        answered({
-          kind: "heard",
-          lines: [
-            {
-              kind: "said",
-              n: 1,
-              said: "Why does this fail?",
-              at: "2999-01-01T00:00:00.000Z",
-            },
-          ],
-          started: true,
-          ready: true,
-          level: 0,
-        }),
-      "overlay.glance": () =>
-        failed(400, "invalid", "The Mac needs Screen Recording."),
-    });
-    await sprite();
-    told({ kind: "open", left: true, up: true });
-    fireEvent.click(await body().findByRole("button", { name: "Talk" }));
-    await body().findByText(
-      /^Sent without what your screen shows: macOS did not allow Screen Recording\./,
-    );
-    expect(
-      client.calls
-        .filter(({ name }) => name === "overlay.allow")
-        .map(({ input }) => input),
-    ).toEqual([{ senses: [] }, { senses: [] }, { senses: ["seeing"] }]);
-    expect(sendsOf(client).map(({ name }) => name)).toEqual(["tendies.say"]);
-  });
-
   test("a reply from Home while the chat is closed shows in a bubble beside Tendy until opened or dismissed, and older replies never pop up", async () => {
     const home = await connected();
     home.program.play([{ kind: "say", text: "Yesterday's answer." }]);
@@ -907,68 +747,9 @@ describe("Home's Tendy over your other windows", () => {
     expect(await screens()).toEqual(["First failure", "Build succeeded"]);
   });
 
-  test("listening, words after hey Tendy show beside Tendy as the person's own while they speak, and words without it never show", async () => {
-    let heard = 0;
-    const at = new Date(FIXTURE_NOW + 1_000).toISOString();
-    const ear = { started: true, ready: true, level: 0 };
-    const { asked, told } = mountedWith(calm(fixture()), () => NOWHERE, {
-      "settings.listHere": () =>
-        answered([
-          TURNED_ON,
-          overlaySetting("overlay.listen", true, { kind: "toggle" }, false),
-        ]),
-      "overlay.listen": () =>
-        answered({ kind: "done", done: { listening: true } }),
-      "overlay.heard": () => {
-        heard += 1;
-        if (heard === 1)
-          return answered({
-            kind: "heard",
-            lines: [{ kind: "hearing", n: 1, said: "So the build", at }],
-            ...ear,
-          });
-        if (heard === 2)
-          return answered({
-            kind: "heard",
-            lines: [{ kind: "hearing", n: 2, said: "Hey Tendy, why is", at }],
-            ...ear,
-          });
-        if (heard === 3)
-          return answered({
-            kind: "heard",
-            lines: [
-              { kind: "hearing", n: 3, said: "Hey Tendy, why is it red", at },
-            ],
-            ...ear,
-          });
-        return failed(503, "unreachable", "Tend's daemon is not answering");
-      },
-    });
-    await waitFor(() => expect(asked).toContain("tell true"));
-    told({ kind: "told", left: true, up: true });
-    const line = await waitFor(
-      () =>
-        document.querySelector<HTMLElement>("[data-overlay-heard]") ??
-        Promise.reject(new Error("no heard line")),
-    );
-    await waitFor(() => expect(line.textContent).toBe("why is it red"));
-    expect([
-      line.dataset.overlayHeard,
-      document
-        .querySelector("[data-overlay-bubble]")
-        ?.getAttribute("data-overlay-bubble"),
-    ]).toEqual(["hearing", "heard"]);
-    expect(body().queryByText(/So the build/)).toBeNull();
-    expect(
-      body().getByRole("button", { name: "Talk to Home, hearing you" }),
-    ).toBeDefined();
-    expect((await sprite()).dataset.pose).toBe("attentive");
-  });
-
   test("news about what was asked over the other windows pops up beside Tendy when a Tendy's mail wakes Home, once, and not after words from Tend's own window", async () => {
-    const home = await connected(OVERLAY_LISTEN);
+    const home = await connected();
     home.show("Shop");
-    home.listen();
     const { asked, told } = renderOverlay(
       home.client,
       home.clock,
@@ -1006,9 +787,12 @@ describe("Home's Tendy over your other windows", () => {
       );
     await waitFor(() => expect(asked).toContain("holds talk"));
     const perilla = await act(() => home.builder());
-    const mic = await home.microphone();
     home.program.play([{ kind: "say", text: "Perilla is on it." }]);
-    await act(() => mic.speak("Hey Tendy, tell me when it is live"));
+    told({ kind: "open", left: false, up: false });
+    const message = await body().findByRole("textbox", { name: "Message" });
+    fireEvent.change(message, { target: { value: "Tell me when it is live" } });
+    fireEvent.keyDown(message, { key: "Enter" });
+    told({ kind: "away", left: true, up: true });
     await opened();
     await waitFor(() => expect(bubble()).toContain("Perilla is on it."));
     await announces("Perilla is on it.");
@@ -1034,126 +818,6 @@ describe("Home's Tendy over your other windows", () => {
     await act(() => home.mail(perilla, "The footer is in."));
     await heardOut("The footer is in.");
     expect(pops()).toBe(3);
-  });
-
-  test("when Home's reply comes, the person's words fade out beneath it in the same bubble, so the bubble is never empty between them", async () => {
-    const home = await connected(OVERLAY_LISTEN);
-    home.show("Build failed");
-    home.listen();
-    home.program.play([
-      { kind: "pause" },
-      { kind: "say", text: "The lockfile is stale." },
-    ]);
-    const { asked, told } = renderOverlay(
-      home.client,
-      home.clock,
-      () => NOWHERE,
-    );
-    await waitFor(() => expect(asked).toContain("holds talk"));
-    const mic = await home.microphone();
-    await act(() => mic.speak("Hey Tendy, why is it red?"));
-    await waitFor(() => expect(asked).toContain("tell true"));
-    told({ kind: "told", left: true, up: true });
-    await waitFor(() =>
-      expect(
-        document.querySelector("[data-overlay-heard]")?.textContent?.trim(),
-      ).toBe("why is it red?"),
-    );
-    await waitFor(async () =>
-      expect((await home.rows()).slice(-2)).toEqual([
-        expect.objectContaining({ kind: "person", words: "why is it red?" }),
-        expect.objectContaining({ kind: "screen", title: "Build failed" }),
-      ]),
-    );
-    await act(async () => home.program.carryOn());
-    const open = await body().findByRole("button", {
-      name: "Open Home's reply: The lockfile is stale.",
-    });
-    const fading = document.querySelector<HTMLElement>(
-      "[data-overlay-heard-fading]",
-    );
-    expect([
-      fading?.textContent?.trim(),
-      fading?.getAttribute("aria-hidden"),
-      document.querySelector("[data-overlay-heard]"),
-      open.closest("[data-overlay-bubble]") ===
-        fading?.closest("[data-overlay-bubble]"),
-    ]).toEqual(["why is it red?", "true", null, true]);
-    fireEvent.animationEnd(fading as HTMLElement);
-    expect(document.querySelector("[data-overlay-heard-fading]")).toBeNull();
-  });
-
-  test("open the chat, said after the wake word, opens the chat, and leaves one that is open as it is", async () => {
-    const home = await connected(OVERLAY_LISTEN);
-    home.listen();
-    const { asked, told } = renderOverlay(
-      home.client,
-      home.clock,
-      () => NOWHERE,
-    );
-    await waitFor(() => expect(asked).toContain("holds talk"));
-    const mic = await home.microphone();
-    await act(() => mic.speak("Hey Tendy, open the chat."));
-    await waitFor(() => expect(asked).toContain("press"));
-    told({ kind: "open", left: false, up: false });
-    await body().findByRole("textbox", { name: "Message" });
-    await act(() =>
-      mic.speak("Hey Tendy, open the chat.", "Hey Tendy, stop listening."),
-    );
-    await body().findByText("Stopped listening.");
-    expect(asked.filter((one) => one === "press")).toEqual(["press"]);
-    expect(await home.rows()).toEqual([]);
-  });
-
-  test("a note in the open chat goes after as long as the window shows one", async () => {
-    const home = await connected(OVERLAY_LISTEN);
-    home.listen();
-    const { asked, told } = renderOverlay(
-      home.client,
-      home.clock,
-      () => NOWHERE,
-    );
-    await waitFor(() => expect(asked).toContain("holds talk"));
-    const mic = await home.microphone();
-    told({ kind: "open", left: false, up: false });
-    await body().findByRole("textbox", { name: "Message" });
-    await act(() => mic.speak("Hey Tendy, stop listening."));
-    await body().findByText("Stopped listening.");
-    await act(async () => home.clock.advance(TOAST_MS - 1));
-    const standing = body().queryByText("Stopped listening.") !== null;
-    await act(async () => home.clock.advance(1));
-    expect([standing, body().queryByText("Stopped listening.")]).toEqual([
-      true,
-      null,
-    ]);
-  });
-
-  test("listening turned on in Settings while the chat stays closed is taken up at once", async () => {
-    const home = await connected();
-    home.listen();
-    const { asked } = renderOverlay(home.client, home.clock, () => NOWHERE);
-    await waitFor(() => expect(asked).toContain("holds talk"));
-    expect(body().getByRole("button", { name: "Talk to Home" })).toBeDefined();
-    await act(() => home.write(OVERLAY_LISTEN, true));
-    const mic = await home.microphone();
-    await act(() => mic.speak("Hey Tendy, open the chat."));
-    await waitFor(() => expect(asked).toContain("press"));
-  });
-
-  test("turned off while its page still stands, as when the person agrees to a change Home proposed, it stops listening and never asks for the microphone again", async () => {
-    const home = await connected(OVERLAY_LISTEN);
-    home.listen();
-    const { asked } = renderOverlay(home.client, home.clock, () => NOWHERE);
-    await waitFor(() => expect(asked).toContain("holds talk"));
-    const mic = await home.microphone();
-    await body().findByRole("button", {
-      name: "Talk to Home, starting to listen",
-    });
-    await act(() => home.write(OVERLAY_ON, "off"));
-    await act(async () => mic.end());
-    await body().findByRole("button", { name: "Talk to Home" });
-    await act(async () => home.clock.advance(HEARD_AGAIN_MS));
-    expect(body().getByRole("button", { name: "Talk to Home" })).toBeDefined();
   });
 
   test("the daemon hears that Tendy is on the screen, at once that Tend hid it while its page lives on, and at once that it shows again", async () => {
@@ -1393,129 +1057,38 @@ describe("Home's Tendy over your other windows", () => {
     });
   });
 
-  test("wake words changed in Settings while it listens lean the microphone toward them and wake Tendy from then on", async () => {
-    const home = await connected(OVERLAY_LISTEN);
-    home.listen();
-    const { asked } = renderOverlay(home.client, home.clock, () => NOWHERE);
-    await waitFor(() => expect(asked).toContain("holds talk"));
-    const before = await home.microphone();
-    expect(await before.asked()).toContain('"hints":["hey Tendy","Tendy"]');
-    home.listen();
-    await act(() => home.write(OVERLAY_WAKE_WORDS, "hey Fern"));
-    const after = await home.microphone();
-    expect(await after.asked()).toContain('"hints":["hey Fern"]');
-    await act(() => after.speak("Hey Fern, open the chat."));
-    await waitFor(() => expect(asked).toContain("press"));
-    expect(document.querySelector('[data-ear-level="deaf"]')).toBeNull();
-  });
-
-  const heardIn = (...batches: readonly (readonly string[])[]): Script => {
-    let read = 0;
-    let n = 0;
-    return {
-      "overlay.listen": () =>
-        answered({ kind: "done", done: { listening: true } }),
-      "overlay.heard": () => {
-        const batch = batches[read];
-        read += 1;
-        return batch === undefined
-          ? failed(503, "unreachable", "Tend's daemon is not answering")
-          : answered({
-              kind: "heard",
-              lines: batch.map((said) => ({
-                kind: "said",
-                n: (n += 1),
-                said,
-                at: new Date(FIXTURE_NOW + n * 1_000).toISOString(),
-              })),
-              started: true,
-              ready: true,
-              level: 0,
-            });
-      },
-      "settings.listHere": () =>
-        answered([
-          TURNED_ON,
-          overlaySetting("overlay.listen", true, { kind: "toggle" }, false),
-        ]),
-    };
-  };
-
-  test("hiding Tend closes the wake word's microphone at once, and showing it again opens it", async () => {
-    const { client, visibility } = mountedWith(
-      calm(fixture()),
-      () => NOWHERE,
-      heardIn(),
-    );
-    const asked = () =>
-      client.calls.flatMap(({ name, input }) =>
-        name === "overlay.listen"
-          ? [(input as { listening: boolean }).listening]
-          : [],
-      );
-    await waitFor(() => expect(asked()).toEqual([true]));
-    act(visibility.hide);
-    expect(asked()).toEqual([true, false]);
-    act(visibility.show);
-    expect(asked()).toEqual([true, false, true]);
-  });
-
-  test("hiding Tend ends a talk press too, so it does not open the microphone the pause closed", async () => {
-    const home = await connected(OVERLAY_LISTEN);
-    home.listen();
-    const microphone: boolean[] = [];
-    let waits = 0;
-    const call: Ask = (name, input) => {
-      if (name === "overlay.listen")
-        microphone.push((input as { listening: boolean }).listening);
-      if (
-        name === "overlay.heard" &&
-        (input as { seen: unknown }).seen === null
-      )
-        waits += 1;
-      return home.client.call(name, input);
-    };
-    const { asked, told, visibility } = renderOverlay(
-      { ...home.client, call },
-      home.clock,
-      () => NOWHERE,
-    );
-    await waitFor(() => expect(asked).toContain("holds talk"));
-    await home.microphone();
-    home.allow();
-    told({ kind: "open", left: true, up: true });
-    fireEvent.click(await body().findByRole("button", { name: "Talk" }));
-    await waitFor(() => expect(waits).toBe(1));
-    act(visibility.hide);
-    const hidden = microphone.length;
-    await body().findByRole("button", { name: "Talk" });
-    await act(async () => home.clock.advance(HEARD_AGAIN_MS));
-    expect([
-      microphone.slice(hidden).includes(true),
-      microphone.at(-1),
-    ]).toEqual([false, false]);
-  });
-
   const bubbleText = (): string | null =>
     document.querySelector("[data-overlay-bubble]")?.textContent?.trim() ??
     null;
+
+  const startWatching = async (clock: ReturnType<typeof manualClock>) => {
+    await body().findByRole("button", { name: /watching the apps/ });
+    await act(async () => clock.advance(1_000));
+  };
 
   const NOT_ALLOWED =
     "macOS did not allow Screen Recording, so it stays off. Allow Tend in System Settings under Privacy & Security. If Tend is already on under Screen Recording, remove it there and add it again. Then turn it on again here.";
 
   test("with the chat closed, what macOS refused after start watching is said beside Tendy until it is dismissed", async () => {
-    const { client, asked, told } = mountedWith(
+    const { client, asked, told, clock } = mountedWith(
       calm(fixture()),
       () => NOWHERE,
       {
-        ...heardIn(["Hey Tendy, start watching."]),
-        "overlay.allow": () => answered({ ...ALLOWED, screen: false }),
+        "settings.listHere": () =>
+          answered([
+            overlaySetting("overlay.on", "on", { kind: "toggle" }, "off"),
+            overlaySetting("overlay.watch", true, { kind: "toggle" }, false),
+          ]),
+        "overlay.glance": () => failed(400, "invalid", NOT_ALLOWED),
+        "settings.writeHere": () =>
+          answered({ kind: "done", done: { written: "overlay.watch" } }),
       },
     );
+    await startWatching(clock);
     await waitFor(() => expect(asked.at(-1)).toBe("tell true"));
     told({ kind: "told", left: true, up: true });
     expect(bubbleText()).toBe(NOT_ALLOWED);
-    expect(client.calls.map(({ name }) => name)).not.toContain(
+    expect(client.calls.map(({ name }) => name)).toContain(
       "settings.writeHere",
     );
     fireEvent.click(body().getByRole("button", { name: "Dismiss this note" }));
@@ -1526,10 +1099,17 @@ describe("Home's Tendy over your other windows", () => {
   test("a refusal said beside Tendy goes with Escape, and one read in the open chat does not come back when the chat closes", async () => {
     const refusing = () =>
       mountedWith(calm(fixture()), () => NOWHERE, {
-        ...heardIn(["Hey Tendy, start watching."]),
-        "overlay.allow": () => answered({ ...ALLOWED, screen: false }),
+        "settings.listHere": () =>
+          answered([
+            overlaySetting("overlay.on", "on", { kind: "toggle" }, "off"),
+            overlaySetting("overlay.watch", true, { kind: "toggle" }, false),
+          ]),
+        "overlay.glance": () => failed(400, "invalid", NOT_ALLOWED),
+        "settings.writeHere": () =>
+          answered({ kind: "done", done: { written: "overlay.watch" } }),
       });
     const escaped = refusing();
+    await startWatching(escaped.clock);
     await waitFor(() => expect(escaped.asked.at(-1)).toBe("tell true"));
     escaped.told({ kind: "told", left: true, up: true });
     fireEvent.keyDown(body().getByText(NOT_ALLOWED), {
@@ -1541,6 +1121,7 @@ describe("Home's Tendy over your other windows", () => {
     cleanup();
 
     const opened = refusing();
+    await startWatching(opened.clock);
     await waitFor(() => expect(opened.asked.at(-1)).toBe("tell true"));
     opened.told({ kind: "open", left: true, up: true });
     await body().findByText(NOT_ALLOWED);
@@ -1555,13 +1136,14 @@ describe("Home's Tendy over your other windows", () => {
     let changes = 0;
     let heard = 0;
     const { asked, told, clock } = mountedWith(calm(fixture()), () => NOWHERE, {
-      ...heardIn(["Hey Tendy, start watching."]),
-      "overlay.allow": () => answered({ ...ALLOWED, screen: false }),
+      "overlay.glance": () => failed(400, "invalid", NOT_ALLOWED),
+      "settings.writeHere": () =>
+        answered({ kind: "done", done: { written: "overlay.watch" } }),
       "settings.listHere": () =>
         lists
           ? answered([
               TURNED_ON,
-              overlaySetting("overlay.listen", true, { kind: "toggle" }, false),
+              overlaySetting("overlay.watch", true, { kind: "toggle" }, false),
               overlaySetting(
                 OVERLAY_OUT_OF_CAPTURES_SETTING,
                 true,
@@ -1583,6 +1165,7 @@ describe("Home's Tendy over your other windows", () => {
       await act(async () => clock.advance(HERE_AGAIN_MS));
     };
     const tells = () => asked.filter((one) => one.startsWith("tell"));
+    await startWatching(clock);
     await waitFor(() => expect(tells().at(-1)).toBe("tell true"));
     told({ kind: "told", left: true, up: true });
     await listsNow(false);
@@ -1594,53 +1177,6 @@ describe("Home's Tendy over your other windows", () => {
     await waitFor(() => expect(tells().slice(before)).toContain("tell true"));
     told({ kind: "told", left: true, up: true });
     expect(bubbleText()).toBe(NOT_ALLOWED);
-  });
-
-  test("a wake-word sentence whose window cannot be read goes alone, asks macOS nothing, and says so beneath the words, then beneath Home's reply, and again with the next sentence once dismissed", async () => {
-    const home = await connected(OVERLAY_LISTEN);
-    home.listen();
-    home.program.play([
-      { kind: "pause" },
-      { kind: "say", text: "The lockfile is stale." },
-    ]);
-    const names: string[] = [];
-    const call: Client["call"] = (name, ...input) => {
-      names.push(name);
-      return home.client.call(name, ...input);
-    };
-    const { asked, told } = renderOverlay(
-      { ...home.client, call },
-      home.clock,
-      () => NOWHERE,
-    );
-    await waitFor(() => expect(asked).toContain("holds talk"));
-    const mic = await home.microphone();
-    home.refuse("The Mac needs Screen Recording.");
-    await act(() => mic.speak("Hey Tendy, why is it red?"));
-    await waitFor(() => expect(asked).toContain("tell true"));
-    told({ kind: "told", left: true, up: true });
-    const unseen =
-      "Sent without what your screen shows: The Mac needs Screen Recording.";
-    await waitFor(() => expect(bubbleText()).toBe(`why is it red? ${unseen}`));
-    expect((await home.rows()).filter((row) => row.kind !== "turn")).toEqual([
-      expect.objectContaining({ kind: "person", words: "why is it red?" }),
-    ]);
-    expect(names).not.toContain("overlay.allow");
-    await act(async () => home.program.carryOn());
-    await body().findByRole("button", {
-      name: "Open Home's reply: The lockfile is stale.",
-    });
-    expect(body().getByText(unseen)).toBeDefined();
-    await stood(home.clock);
-    fireEvent.click(
-      body().getByRole("button", { name: "Dismiss Home's reply" }),
-    );
-    await waitFor(() => expect(asked.at(-1)).toBe("tell false"));
-    told({ kind: "away", left: true, up: true });
-    await act(() => mic.speak("Hey Tendy, and this one?"));
-    await waitFor(() => expect(asked.at(-1)).toBe("tell true"));
-    told({ kind: "told", left: true, up: true });
-    await waitFor(() => expect(bubbleText()).toBe(`and this one? ${unseen}`));
   });
 
   test("watching with no app allowed yet says so beside Tendy while the chat is closed, once, and takes it back when Home sees one", async () => {
@@ -1666,119 +1202,6 @@ describe("Home's Tendy over your other windows", () => {
     home.show("Ferns");
     await tick();
     await waitFor(() => expect(asked.at(-1)).toBe("tell false"));
-  });
-
-  test("what happens on its own, or went as asked, opens no bubble: a microphone that stops, and a command that was done", async () => {
-    const { asked } = mountedWith(calm(fixture()), () => NOWHERE, {
-      ...heardIn(["Hey Tendy, stop watching."]),
-      "settings.writeHere": () =>
-        answered({ kind: "done", done: { written: true } }),
-    });
-    await waitFor(() =>
-      expect(
-        body().getByRole("button", { name: "Talk to Home, listening" }),
-      ).toBeDefined(),
-    );
-    cleanup();
-    const deaf = mountedWith(calm(fixture()), () => NOWHERE, {
-      ...heardIn(),
-      "overlay.listen": () =>
-        answered({
-          kind: "refused",
-          refusal: { kind: { kind: "unreachable" }, why: "No microphone" },
-        }),
-    });
-    await body().findByRole("button", {
-      name: "Talk to Home, cannot hear the microphone",
-    });
-    expect([...asked, ...deaf.asked]).not.toContain("tell true");
-  });
-
-  test("listening, a calm Tendy is starting until the microphone is ready, then attentive with its level bars", async () => {
-    let heard = 0;
-    mountedWith(calm(fixture()), () => NOWHERE, {
-      "settings.listHere": () =>
-        answered([
-          TURNED_ON,
-          overlaySetting("overlay.listen", true, { kind: "toggle" }, false),
-        ]),
-      "overlay.listen": () =>
-        answered({ kind: "done", done: { listening: true } }),
-      "overlay.heard": () =>
-        (heard += 1) === 1
-          ? answered({
-              kind: "heard",
-              lines: [],
-              started: true,
-              ready: true,
-              level: 0,
-            })
-          : failed(503, "unreachable", "Tend's daemon is not answering"),
-    });
-    await body().findByRole("button", { name: "Talk to Home, listening" });
-    expect([
-      (await sprite()).dataset.pose,
-      document
-        .querySelector("[data-ear-level]")
-        ?.getAttribute("data-ear-level"),
-      document.querySelectorAll("[data-ear-level] > span").length,
-    ]).toEqual(["attentive", "listening", 5]);
-  });
-
-  test("while the screen is watched a small eye stands beside Tendy, in one row with the level bars or the mic-off mark, and goes when watching stops", async () => {
-    const marksWhen = async (watch: boolean, listen: boolean) => {
-      mountedWith(calm(fixture()), () => NOWHERE, {
-        "settings.listHere": () =>
-          answered([
-            TURNED_ON,
-            overlaySetting("overlay.watch", watch, { kind: "toggle" }, false),
-            overlaySetting("overlay.listen", listen, { kind: "toggle" }, false),
-          ]),
-        "overlay.glance": () =>
-          answered({
-            kind: "seen",
-            fingerprint: "AAAA",
-            app: "Terminal",
-            bundle: "com.apple.Terminal",
-            title: "one",
-            text: "one",
-          }),
-        "overlay.listen": () =>
-          answered({
-            kind: "refused",
-            refusal: { kind: { kind: "unreachable" }, why: "No microphone" },
-          }),
-      });
-      const button = await body().findByRole("button", {
-        name: watch || listen ? /^Talk to Home, / : "Talk to Home",
-      });
-      if (listen)
-        await waitFor(() =>
-          expect(
-            button.querySelector('[data-ear-level="deaf"]'),
-          ).not.toBeNull(),
-        );
-      const eye = button.querySelector("[data-watch-mark]");
-      const ear = button.querySelector("[data-ear-level]");
-      const seen = [
-        eye?.querySelector("svg") != null,
-        ear !== null,
-        eye !== null && ear !== null && eye.parentElement === ear.parentElement,
-      ];
-      cleanup();
-      return seen;
-    };
-    expect([
-      await marksWhen(true, false),
-      await marksWhen(true, true),
-      await marksWhen(false, true),
-      await marksWhen(false, false),
-    ]).toEqual([
-      [true, false, false],
-      [true, true, true],
-      [false, true, false],
-      [false, false, false],
-    ]);
   });
 
   test("put away, the same chat stays drawn while it leaves and the shell is told to shrink the window once, after it has gone", async () => {
@@ -1825,54 +1248,6 @@ describe("Home's Tendy over your other windows", () => {
       expect(document.querySelector("[data-overlay-tray]")).toBeNull(),
     );
     expect(asked.filter((one) => one === "settled")).toEqual(["settled"]);
-  });
-
-  test("the talk press in Home's chat sends the next sentence heard as the person's words and leaves what was typed in the box", async () => {
-    const listened: boolean[] = [];
-    const { client, told } = mountedWith(fixture(), () => NOWHERE, {
-      "settings.listHere": () => answered([]),
-      "overlay.allow": () => answered(ALLOWED),
-      "overlay.listen": (input) => {
-        listened.push((input as { listening: boolean }).listening);
-        return answered({
-          kind: "done",
-          done: { listening: (input as { listening: boolean }).listening },
-        });
-      },
-      "overlay.heard": () =>
-        answered({
-          kind: "heard",
-          lines: [
-            {
-              kind: "said",
-              n: 1,
-              said: "Why is the build red?",
-              at: new Date(FIXTURE_NOW + 2_000).toISOString(),
-            },
-          ],
-          started: true,
-          ready: true,
-          level: 0,
-        }),
-    });
-    await sprite();
-    told({ kind: "open", left: false, up: false });
-    const field = (await body().findByRole("textbox", {
-      name: "Message",
-    })) as HTMLTextAreaElement;
-    fireEvent.change(field, { target: { value: "half a thought" } });
-    fireEvent.click(body().getByRole("button", { name: "Talk" }));
-    await waitFor(() =>
-      expect(
-        client.calls
-          .filter((call) => call.name === "tendies.say")
-          .map(
-            (call) => (call.input as { tendy: string; words: string }).words,
-          ),
-      ).toEqual(["Why is the build red?"]),
-    );
-    await waitFor(() => expect(listened).toEqual([true, false]));
-    expect(field.value).toBe("half a thought");
   });
 });
 
@@ -3510,60 +2885,6 @@ describe("a card that a Tendy in Home raises after words over your other windows
     hides("Hide this: the card still waits");
     m.told({ kind: "away", left: true, up: true });
     expect(spoken()).toBe("");
-  });
-
-  test("a card's line that the person's words interrupt is not read out again when it comes back", async () => {
-    const speaks = Promise.withResolvers<void>();
-    const ear = { started: true, ready: true, level: 0 };
-    let isHeard = false;
-    const m = await withCards(
-      [FIRST],
-      undefined,
-      undefined,
-      {
-        "settings.listHere": () =>
-          answered([
-            TURNED_ON,
-            overlaySetting("overlay.listen", true, { kind: "toggle" }, false),
-          ]),
-        "overlay.listen": () =>
-          answered({ kind: "done", done: { listening: true } }),
-        "overlay.heard": () => {
-          if (isHeard)
-            return failed(503, "unreachable", "Tend's daemon is not answering");
-          isHeard = true;
-          const at = new Date(FIXTURE_NOW + 1_000).toISOString();
-          const lines = [
-            { kind: "hearing", n: 1, said: "Hey Tendy, why is it red", at },
-          ];
-          return answered({ kind: "heard", lines, ...ear });
-        },
-      },
-      (client) => ({
-        ...client,
-        call: (async (name: string, input: unknown) => {
-          if (name === "overlay.heard" && !isHeard) await speaks.promise;
-          return client.call(name as never, input as never);
-        }) as Client["call"],
-      }),
-    );
-    await m.popped();
-    const status = document.querySelector("[data-overlay-said]")!;
-    const came = status.firstChild;
-    expect(status.textContent).toBe(`${PERILLA.name} asks: Use Chrome?`);
-    await act(async () => speaks.resolve());
-    await waitFor(() =>
-      expect(document.querySelector("[data-overlay-heard]")).not.toBeNull(),
-    );
-    expect(line()).toBeUndefined();
-    act(() => m.clock.advance(30_000));
-    await waitFor(() =>
-      expect(line()).toBe(`${PERILLA.name} asks: Use Chrome?`),
-    );
-    expect([status.firstChild === came, status.textContent]).toEqual([
-      true,
-      `${PERILLA.name} asks: Use Chrome?`,
-    ]);
   });
 
   test("a card counts as after the person's words when it came here after they went out here, whatever the clock of its machine says, also after a reload", async () => {

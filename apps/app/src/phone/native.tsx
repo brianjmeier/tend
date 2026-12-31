@@ -26,12 +26,12 @@ import type { PushState } from "./surface";
 export const SURFACE_EVERY_MS = 5_000;
 
 type PushTold =
-  | { readonly kind: "fcm" | "apns"; readonly token: string }
+  | { readonly kind: "hosted" | "fcm" | "apns"; readonly token: string }
   | { readonly kind: "off" };
 
 const toldOf = (push: PushState): PushTold | null => {
-  if (push.kind === "pending") return null;
-  if (push.kind === "fcm" || push.kind === "apns")
+  if (push.kind === "pending" || push.kind === "offer") return null;
+  if (push.kind === "hosted" || push.kind === "fcm" || push.kind === "apns")
     return { kind: push.kind, token: push.token };
   return { kind: "off" };
 };
@@ -47,6 +47,7 @@ export const usePushTold = (
   const kind = wanted?.kind;
   const token = wanted !== null && wanted.kind !== "off" ? wanted.token : null;
   useEffect(() => {
+    setFailure(null);
     if (!up || kind === undefined) return;
     let current = true;
     const register = async () => {

@@ -44,7 +44,7 @@ export const askedHere = (
   const find = (id: SayId): Asked | null =>
     asked.find((one) => one.id === id) ?? null;
   const call: Client["call"] = (name, input, ...rest) => {
-    if (name === "tendies.say" || name === "overlay.speak") {
+    if (name === "tendies.say") {
       const { id } = input as { readonly id: SayId };
       const now = find(id) ?? { id, before: cardsHere() };
       asked = [...asked.filter((one) => one !== now), now].slice(-KEPT);

@@ -322,7 +322,6 @@ const drawTalk = (
           <VisibilityContext.Provider value={seen}>
             <OnTheMac>
               <Talk
-                sighting={null}
                 lostKeyboard={false}
                 platform="other"
                 pointing={pointing}
@@ -749,7 +748,6 @@ describe("a program's question in the conversation", () => {
               <div role="tabpanel">
                 <div data-ask={GO_ON.id} data-call={GO_ON.id} />
                 <Talk
-                  sighting={null}
                   lostKeyboard={false}
                   pointing={NOT_POINTING}
                   platform="other"
@@ -906,7 +904,6 @@ describe("a program's question in the conversation", () => {
           <VisibilityContext.Provider value={fakeVisibility()}>
             <OnTheMac>
               <Talk
-                sighting={null}
                 lostKeyboard={false}
                 pointing={NOT_POINTING}
                 platform="other"
@@ -1015,124 +1012,11 @@ describe("the conversation region", () => {
     expect(body().queryByText("Waits for the turn to end")).toBeNull();
   });
 
-  const talkScript: Script = {
-    "settings.listHere": () => answered([]),
-    "overlay.allow": () =>
-      answered({
-        screen: false,
-        accessibility: false,
-        microphone: true,
-        speech: true,
-      }),
-    "overlay.listen": () =>
-      answered({ kind: "done", done: { listening: true } }),
-    "overlay.heard": () =>
-      answered({
-        kind: "heard",
-        lines: [
-          {
-            kind: "said",
-            n: 1,
-            said: "Why does this fail?",
-            at: "2999-01-01T00:00:00.000Z",
-          },
-        ],
-        started: true,
-        ready: true,
-        level: 0,
-      }),
-    "overlay.glance": () =>
-      failed(400, "invalid", "The Mac needs Screen Recording."),
-    "tendies.say": () => answered({ kind: "done", done: { said: true } }),
-  };
-
-  test("Stop while a Talk reply is pending prevents the delayed words from starting a turn", async () => {
-    const heard = Promise.withResolvers<void>();
-    const { client } = talkingThrough(
-      {
-        ...talkScript,
-        "tendies.stop": () => answered({ kind: "stopped", withdrawn: [] }),
-      },
-      (call) => async (name, input) => {
-        const answer = await call(name, input);
-        if (name === "overlay.heard") await heard.promise;
-        return answer;
-      },
-      MOSS,
-      fixture(),
-      [],
-      [],
-      NOWHERE,
-    );
-    fireEvent.click(await body().findByRole("button", { name: "Talk" }));
-    await waitFor(() => expect(callsOf(client.calls, "overlay.heard")).toBe(1));
-    fireEvent.click(body().getByRole("button", { name: /^Stop Moss/ }));
-    await waitFor(() => expect(callsOf(client.calls, "tendies.stop")).toBe(1));
-    await act(async () => heard.resolve());
-    expect(callsOf(client.calls, "tendies.say")).toBe(0);
-    fireEvent.click(await body().findByRole("button", { name: "Talk" }));
-    await waitFor(() => expect(callsOf(client.calls, "tendies.say")).toBe(1));
-  });
-
-  test("a talk press in Tend's own window sends the sentence alone: Tend is in front there, so the screen is neither read nor asked for, and nothing is said about it", async () => {
-    const home = fixture().tendies.find((tendy) => tendy.parent === null)!;
-    const { client, notices } = talking(talkScript, home.id, fixture(), []);
-    fireEvent.click(await body().findByRole("button", { name: "Talk" }));
-    await waitFor(() => expect(callsOf(client.calls, "tendies.say")).toBe(1));
-    expect([
-      callsOf(client.calls, "overlay.glance"),
-      client.calls
-        .filter(({ name }) => name === "overlay.allow")
-        .map(({ input }) => input),
-      notices,
-    ]).toEqual([0, [{ senses: [] }], []]);
-  });
-
-  test("a talk press that ends because Tend was hidden sends nothing and says so once Tend is back; hiding with no press under way says nothing", async () => {
-    const home = fixture().tendies.find((tendy) => tendy.parent === null)!;
-    const { client, notices, seen } = talkingThrough(
-      {
-        "settings.listHere": () => answered([]),
-        "overlay.there": () => answered({ there: false }),
-        "overlay.allow": () =>
-          answered({
-            screen: true,
-            accessibility: true,
-            microphone: true,
-            speech: true,
-          }),
-        "overlay.listen": ({ listening }) =>
-          answered({ kind: "done", done: { listening } }),
-      },
-      (call) => (name, input) =>
-        name === "overlay.heard" ? new Promise(() => {}) : call(name, input),
-      home.id,
-      fixture(),
-      [],
-      [],
-      NOWHERE,
-    );
-    const talk = await body().findByRole("button", { name: "Talk" });
-    act(() => seen.hide());
-    act(() => seen.show());
-    fireEvent.click(talk);
-    await waitFor(() =>
-      expect(callsOf(client.calls, "overlay.listen")).toBe(1),
-    );
-    act(() => seen.hide());
-    expect(notices).toEqual([]);
-    act(() => seen.show());
-    act(() => seen.hide());
-    act(() => seen.show());
-    expect([notices, callsOf(client.calls, "tendies.say")]).toEqual([
-      [
-        {
-          words: "Tend stopped listening when it was hidden. Nothing was sent.",
-          tone: "info",
-        },
-      ],
-      0,
-    ]);
+  test("the chat has no microphone and typing needs no recording permission", async () => {
+    const { client } = talking({}, REED, fixture(), ROWS);
+    await body().findByRole("region", { name: "Conversation with Thistle" });
+    expect(body().queryByRole("button", { name: "Talk" })).toBeNull();
+    expect(callsOf(client.calls, "overlay.allow")).toBe(0);
   });
 
   test("cards picked on the board go with the words as their own field, the words left as typed, and the row shows each card the agent was given", async () => {
@@ -3984,7 +3868,6 @@ describe("the conversation region", () => {
           <VisibilityContext.Provider value={fakeVisibility()}>
             <OnTheMac>
               <Talk
-                sighting={null}
                 lostKeyboard={false}
                 platform="other"
                 pointing={NOT_POINTING}

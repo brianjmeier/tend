@@ -6,7 +6,6 @@ import {
 import {
   NEEDED_BY,
   notAllowedOf,
-  OVERLAY_LISTEN_SETTING,
   OVERLAY_WATCH_SETTING,
   SENSE_NAMES,
   type Sense,
@@ -15,7 +14,6 @@ import type { Json, SettingId } from "../../../../packages/protocol/src/index";
 import { outcomeOf } from "../outcome";
 
 const SENSE_OF: Readonly<Record<string, Sense>> = {
-  [OVERLAY_LISTEN_SETTING]: "hearing",
   [OVERLAY_WATCH_SETTING]: "seeing",
 };
 
@@ -39,29 +37,6 @@ export const allowSteps = (missing: readonly string[]): string => {
 
 export const notAllowedWords = (missing: readonly string[]): string =>
   `macOS did not allow ${missing.join(", ")}, so it stays off. ${allowSteps(missing)} Then turn it on again here.`;
-
-export type Allowing = (sense: Sense) => Promise<string | null>;
-
-export const allowingOf =
-  (call: Call): Allowing =>
-  async (sense) => {
-    const unallowed = async (
-      senses: readonly Sense[],
-    ): Promise<{ readonly why: string; readonly asks: boolean } | null> => {
-      const asked = outcomeOf(await call("overlay.allow", { senses }));
-      if (asked.kind !== "answer") return { why: asked.why, asks: false };
-      const missing = notAllowedOf(asked.answer, NEEDED_BY[sense]);
-      return missing.length === 0
-        ? null
-        : {
-            why: `macOS did not allow ${missing.join(", ")}. ${allowSteps(missing)}`,
-            asks: true,
-          };
-    };
-    const already = await unallowed([]);
-    if (already === null || !already.asks) return already?.why ?? null;
-    return (await unallowed([sense]))?.why ?? null;
-  };
 
 export const sensesFirst =
   <T>(call: Call, write: (id: SettingId, value: Json | null) => Promise<T>) =>

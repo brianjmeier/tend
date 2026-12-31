@@ -184,8 +184,8 @@ test("a JobSection naming no job says so and asks the daemon nothing", async () 
 });
 
 const LISTENS = listed(
-  "overlay.listen",
-  "Home's Tendy listens for its name, unless Tend is hidden",
+  "overlay.watch",
+  "Home's Tendy watches the apps you allowed it, unless Tend is hidden",
   tendJobListed("look"),
 );
 
@@ -212,7 +212,7 @@ const lookOn = async (script: Script) => {
   return { client, view, row, flip };
 };
 
-test("the switch that puts Home's Tendy on Haiku stands right under the one that listens, says in plain words what it does, and shows what Home is on after each press", async () => {
+test("the switch that puts Home's Tendy on Haiku stands right under the one that watches, says in plain words what it does, and shows what Home is on after each press", async () => {
   let on = false;
   const { client, view, row, flip } = await lookOn({
     "tendies.homeOnHaiku": () => answered({ on, why: null }),
@@ -225,7 +225,7 @@ test("the switch that puts Home's Tendy on Haiku stands right under the one that
   const marks = [
     ...view.container.querySelectorAll("[data-setting], [data-home-on-haiku]"),
   ].map((one) => one.getAttribute("data-setting") ?? "haiku");
-  expect(marks).toEqual(["overlay.listen", "haiku", "overlay.excluded"]);
+  expect(marks).toEqual(["overlay.watch", "haiku", "overlay.excluded"]);
   expect(row().textContent).toContain("Home's Tendy answers on Haiku");
   expect(row().textContent).toContain("uses a configured provider");
   expect(row().textContent).toContain("Claude Code");

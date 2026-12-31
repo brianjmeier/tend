@@ -107,7 +107,6 @@ export const PHONE_CALLS: ReadonlySet<ProcedureName> = new Set<ProcedureName>([
   "comments.delete",
   "comments.clear",
   "phone.push",
-  "phone.say",
   "phone.errands",
   "phone.errandEnded",
   "person.activity",

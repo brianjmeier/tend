@@ -155,7 +155,6 @@ export const GOES_EARLY: Readonly<Partial<Record<ProcedureName, string>>> = {
   "shares.stop": WRITTEN_BEFORE,
   "shares.receive": WRITTEN_BEFORE,
   "shares.media": WRITTEN_BEFORE,
-  "phone.say": WRITTEN_BEFORE,
   "phone.push": PHONES_OWN,
   "phone.errands": PHONES_OWN,
   "phone.errandEnded": PHONES_OWN,
@@ -174,7 +173,7 @@ export const remembering = (
   last: LastSeen,
   clock: Clock,
   visibility: Visibility,
-  heard: () => void,
+  heard: (data: Data) => void,
   letGo: () => void,
 ): Remembering => {
   let unkept: Data | null = null;
@@ -249,7 +248,7 @@ export const remembering = (
         line.data(signal, (now) => {
           settles(true);
           saw(now);
-          heard();
+          heard(now);
           seen(now);
         }),
     },

@@ -42,7 +42,7 @@ import {
 import { useOnPhone } from "../screen/on-screen";
 import type { Layout } from "../screen/screen";
 import type { IconName } from "../kit/icons";
-import { canAssist, ReachContext } from "../kit/offered";
+import { ReachContext } from "../kit/offered";
 import {
   activeIn,
   LabelText,
@@ -333,7 +333,6 @@ const useDeviceSettings = (): DeviceSettings => {
     kind: "own",
     title: reach.settings.phone.words.title,
     native: reach.native.kind === "native",
-    assistant: canAssist(reach.native),
   };
 };
 

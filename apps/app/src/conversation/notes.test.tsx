@@ -187,7 +187,6 @@ const noting = (first: Data, seeded: Held) => {
           <VisibilityContext.Provider value={fakeVisibility()}>
             <OnTheMac>
               <Talk
-                sighting={null}
                 lostKeyboard={false}
                 platform="other"
                 pointing={NOT_POINTING}

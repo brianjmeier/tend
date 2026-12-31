@@ -288,12 +288,8 @@ describe("the app the build command makes", () => {
       plistValue(plist, "CFBundleName"),
       plistValue(plist, BUILD_KEY),
     ]).toEqual(["dev.tend.window", "tend-window", "Tend", "abc1234"]);
-    expect(plistValue(plist, "NSMicrophoneUsageDescription")).toContain(
-      "hey Tendy",
-    );
-    expect(plistValue(plist, "NSSpeechRecognitionUsageDescription")).toContain(
-      "on this Mac",
-    );
+    expect(plist).not.toContain("NSMicrophoneUsageDescription");
+    expect(plist).not.toContain("NSSpeechRecognitionUsageDescription");
   });
 
   test("a release Tend.app ships no archives, only their manifest naming the release to download them from", async () => {

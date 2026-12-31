@@ -32,7 +32,6 @@
   --duration-sheet: 300ms;
   --duration-fade: 150ms;
   --duration-theme: 250ms;
-  --duration-level: 80ms;
   --duration-speak: 180ms;
   --speech-tail: 10px;
   --press-scale: 0.97;
@@ -1186,84 +1185,6 @@
   height: 18px;
 }
 
-@utility ear-level {
-  display: flex;
-  align-items: flex-end;
-  gap: 4px;
-  width: 31px;
-  height: 14px;
-  transition-property: opacity;
-  transition-duration: var(--duration-fade);
-  transition-timing-function: var(--ease-out);
-  --level: 0;
-  & > span {
-    display: block;
-    width: 3px;
-    height: 14px;
-    border-radius: 3px;
-    transform-origin: bottom;
-    transform: scaleY(calc(3 / 14));
-    background-color: var(--color-accent);
-    transition: transform var(--duration-level) linear;
-  }
-  &[data-ear="arming"] {
-    opacity: 0.45;
-    & > span {
-      background-color: var(--color-muted);
-      animation: tend-arming 900ms ease-in-out infinite;
-    }
-    & > span:nth-child(2) {
-      animation-delay: 75ms;
-    }
-    & > span:nth-child(3) {
-      animation-delay: 150ms;
-    }
-    & > span:nth-child(4) {
-      animation-delay: 225ms;
-    }
-    & > span:nth-child(5) {
-      animation-delay: 300ms;
-    }
-  }
-  &[data-ear="listening"] {
-    opacity: 0.7;
-    & > span {
-      transform: scaleY(calc((3 + 7 * var(--weight)) / 14));
-    }
-  }
-  &[data-ear="hearing"] {
-    opacity: calc(0.55 + 0.45 * var(--level));
-    & > span {
-      transform: scaleY(
-        calc(
-          (3 + 11 * pow(clamp(0, var(--level) * var(--weight), 1), 0.7)) / 14
-        )
-      );
-    }
-  }
-  &[data-ear="thinking"] {
-    opacity: 0;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    & > span,
-    &[data-ear] > span {
-      animation: none;
-      transition: none;
-      transform: scaleY(calc(3 / 14));
-    }
-  }
-}
-
-@keyframes tend-arming {
-  0%,
-  100% {
-    transform: scaleY(0.2);
-  }
-  50% {
-    transform: scaleY(0.5);
-  }
-}
-
 @utility speaks {
   filter: var(--shadow-speech);
   transition-property: opacity, scale, translate;
@@ -1387,22 +1308,6 @@
 
 @utility eases-width {
   transition: width var(--duration-fade) var(--ease-out);
-}
-
-@utility heard-caret {
-  display: inline-block;
-  width: 2px;
-  height: 1em;
-  margin-left: 1px;
-  vertical-align: text-bottom;
-  background-color: var(--color-accent);
-  animation: tend-caret 1.05s steps(1) infinite;
-}
-
-@keyframes tend-caret {
-  50% {
-    opacity: 0;
-  }
 }
 
 @utility fades-at-end {
