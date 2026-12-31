@@ -28,7 +28,10 @@ test("settings.read includes the provider-specific release, deployment, who serv
     preferred: false,
   };
   const c = {
-    account,
+    ...account,
+    id: providerId("local", { account, instance: null }),
+    reason: null,
+    until: null,
     instance: null,
     billing: "subscription" as const,
     defaultAllowed: true,
@@ -52,15 +55,15 @@ test("settings.read includes the provider-specific release, deployment, who serv
     },
     current: null,
     issue: null,
-    available: [],
     custom: false,
     temporary: false,
     next: null,
     providers: {
       personal: null,
       source: "home",
-      connections: [c],
+      catalog: [c],
       defaults: EMPTY_PROVIDER_CHOICE,
+      families: [],
       matches: [],
       keys: [],
     },
@@ -74,12 +77,12 @@ test("settings.read includes the provider-specific release, deployment, who serv
     programs: [
       {
         program,
-        accounts: [account.credential],
+        providers: [{ id: c.id, name: "Claude Code" }],
         models: [
           {
             id: "claude-opus-4-6",
             offer: "opus",
-            provider: providerId("local", c),
+            provider: c.id,
             servedBy: null,
             evidence: expect.any(String),
           },

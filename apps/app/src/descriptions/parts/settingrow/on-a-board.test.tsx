@@ -1,4 +1,8 @@
-import { providerReply } from "../../../../test-support/providers";
+import {
+  connectedProgram,
+  optionsFor,
+  providerReply,
+} from "../../../../test-support/providers";
 import "../../../../test-support/dom";
 
 import { afterEach, expect, test } from "bun:test";
@@ -462,7 +466,18 @@ test("on a board, Change on that ask writes the reviewer's map to Home's Fallbac
       changes: [
         {
           id: "gate.reviewer",
-          value: { model: expect.any(String), effort: null, lock: null },
+          value: {
+            routes: [
+              {
+                model: expect.any(String),
+                effort: null,
+                family: false,
+                nearest: false,
+                provider: optionsFor({ entries: [connectedProgram] }).providers
+                  .catalog[0]!.id,
+              },
+            ],
+          },
           was: null,
         },
       ],

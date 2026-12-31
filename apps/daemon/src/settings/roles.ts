@@ -2,13 +2,10 @@ import type { Read } from "../serve/index";
 import {
   decodeWith,
   modelOptions,
-  isProgramDefault,
-  modelIdentity,
-  providerId,
-  matchEvidence,
-  servedBy,
   type Answer,
 } from "../../../../packages/protocol/src/index";
+
+import { offeredProviders } from "../models/choice";
 
 export function offeredPrograms(machine: string, reply: Read<Answer>) {
   if (reply.kind !== "read")
@@ -28,32 +25,27 @@ export function offeredPrograms(machine: string, reply: Read<Answer>) {
     };
   const read = decodeWith(modelOptions, answer.done.options);
   if (read.kind === "refused") return { machine, unanswered: read.why };
-  const { providers, catalog } = read.value;
+  const catalog = offeredProviders(read.value);
   return {
     machine,
-    programs: catalog.entries.map((entry) => {
-      const connections = providers.connections.filter(
-        (c) => c.account.program === entry.name,
-      );
+    programs: read.value.catalog.entries.map((entry) => {
+      const listed = catalog.filter((p) => p.program === entry.name);
       return {
         program: entry.name,
         name: entry.shown,
         on: entry.on,
-        accounts: connections.map((c) => c.account.credential),
-        models: connections.flatMap((connection) => {
-          const provider = providerId(machine, connection);
-          return connection.offers
-            .filter((m) => !isProgramDefault(m))
-            .map((m) => ({
-              id: modelIdentity(entry.name, m, providers.matches, provider),
-              name: m.name,
-              servedBy: servedBy(m.id),
-              efforts: m.efforts,
-              provider,
-              offer: m.id,
-              evidence: matchEvidence(m),
-            }));
-        }),
+        providers: listed
+          .filter((p) => p.lockable)
+          .map(({ id, name, reason, until, defaultAllowed }) => ({
+            id,
+            name,
+            reason,
+            until,
+            defaultAllowed,
+          })),
+        models: listed.flatMap((p) =>
+          p.models.map((m) => ({ ...m, provider: p.id })),
+        ),
       };
     }),
   };

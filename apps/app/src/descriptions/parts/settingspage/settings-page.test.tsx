@@ -1741,7 +1741,7 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
     ).not.toBeNull();
   });
 
-  test("a pick saves the provider lock for Home’s reviewer, and once a reviewer can start the words leave", async () => {
+  test("a pick saves one provider’s program default for Home’s reviewer, and once a reviewer can start the words leave", async () => {
     const shown = await connected([]);
     await shown.set(REVIEWER_DECLARED.id, null);
     await shown.open();
@@ -1762,7 +1762,17 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
     );
     expect(
       (await shown.read(REVIEWER_DECLARED.id)).setting.value,
-    ).toMatchObject({ lock: { account: { credential: { kind: "own" } } } });
+    ).toMatchObject({
+      routes: [
+        {
+          provider: expect.any(String),
+          model: null,
+          family: false,
+          nearest: false,
+          effort: null,
+        },
+      ],
+    });
   });
 
   test("a pick the daemon refuses says why at the pick, in the reviewer field", async () => {
@@ -5335,17 +5345,17 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
       view.container,
       "far-claude",
       "far-claude",
-      "Add account",
+      "Add provider",
     );
     const field = view.getByRole("textbox", {
-      name: "New far-claude account name",
+      name: "New far-claude provider name",
     });
     fireEvent.change(field, { target: { value: "night" } });
     await act(async () => void fireEvent.keyDown(field, { key: "Enter" }));
     expect(asked).toEqual([{ machine, program: "far-claude", name: "night" }]);
     await waitFor(() =>
       expect(view.container.textContent).toContain(
-        "The account night was not added",
+        "The provider night was not added",
       ),
     );
   });

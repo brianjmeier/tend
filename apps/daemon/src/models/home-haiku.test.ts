@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
   EMPTY_PROVIDER_CHOICE,
+  providerId,
   ModelId,
   ProgramName,
   TendyId,
   type ProviderChoice,
-  type ProviderConnection,
+  type ModelProvider,
   type ProviderLock,
   type Answer,
 } from "../../../../packages/protocol/src/index";
@@ -15,8 +16,12 @@ import { homeOnHaiku } from "./home-haiku";
 const HOME = TendyId.spelled("t-home");
 const CLAUDE = ProgramName.spelled("claude-code");
 const HAIKU = ModelId.spelled("claude-haiku-4-5");
-const subscription: ProviderConnection = {
-  account: { program: CLAUDE, credential: { kind: "own" } },
+const own = { program: CLAUDE, credential: { kind: "own" as const } };
+const subscription: ModelProvider = {
+  reason: null,
+  until: null,
+  ...own,
+  id: providerId("local", { account: own, instance: null }),
   billing: "subscription",
   lockable: true,
   instance: null,
@@ -32,27 +37,28 @@ const subscription: ProviderConnection = {
     },
   ],
 };
-const key: ProviderConnection = {
-  ...subscription,
-  account: { program: CLAUDE, credential: { kind: "tag", name: "eu" } },
-  billing: "key",
-  offers: [{ ...subscription.offers[0]!, id: HAIKU }],
-};
 const lock: ProviderLock = {
   machine: "local",
+  account: { program: CLAUDE, credential: { kind: "tag", name: "eu" } },
   instance: null,
-  account: key.account,
+};
+const key: ModelProvider = {
+  ...subscription,
+  ...lock.account,
+  id: providerId(lock.machine, lock),
+  billing: "key",
+  offers: [{ ...subscription.offers[0]!, id: HAIKU }],
 };
 function setUp({
   home = HOME,
   takesOff = done("unpinned", "claude-code"),
-  connections = [subscription, key],
+  catalog = [subscription, key],
   personal = null,
   inherited = null,
 }: {
   home?: TendyId | null;
   takesOff?: Answer;
-  connections?: ProviderConnection[];
+  catalog?: ModelProvider[];
   personal?: ProviderLock | null;
   inherited?: ProviderLock | null;
 } = {}) {
@@ -62,15 +68,15 @@ function setUp({
     home: () => home,
     here: () => "devbox",
     catalog: () => ({
-      machine: "local",
       claude: (program) => program === CLAUDE,
       providers: {
-        connections,
+        catalog,
         personal: personal
           ? { ...EMPTY_PROVIDER_CHOICE, lock: personal }
           : null,
         defaults: { ...EMPTY_PROVIDER_CHOICE, lock: inherited },
         source: "home",
+        families: [],
         matches: [],
         keys: [],
       },
@@ -119,7 +125,7 @@ describe("Home on Haiku", () => {
 
   test("even when only the key offers Haiku the overlay preserves automatic return", async () => {
     const { haiku, laid } = setUp({
-      connections: [{ ...subscription, offers: [] }, key],
+      catalog: [{ ...subscription, offers: [] }, key],
     });
     expect((await haiku.put(true)).kind).toBe("done");
     expect(laid).toEqual([{ model: HAIKU, effort: null, lock: null }]);
@@ -136,13 +142,13 @@ describe("Home on Haiku", () => {
   });
   test("a deleted locked provider, a failed catalog or a missing program never substitutes another sign-in", async () => {
     const cases = [
-      setUp({ personal: lock, connections: [subscription] }),
+      setUp({ personal: lock, catalog: [subscription] }),
       setUp({
         inherited: lock,
-        connections: [subscription, { ...key, offers: [] }],
+        catalog: [subscription, { ...key, offers: [] }],
       }),
-      setUp({ connections: [{ ...subscription, offers: [] }] }),
-      setUp({ connections: [] }),
+      setUp({ catalog: [{ ...subscription, offers: [] }] }),
+      setUp({ catalog: [] }),
     ];
     for (const { haiku, laid } of cases) {
       const reason = haiku.seen().why;
@@ -151,11 +157,11 @@ describe("Home on Haiku", () => {
       expect(laid).toEqual([]);
     }
   });
-  test("uses the exact release offered by a locked connection", async () => {
+  test("uses the exact release offered by a locked provider", async () => {
     const snapshot = ModelId.spelled("claude-haiku-4-5-20251001");
     const { haiku, laid } = setUp({
       personal: lock,
-      connections: [
+      catalog: [
         subscription,
         { ...key, offers: [{ ...key.offers[0]!, id: snapshot }] },
       ],

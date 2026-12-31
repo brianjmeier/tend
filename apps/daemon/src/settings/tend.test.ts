@@ -176,7 +176,7 @@ describe("errors that mean a key is spent, models.spent", () => {
       ],
     ]);
     const notOne =
-      "item 1 is not one: each item names the HTTP status of a provider's error and words that error holds, as { status, says }, for an error that means the key or account behind a model is spent";
+      "item 1 is not one: each item names the HTTP status of a provider's error and words that error holds, as { status, says }, for an error that means a provider has reached its limit";
     expect(
       [
         [{ status: "42", says: "x" }],

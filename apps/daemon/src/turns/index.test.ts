@@ -2596,7 +2596,7 @@ describe("a switch moves the conversation to another route between turns", () =>
       {
         kind: "note",
         words:
-          "Tend could not move this conversation to fake on the account two, so it stays where it was: the account two is not on this machine.",
+          "Tend could not move this conversation to fake on the provider two, so it stays where it was: the account two is not on this machine.",
         detail: null,
       },
       {

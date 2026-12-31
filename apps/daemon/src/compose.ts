@@ -69,6 +69,8 @@ import {
   REVIEWER_CHOICE,
   providerChoice,
   MODEL_DEFAULTS,
+  MODEL_FAMILIES,
+  readModelFamilies,
   list,
   MODEL_MATCHES,
   modelDefault,
@@ -514,6 +516,7 @@ import {
   MODELS_BANNED_SETTING,
   REVIEWER_CHOICE_SETTING,
   MODEL_DEFAULTS_SETTING,
+  MODEL_FAMILIES_SETTING,
   MODEL_MATCHES_SETTING,
   MODELS_SPENT,
   MODELS_SPENT_SETTING,
@@ -747,6 +750,7 @@ export const TEND_SETTINGS: readonly SettingDecl[] = [
   MODELS_BANNED_SETTING,
   REVIEWER_CHOICE_SETTING,
   MODEL_DEFAULTS_SETTING,
+  MODEL_FAMILIES_SETTING,
   MODEL_MATCHES_SETTING,
   MODELS_SPENT_SETTING,
   ROLES_CARRY_SETTING,
@@ -1665,6 +1669,12 @@ const composeIn = async (
           ? [...rows, { ...reviewer.value, role: SAFETY_REVIEWER }]
           : rows;
       },
+      families: (garden) => {
+        const rows = readModelFamilies(
+          valueOf(settings.read(garden, MODEL_FAMILIES)),
+        );
+        return rows.kind === "decoded" ? rows.value : [];
+      },
       matches: (garden) => {
         const read = readModelMatches(
           valueOf(settings.read(garden, MODEL_MATCHES)),
@@ -1694,9 +1704,15 @@ const composeIn = async (
       providerChoice,
       valueOf(settings.read(standing(garden), REVIEWER_CHOICE)),
     );
-    return reviewer.kind === "decoded"
-      ? (reviewer.value.lock?.account.program ?? null)
-      : null;
+    if (reviewer.kind !== "decoded") return null;
+    if (!("routes" in reviewer.value))
+      return reviewer.value.lock?.account.program ?? null;
+    const provider = reviewer.value.routes[0]!.provider;
+    return (
+      choices
+        .options(standing(garden), null, SAFETY_REVIEWER)
+        .providers.catalog.find((c) => c.id === provider)?.program ?? null
+    );
   };
   const listedHere = (): readonly ProgramEntry[] => {
     const all = showing
@@ -1917,7 +1933,8 @@ const composeIn = async (
   const checkLiveProviders = () => {
     if (!routed) return;
     for (const run of ran.all())
-      if (!run.ended) checkProvider(run.tendy, run.plan.route, false);
+      if (!run.ended && !checkProvider(run.tendy, run.plan.route, false))
+        routed.watch(run.tendy);
     providersHeard();
   };
   const providersHeard = () => {
@@ -1939,7 +1956,11 @@ const composeIn = async (
     const root = roster.root();
     return root === null
       ? ""
-      : JSON.stringify(valueOf(settings.read(root, MODEL_DEFAULTS)));
+      : JSON.stringify(
+          [MODEL_DEFAULTS, MODEL_FAMILIES].map((id) =>
+            valueOf(settings.read(root, id)),
+          ),
+        );
   };
   let homeModelsWere: string | null = null;
   homeModelsHeard = () => {
@@ -4781,7 +4802,6 @@ const composeIn = async (
         );
         return {
           providers,
-          machine,
           claude: (program) => claudes.has(program),
         };
       },

@@ -2657,7 +2657,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
         .filter((row) => row.kind === "switched")
         .map((row) => (row.kind === "switched" ? row.caveats.join(" ") : "")),
     ).toEqual([
-      "Claude Code on the account first's usage is used up, so this conversation moved to Claude Code on the account second.",
+      "Claude Code on the provider first's usage is used up, so this conversation moved to Claude Code on the provider second.",
     ]);
   });
 
@@ -2733,8 +2733,8 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
       spent: { window: "signed_out", until: null, reason: null },
     });
     expect(notes).toEqual([
-      "Tend could not move this conversation to Claude Code on the account second, so it stays where it was: the account second holds no sign-in, so sign in to it again.",
-      `No chosen account can continue this turn. Claude Code on the account first is limited until ${stampOf(FAKE_START + RESET_MS)}; Claude Code on the account second is signed out. Tend asks again at ${stampOf(FAKE_START + RESET_MS)}.`,
+      "Tend could not move this conversation to Claude Code on the provider second, so it stays where it was: sign in to the provider second again.",
+      `No chosen provider can continue this turn. Claude Code on the provider first is limited until ${stampOf(FAKE_START + RESET_MS)}; Claude Code on the provider second is signed out. Tend asks again at ${stampOf(FAKE_START + RESET_MS)}.`,
     ]);
   });
 
@@ -2843,7 +2843,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
         .slice(-3)
         .map((row) => (row.kind === "switched" ? row.caveats.join(" ") : row)),
     ).toEqual([
-      "Claude Code on the account first is free again, so this conversation is back on Claude Code on the account first.",
+      "Claude Code on the provider first is free again, so this conversation is back on Claude Code on the provider first.",
       {
         kind: "person",
         words: "and the tests",
@@ -4767,6 +4767,7 @@ describe("the composed daemon reads and serves settings", () => {
         "models.banned",
         "gate.reviewer",
         "models.defaults",
+        "models.families",
         "models.matches",
         "models.spent",
         "roles.carry",
@@ -4786,6 +4787,7 @@ describe("the composed daemon reads and serves settings", () => {
         "models.banned",
         "gate.reviewer",
         "models.defaults",
+        "models.families",
         "models.matches",
         "models.spent",
         "roles.carry",
@@ -5001,6 +5003,7 @@ describe("the composed daemon reads and serves settings", () => {
         "models.banned",
         "gate.reviewer",
         "models.defaults",
+        "models.families",
         "models.matches",
         "models.spent",
         "roles.carry",
@@ -5441,7 +5444,7 @@ describe("a Tendy starts another inside its own garden or beside itself, through
     expect([mistyped, written, answer, after, picks.banned]).toEqual([
       [
         "refused invalid",
-        "Banned models cannot take that value: item 1 is not one: each item names a model or pattern as { model } (banned everywhere) or { model, on } (banned on a program or account).",
+        "Banned models cannot take that value: item 1 is not one: each item names a model or pattern as { model } (banned everywhere) or { model, on } (banned on a program or provider).",
       ],
       ["done"],
       {

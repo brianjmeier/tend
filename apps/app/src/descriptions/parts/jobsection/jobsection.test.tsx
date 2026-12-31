@@ -227,7 +227,7 @@ test("the switch that puts Home's Tendy on Haiku stands right under the one that
   ].map((one) => one.getAttribute("data-setting") ?? "haiku");
   expect(marks).toEqual(["overlay.listen", "haiku", "overlay.excluded"]);
   expect(row().textContent).toContain("Home's Tendy answers on Haiku");
-  expect(row().textContent).toContain("keeps its provider lock");
+  expect(row().textContent).toContain("uses a configured provider");
   expect(row().textContent).toContain("Claude Code");
   expect(flip()!.getAttribute("aria-checked")).toBe("false");
   await act(async () => flip()!.click());

@@ -5,6 +5,8 @@ import {
   GATE_SAFETY,
   REVIEWER_CHOICE,
   providerChoice,
+  MODEL_FAMILIES,
+  type ProviderChoice,
   MODEL_DEFAULTS,
   modelDefault,
   list,
@@ -152,23 +154,32 @@ const presetsIn = (value: Json) => {
   const read = decodeWith(list(modelDefault), value ?? []);
   return read.kind === "decoded" ? read.value : [];
 };
+const bannedChoice = (choice: ProviderChoice, bans: readonly ModelBan[]) => {
+  const ids =
+    "routes" in choice
+      ? choice.routes.flatMap((r) => (r.family || !r.model ? [] : [r.model]))
+      : choice.model
+        ? [choice.model]
+        : [];
+  return ids.find((model) => isGloballyBanned(bans, model, null));
+};
 const bannedPreset: BanCheck = (change, bans) => {
   const before = presetsIn(change.was);
   const edited = presetsIn(change.value).filter(
     (row) => !before.some((old) => sameJson(old, row)),
   );
-  const blocked = edited.find(
-    (row) => row.model && isGloballyBanned(bans, row.model, null),
-  );
-  return blocked
-    ? `Only the person can choose ${blocked.model} for ${blocked.role ?? "this garden"}. It is listed under ${MODELS_BANNED_SETTING.label}.`
-    : null;
+  for (const row of edited) {
+    const blocked = bannedChoice(row, bans);
+    if (blocked)
+      return `Only the person can choose ${blocked} for ${row.role ?? "this garden"}. It is listed under ${MODELS_BANNED_SETTING.label}.`;
+  }
+  return null;
 };
 const bannedReviewer: BanCheck = (change, bans) => {
   const result = decodeWith(providerChoice, change.value);
-  if (result.kind === "refused" || !result.value.model) return null;
-  const { model } = result.value;
-  return isGloballyBanned(bans, model, null)
+  if (result.kind === "refused") return null;
+  const model = bannedChoice(result.value, bans);
+  return model
     ? `The Safety reviewer cannot use the banned model ${model}.`
     : null;
 };
@@ -365,9 +376,8 @@ type ProgramRead = Readonly<Record<string, Json>> & {
     readonly name: string;
     readonly efforts: readonly string[];
   }[];
-  readonly accounts: readonly {
-    readonly kind: string;
-    readonly name?: string;
+  readonly providers: readonly {
+    readonly name: string;
   }[];
 };
 
@@ -381,7 +391,7 @@ const machineWords = (one: MachineRead): readonly string[] =>
     program.program,
     program.name,
     ...program.models.flatMap((model) => [model.id, model.name]),
-    ...program.accounts.flatMap((account) => account.name ?? []),
+    ...program.providers.map((p) => p.name),
   ]);
 
 const machineShown = (one: MachineRead, whole: boolean): Json =>
@@ -1012,7 +1022,17 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       section: topicNameOf(listed),
       now: shown(listed.setting.value),
       here: shown(ownOf(garden, id)),
-      takes: declared === null ? "text" : takesOf(declared.control),
+      takes:
+        id === MODEL_FAMILIES
+          ? "A list of {id, name, members}. Each ordered member is an exact model ID or a pattern with one * for the latest matching release."
+          : id === MODEL_DEFAULTS || id === REVIEWER_CHOICE
+            ? (id === MODEL_DEFAULTS
+                ? "A list of {role, routes}. "
+                : "{routes}. ") +
+              "Each route: {provider, model, family, effort, nearest}. Copy the provider ID from machines or tendy.options. Use a family ID with family true or an exact ID with family false. A permitted program default takes model and effort null, family and nearest false."
+            : declared === null
+              ? "text"
+              : takesOf(declared.control),
       critical: declared?.critical?.why ?? null,
     };
   };
@@ -1058,7 +1078,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     ).map((one): Found => ({
       findable: {
         id: one.machine,
-        label: `${one.machine}: its programs, models and accounts`,
+        label: `${one.machine}: its programs, models and providers`,
         section: RUNS,
         words: machineWords(one),
       },

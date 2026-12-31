@@ -248,12 +248,12 @@ describe("a machine's accounts", () => {
       }),
     );
     expect(refused).toEqual([
-      'The account name "a/b" must be letters, digits, hyphens or underscores.',
-      'The account name ".." must be letters, digits, hyphens or underscores.',
-      'The account name ".hidden" must be letters, digits, hyphens or underscores.',
-      'The account name "two words" must be letters, digits, hyphens or underscores.',
+      'The provider name "a/b" must be letters, digits, hyphens or underscores.',
+      'The provider name ".." must be letters, digits, hyphens or underscores.',
+      'The provider name ".hidden" must be letters, digits, hyphens or underscores.',
+      'The provider name "two words" must be letters, digits, hyphens or underscores.',
       '"own" is the machine\'s own sign-in; it is always there and cannot be added.',
-      "claude-code already has an account named work.",
+      "claude-code already has a provider named work.",
     ]);
     expect(await fake.files.list("/tend/homes/claude-code")).toEqual([
       "/tend/homes/claude-code/work",
@@ -269,7 +269,7 @@ describe("a machine's accounts", () => {
     expect(
       refusals.map((one) => one.kind === "refused" && one.refusal.why),
     ).toEqual([
-      "opencode takes no accounts: it runs on its own sign-in.",
+      "opencode uses its own sign-in.",
       "This machine lists no program named nowhere.",
     ]);
   });

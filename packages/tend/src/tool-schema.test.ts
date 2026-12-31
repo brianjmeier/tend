@@ -455,9 +455,12 @@ describe("a refused input names the shape the tool takes now", () => {
         "string" as const,
       ]),
     );
+    expect(() => validateToolInput(wide, {})).toThrow(
+      'The input is missing "field0". field0 takes string.',
+    );
     let refused: unknown;
     try {
-      validateToolInput(wide, {});
+      validateToolInput(wide, { field0: 1 });
     } catch (error) {
       refused = error;
     }

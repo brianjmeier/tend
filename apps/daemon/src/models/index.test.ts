@@ -6,6 +6,8 @@ import {
   EVERYWHERE_BAN,
   ModelId,
   ProgramName,
+  providerId,
+  sameModelAccount,
   RoleId,
   TendyId,
   type Hand,
@@ -770,7 +772,7 @@ test("an agent can choose a release that only a gateway's regional listing serve
         providers: {
           ...options.providers,
           defaults: { model: null, effort: null, lock: null },
-          connections: options.providers.connections.map((one) => ({
+          catalog: options.providers.catalog.map((one) => ({
             ...one,
             offers: one.offers.map((offer) => ({ ...offer, id: regional })),
           })),
@@ -779,6 +781,46 @@ test("an agent can choose a release that only a gateway's regional listing serve
     );
   expect(ask(model)).toMatchObject({ model, lock: null });
   expect(ask(ModelId.spelled("claude-opus-4-5"))).toBeNull();
+});
+
+test("an agent can choose a listed primary during its limit when an approved backup is ready", async () => {
+  const { m, id, model } = await providerBench();
+  const info = m.options(GARDEN, id, BUILDER);
+  const other = ModelId.spelled("claude-sonnet-5");
+  const [own, key] = info.providers.catalog;
+  const primary = { ...own!.offers[0]!, id: other, name: "Sonnet 5" };
+  const routes = [own!, key!].map((c, i) => ({
+    provider: c.id,
+    model: i ? model : other,
+    effort: null,
+    nearest: false,
+    family: false,
+  }));
+  const options = {
+    ...info,
+    machine: "local",
+    current: null,
+    custom: false,
+    temporary: false,
+    issue: null,
+    catalog: { banned: [], entries: [] },
+    providers: {
+      ...info.providers,
+      catalog: [{ ...own!, offers: [primary], reason: "Provider limit" }, key!],
+    },
+  };
+  const pick = {
+    kind: "select" as const,
+    model: other,
+    effort: null,
+    program: null,
+    account: null,
+    duration: "turn" as const,
+  };
+  expect(selection(pick, options)).toBeNull();
+  expect(
+    selection({ kind: "select", duration: "turn", routes }, options),
+  ).toEqual({ kind: "choice", routes });
 });
 
 test("an agent cannot substitute a different effort when no eligible provider offers the requested one", async () => {
@@ -837,6 +879,7 @@ test.each([
         ),
       ],
       defaults: () => [],
+      families: () => [],
       matches: () => [],
     };
     const { models } = await bench(setup);
@@ -899,14 +942,16 @@ test("a Gardener cannot recreate a provider lock belonging to a different machin
     catalog: { entries: [], banned: [] },
     current: null,
     next: null,
-    available: [{ account, models: [offer.id], reason: null, until: null }],
     issue: null,
     custom: false,
     temporary: false,
     providers: {
-      connections: [
+      catalog: [
         {
-          account,
+          ...account,
+          id: providerId("local", { account, instance: null }),
+          reason: null,
+          until: null,
           offers: [offer],
           billing: "subscription" as const,
           defaultAllowed: true,
@@ -917,6 +962,7 @@ test("a Gardener cannot recreate a provider lock belonging to a different machin
       personal: null,
 
       matches: [],
+      families: [],
       keys: [],
       source: "role" as const,
       defaults: {
@@ -950,7 +996,7 @@ const providerBench = async () => {
     defaultEffort: null,
   };
   const key = { program: CLAUDE, credential: tag("api.eu") };
-  const { models, fake } = await bench({
+  const { models, fake, restart } = await bench({
     ...standard(),
 
     credentials: [
@@ -975,11 +1021,57 @@ const providerBench = async () => {
           () => [offer],
         ),
       defaults: () => [{ role: null, model, effort: null, lock: null }],
+      families: () => [],
       matches: () => [],
     },
   });
-  return { m: models(), id: tendy("builder-1"), model, key, clock: fake.clock };
+  return {
+    m: models(),
+    id: tendy("builder-1"),
+    model,
+    key,
+    clock: fake.clock,
+    reopen: async () => {
+      await restart();
+      return models();
+    },
+  };
 };
+
+test("ordered choices survive restart and an authorized Tendy can replace a person's choice", async () => {
+  const { m, id, model, reopen } = await providerBench();
+  const [own, key] = m.options(GARDEN, id, BUILDER).providers.catalog;
+  const routes = [key!, own!].map((c) => ({
+    provider: c.id,
+    model,
+    effort: null,
+    nearest: false,
+    family: false,
+  }));
+  expect(
+    (await m.pin(id, BUILDER, { kind: "choice", routes }, PERSON)).kind,
+  ).toBe("done");
+  const restored = await reopen();
+  const info = restored.options(GARDEN, id, BUILDER);
+  expect(info.providers.personal).toEqual({ routes });
+  expect(info.next?.credential).toEqual(key!.credential);
+  const by = { kind: "tendy" as const, tendy: GARDEN };
+  expect(
+    (
+      await restored.pin(
+        id,
+        BUILDER,
+        { kind: "choice", routes: [routes[1]!] },
+        by,
+      )
+    ).kind,
+  ).toBe("done");
+  expect(restored.options(GARDEN, id, BUILDER).next?.credential).toEqual(
+    own!.credential,
+  );
+  expect((await restored.unpin(id, BUILDER, by)).kind).toBe("done");
+  expect(restored.options(GARDEN, id, BUILDER).providers.personal).toBeNull();
+});
 test("a transient failure stays skipped during redelivery but not the next turn", async () => {
   const { m, id, key } = await providerBench();
   const from = routeOf(m.resolveSpawn(GARDEN, BUILDER, null));
@@ -1027,6 +1119,33 @@ test("a transient refusal still has a wake when the next provider is signed out"
     kind: "move",
     to: from,
   });
+});
+
+test("a single route survives restart without falling back to a recreated provider of the same name", async () => {
+  const { m, id, model, reopen } = await providerBench();
+  const account = { program: CLAUDE, credential: home("office") };
+  await m.addAccount(CLAUDE, account.credential);
+  const provider = m
+    .options(GARDEN, id, BUILDER)
+    .providers.catalog.find((p) => sameModelAccount(p, account))!.id;
+  const routes = [
+    { provider, model, family: false, effort: null, nearest: false },
+  ];
+  expect(
+    (await m.pin(id, BUILDER, { kind: "choice", routes }, PERSON)).kind,
+  ).toBe("done");
+  expect(m.options(GARDEN, id, BUILDER).next).toMatchObject(account);
+  await m.removeAccount(account);
+  expect(m.options(GARDEN, id, BUILDER).next).toBeNull();
+  await m.addAccount(CLAUDE, account.credential);
+  const restored = await reopen();
+  const options = restored.options(GARDEN, id, BUILDER);
+  expect(
+    options.providers.catalog.find((p) => sameModelAccount(p, account))!.id,
+  ).not.toBe(provider);
+  expect(options.providers.personal).toEqual({ routes });
+  expect(options.next).toBeNull();
+  expect(restored.providerStart(id, BUILDER).kind).toBe("refused");
 });
 
 const replacedSignIn = async () => {
@@ -1134,7 +1253,7 @@ test("work that waits after an update says one choice frees it, and a lock on an
     return start?.kind === "refused" ? start.refusal.why : start?.kind;
   };
   expect(why()).toBe(
-    "An update replaced your account order, so work waits until you choose a model. Choose one under Programs and models in Settings. At Home it covers every garden.",
+    "An update replaced your provider order, so work waits until you choose a model. Choose one under Programs and models in Settings. At Home it covers every garden.",
   );
   defaults = [
     {
@@ -1176,6 +1295,7 @@ test("only steering the same unlocked program default survives learning its sign
     providers: {
       machine: "local",
       defaults: () => defaults,
+      families: () => [],
       matches: () => [],
       entries: () =>
         programConnections(

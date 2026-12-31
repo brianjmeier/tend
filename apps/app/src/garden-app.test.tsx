@@ -1,4 +1,4 @@
-import { providerReply } from "../test-support/providers";
+import { optionsFor, providerReply } from "../test-support/providers";
 import "../test-support/dom";
 import {
   keptGardensIn,
@@ -4391,7 +4391,7 @@ describe("the garden shell on the daemon's data", () => {
               within(picker).getByRole("button", { name: "Done" }),
             ),
           );
-          expect(body().getByText("Fern Large")).toBeDefined();
+          expect(body().getByText(/^Fern Large ·/)).toBeDefined();
           await act(async () => void fireEvent.click(setUpPress()));
           await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
           expect(
@@ -4406,7 +4406,17 @@ describe("the garden shell on the daemon's data", () => {
               tendy: "t-juniper",
               id: "gate.reviewer",
               path: [],
-              value: { model: expect.any(String), effort: null, lock: null },
+              value: {
+                routes: [
+                  {
+                    model: expect.any(String),
+                    effort: null,
+                    family: false,
+                    nearest: false,
+                    provider: optionsFor(PICKS).providers.catalog[0]!.id,
+                  },
+                ],
+              },
             },
             {
               tendy: "t-juniper",

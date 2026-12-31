@@ -6,6 +6,8 @@ import type { ShownOn } from "../../../../packages/tend/src/declare";
 import {
   doneLeaving,
   GATE_WORDS,
+  ProgramName,
+  providerId,
   MCP_PROXY_SERVERS_LIST,
   SettingId,
   TendyId,
@@ -726,7 +728,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     expect(lookups).toEqual(["hours.limits"]);
   });
 
-  test("a machine is found by its name and what its programs, models and accounts are called, never by the words its answer is written in", async () => {
+  test("a machine is found by its name and what its programs, models and providers are called, never by the words its answer is written in", async () => {
     const changing = changingOf(new Map());
     machinesRead = [
       {
@@ -737,7 +739,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
             name: "Claude Code",
             on: true,
             models: [{ id: "opus", name: "Opus", efforts: ["high"] }],
-            accounts: [{ kind: "own" }, { kind: "seat", name: "Work seat" }],
+            providers: [{ name: "Claude Code" }, { name: "Work seat" }],
           },
         ],
       },
@@ -1326,9 +1328,26 @@ describe("a Tendy's set with a setting the question says as code or not in words
       new Map<string, Json>([["models.banned", [{ model: "lamp-*" }]]]),
     );
     const choice = { model: "lamp-large", effort: null, lock: null };
+    const backup = {
+      routes: ["other", choice.model].map((model) => ({
+        provider: providerId("local", {
+          account: {
+            program: ProgramName.spelled("lamp"),
+            credential: { kind: "own" },
+          },
+          instance: null,
+        }),
+        model,
+        family: false,
+        effort: null,
+        nearest: false,
+      })),
+    };
     for (const [setting, value] of [
       ["models.defaults", [{ ...choice, role: null }]],
       ["gate.reviewer", choice],
+      ["models.defaults", [{ ...backup, role: null }]],
+      ["gate.reviewer", backup],
     ] as const) {
       const answer = await changing.change(tendy, {
         garden: HOME,

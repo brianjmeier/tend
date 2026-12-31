@@ -377,7 +377,7 @@ describe("a route picked from what the programs offer, on one real daemon with b
     ).toEqual([
       "person",
       "agent",
-      `${MOVED} | Its pin changed, so this conversation moved to Pi on its sign-in to stand-in (Stand-in Thinker).`,
+      `${MOVED} | Its routes changed, so this conversation moved to Pi on its sign-in to stand-in (Stand-in Thinker).`,
       "person",
       "agent",
     ]);
@@ -407,7 +407,7 @@ describe("a route picked from what the programs offer, on one real daemon with b
         .map(spoken)
         .at(-1),
     ).toBe(
-      "Its pin changed, so this conversation moved to Pi on its sign-in to stand-in (Stand-in Deep · high).",
+      "Its routes changed, so this conversation moved to Pi on its sign-in to stand-in (Stand-in Deep · high).",
     );
     expect(
       tunedRows

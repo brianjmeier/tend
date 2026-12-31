@@ -53,6 +53,7 @@ export type Visit = (garden: TendyId, topic: string, row?: string) => void;
 
 const MODELS_ORDER: readonly string[] = [
   "models.defaults",
+  "models.families",
   "programs",
   "models.matches",
   "models.banned",

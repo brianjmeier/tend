@@ -1,6 +1,7 @@
 import {
   answersTo,
-  providerId,
+  routeCandidates,
+  legacyLock,
   providerSelection,
   sameModelAccount,
   OWN_SIGN_IN,
@@ -44,15 +45,17 @@ const accountOf = (on: RunsOn) => ({
 export const modelControls = (picks: Picks): ModelControls => {
   if (picks.kind !== "read") return NO_MODEL_CONTROLS;
   const options = picks.options;
-  const { providers: catalog } = options;
+  const { providers } = options;
   return {
     current: options.current,
     program: (on) =>
       options.catalog.entries.find((e) => e.name === on.program) ?? null,
     labels: (on) => {
-      const { lock } = providerSelection(
-        catalog.personal && standsAside(catalog.personal),
-        standsAside(catalog.defaults),
+      const lock = legacyLock(
+        providerSelection(
+          providers.personal && standsAside(providers.personal),
+          standsAside(providers.defaults),
+        ),
       );
       const live = providerWords(options, accountOf(on));
       const fixed = lock ? providerWords(options, lock.account) : null;
@@ -65,30 +68,46 @@ export const modelControls = (picks: Picks): ModelControls => {
     },
     effort: (on, model) => {
       const account = accountOf(on);
-      const connection = catalog.connections.find((c) =>
-        sameModelAccount(account, c.account),
+      const provider = providers.catalog.find((c) =>
+        sameModelAccount(account, c),
       );
-      const offer = connection?.offers.find((m) => m.id === model);
-      if (!offer || !connection || !offer.efforts.length) return null;
+      const offer = provider?.offers.find((m) => m.id === model);
+      if (!offer || !provider || !offer.efforts.length) return null;
       const names = answersTo(
         on.program,
         offer,
-        catalog.matches,
-        providerId(options.machine, connection),
+        providers.matches,
+        provider.id,
       );
       const selected = providerSelection(
-        catalog.personal,
-        catalog.defaults,
-      ).model;
-      const release = names.find((name) => name === selected) ?? names[0];
+        providers.personal,
+        providers.defaults,
+      );
+      const hit = routeCandidates(
+        [provider],
+        selected,
+        providers.matches,
+        providers.families,
+      ).find((h) => h.route.model === offer.id);
+      if ("routes" in selected)
+        return {
+          offer,
+          stale: !hit,
+          choose: (effort) => ({
+            routes: selected.routes.map((r, i) =>
+              i === hit?.index ? { ...r, effort } : r,
+            ),
+          }),
+        };
+      const release = selected.model ?? names[0];
       if (!release) return null;
       return {
         offer,
-        stale: selected !== null && selected !== release,
+        stale: selected.model !== null && !hit,
         choose: (effort) => ({
           model: release,
           effort,
-          lock: catalog.personal?.lock ?? null,
+          lock: legacyLock(providers.personal),
         }),
       };
     },

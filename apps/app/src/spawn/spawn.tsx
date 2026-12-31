@@ -8,6 +8,7 @@ import {
 
 import {
   GARDEN_WORKS,
+  hasModelChoice,
   type Picked,
   type ProviderChoice,
   type RoleId,
@@ -25,7 +26,7 @@ import {
   type SpawnRepository,
 } from "../../../../packages/view/src/repository";
 import { cx, Icon } from "../kit/icons";
-import { modelName } from "../kit/provider-picker";
+import { choiceName, choiceEffort } from "../kit/provider-picker";
 import { IntakeChoice, type Submits, IntakeLine } from "../kit/intake";
 import type { DraftPlace } from "../shell/garden-draft";
 import { NOTICE_LOOK, noticeRole, type Notice } from "../kit/refusal";
@@ -346,12 +347,13 @@ export function SpawnComposer({
     );
   };
   const options = picks.kind === "read" ? picks.options : null;
-  const effective = modelChoice?.model
-    ? modelChoice
-    : options?.providers.defaults;
+  const effective =
+    modelChoice && hasModelChoice(modelChoice)
+      ? modelChoice
+      : options?.providers.defaults;
   const words =
-    options && effective?.model
-      ? [modelName(options, effective.model), effective.effort]
+    options && effective && hasModelChoice(effective)
+      ? [choiceName(options, effective), choiceEffort(effective)]
           .filter(Boolean)
           .join(" · ")
       : picks.kind === "reading"

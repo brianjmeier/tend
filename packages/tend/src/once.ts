@@ -4,7 +4,7 @@ import {
   type Json,
   type StartWorks,
   type TendyId,
-  type TendyStart,
+  type PersonStart,
 } from "../../protocol/src/index";
 import { done, doneAll, refused } from "./answers";
 import type { ReadingAt } from "../../world/src/index";
@@ -34,13 +34,13 @@ export type StartedOnce =
       readonly before: Before;
     };
 
-export const onceOf = (start: TendyStart, here: string): Once => ({
+export const onceOf = (start: PersonStart, here: string): Once => ({
   role: start.role,
   parent: start.parent,
   name: start.name,
   brief: start.brief,
   machine: start.machine ?? here,
-  route: start.route,
+  route: start.choice ?? start.route,
   reads: start.reads,
   works: start.works,
 });

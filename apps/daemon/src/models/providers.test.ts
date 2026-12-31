@@ -1,5 +1,6 @@
 import { test, expect } from "bun:test";
 import {
+  firstModel,
   ProgramName,
   RoleId,
   ModelId,
@@ -96,19 +97,21 @@ const input: ProviderInputs = {
 const ledger = { at: "2026-05-01T00:00:00.000Z" as const, marks: [] };
 test("Tendy, role, then garden. Model changes never drop a provider lock", () => {
   const build = resolveProviders(input);
-  expect(build.pick.model).toBe(opus);
+  expect(firstModel(build.pick)).toBe(opus);
   expect(build.routes.map((r) => r.credential)).toEqual([
     own.credential,
-    work.credential,
     key.credential,
+    work.credential,
   ]);
   expect(build.routes[0]?.model).toBe(ModelId.spelled("opus"));
   expect(
-    resolveProviders({ ...input, defaults: [builder, shared] }).pick.model,
+    firstModel(
+      resolveProviders({ ...input, defaults: [builder, shared] }).pick,
+    ),
   ).toBe(opus);
-  expect(resolveProviders({ ...input, defaults: [shared] }).pick.model).toBe(
-    sonnet,
-  );
+  expect(
+    firstModel(resolveProviders({ ...input, defaults: [shared] }).pick),
+  ).toBe(sonnet);
   const locked = { ...input, defaults: [{ ...shared, lock }, builder] };
   expect(resolveProviders(locked).routes.map((r) => r.credential)).toEqual([
     key.credential,
@@ -122,7 +125,7 @@ test("Tendy, role, then garden. Model changes never drop a provider lock", () =>
   expect(resolveProviders({ ...locked, machine: "other" }).routes).toEqual([]);
   expect(resolveProviders({ ...locked, entries: [] }).routes).toEqual([]);
 });
-test("every subscription before keys, then back on reset. A locked connection never fails over", () => {
+test("configured order, then back on reset. A locked connection never fails over", () => {
   const plan = resolveProviders(input);
   const current = plan.routes[0]!;
   const event = {

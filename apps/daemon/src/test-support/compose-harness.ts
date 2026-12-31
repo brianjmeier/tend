@@ -441,6 +441,7 @@ export const programmedAs = (chosen: boolean) =>
     ["models.banned", [], false],
     ["gate.reviewer", REVIEWER_DEFAULT, chosen],
     ["models.defaults", [], false],
+    ["models.families", [], false],
     ["models.matches", [], false],
     ["models.spent", [], false],
     ["roles.carry", [], false],

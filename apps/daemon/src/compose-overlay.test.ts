@@ -1048,7 +1048,8 @@ test("Home alone goes on Haiku through Claude Code: a garden inside it keeps its
     await until(
       () => pinnedOn(home),
       (p) =>
-        p === null || (p.kind === "choice" && p.model === "claude-opus-4-6"),
+        p === null ||
+        (p.kind === "choice" && "model" in p && p.model === "claude-opus-4-6"),
     );
     states.push(await seenNow());
     await rpc(daemon, "tendies.pin", daemon.app, {
@@ -1061,7 +1062,8 @@ test("Home alone goes on Haiku through Claude Code: a garden inside it keeps its
     await until(
       () => pinnedOn(home),
       (p) =>
-        p === null || (p.kind === "choice" && p.model === "claude-opus-4-6"),
+        p === null ||
+        (p.kind === "choice" && "model" in p && p.model === "claude-opus-4-6"),
     );
     states.push(await seenNow());
     expect(states).toEqual([

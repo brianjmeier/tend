@@ -15,11 +15,11 @@ import {
   type ModelId,
   type At,
   type Json,
-  type ProviderChoice,
+  type ProviderLock,
 } from "../../../../packages/protocol/src/index";
 import type { Change, Doc, PartKey } from "../state/index";
 
-type Lock = NonNullable<ProviderChoice["lock"]>;
+type Lock = ProviderLock;
 type ProgramEntry = { readonly name: string; readonly machine: string };
 type ReviewerPlan = "restrict" | "auto" | "none" | { readonly lock: Lock };
 
@@ -271,7 +271,7 @@ const cleared = (
     if (read.kind === "refused") return [row];
     if (awaitsAChoice(read.value)) return settled() ? [] : [row];
     const { value } = read;
-    if (value.model !== null && isDefault(value.model))
+    if ("model" in value && value.model !== null && isDefault(value.model))
       return [{ ...withoutStandIn(value), model: null, effort: null }];
     return [withoutStandIn(value) === value ? row : { ...value, lock: null }];
   });
@@ -318,7 +318,11 @@ export function settleWaiting(doc: Doc, settled: Settled): Change {
     const on = pin.value;
     if (awaitsAChoice(on)) {
       if (settled.tendy(tendy)) changes.set(key, { ...data, pin: null });
-    } else if (on.model !== null && settled.isDefault(on.model)) {
+    } else if (
+      "model" in on &&
+      on.model !== null &&
+      settled.isDefault(on.model)
+    ) {
       const { lock } = withoutStandIn(on);
       changes.set(key, {
         ...data,

@@ -1,6 +1,7 @@
 import { reviewerFixture } from "../../../../../../packages/view/src/fake";
 import {
   connectedProgram,
+  optionsFor,
   providerReply,
 } from "../../../../test-support/providers";
 import { openMenu } from "../../../../test-support/dom";
@@ -655,25 +656,32 @@ test.each(["saved", "refused", "waiting"] as const)(
     await view.findByRole("button", { name: /^Change model for/ });
     await press(/^Change model for/);
     const release = client.holds();
-    await press(/^Sonnet/);
+    await press(/^Sonnet$/);
     if (outcome === "saved") {
       await press(/^Provider/);
       await press(/^Pi/);
     }
-    if (outcome === "refused") await press(/^Opus/);
+    if (outcome === "refused") await press(/^Opus$/);
     await act(async () => release());
     if (outcome === "waiting") {
       expect(
         view
-          .getByRole("button", { name: /^Sonnet/ })
+          .getByRole("button", { name: /^Sonnet$/ })
           .getAttribute("aria-pressed"),
       ).toBe("false");
       expect(view.getAllByText(/other computer/)).toHaveLength(1);
     } else {
       expect(kept).toMatchObject([
-        outcome === "saved"
-          ? { model: "claude-sonnet-5-5", lock: { account: { program: "pi" } } }
-          : { model: "claude-opus-5-5", lock: null },
+        {
+          routes: [
+            {
+              model:
+                outcome === "saved" ? "claude-sonnet-5-5" : "claude-opus-5-5",
+              provider: optionsFor({ entries: [program] }).providers.catalog[0]!
+                .id,
+            },
+          ],
+        },
       ]);
     }
   },

@@ -65,7 +65,7 @@ describe("where a model choice landed", () => {
     ).toBe("refused");
   });
 
-  test("a hold until a sign-in names the account it waits on; one from a build before that names none reads as an account", () => {
+  test("a hold until a sign-in names its provider and can still read an older unnamed sign-in", () => {
     const untilOf = (until: unknown): unknown => {
       const decoded = decodeWith(landing, {
         requested: choice("pi", "kimi-k3"),
@@ -80,7 +80,7 @@ describe("where a model choice landed", () => {
       untilOf({ kind: "signIn" }),
     ]).toEqual([
       { kind: "signIn", account: "moss" },
-      { kind: "signIn", account: "an account" },
+      { kind: "signIn", account: "a provider" },
     ]);
   });
 

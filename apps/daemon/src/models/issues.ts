@@ -20,16 +20,19 @@ type IssuePorts = {
 };
 
 export type Issue = {
-  readonly kind: "account" | "program";
+  readonly kind: "provider" | "program";
   readonly why: string;
 };
 
-export const NO_ACCOUNT = "No chosen account can continue this turn.";
+export const NO_PROVIDER = "No chosen provider can continue this turn.";
+const PREVIOUS_HOLD = "No chosen account can continue this turn.";
 
-const keptIssue = (why: string): Issue => ({
-  kind: why.startsWith(NO_ACCOUNT) ? "account" : "program",
-  why,
-});
+const keptIssue = (context: string): Issue => {
+  const why = context.startsWith(PREVIOUS_HOLD)
+    ? NO_PROVIDER + context.slice(PREVIOUS_HOLD.length)
+    : context;
+  return { kind: why.startsWith(NO_PROVIDER) ? "provider" : "program", why };
+};
 
 const keyOf = (tendy: TendyId) => "model-choice/" + tendy;
 

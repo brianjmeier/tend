@@ -4,7 +4,6 @@ import {
   flag,
   list,
   nullable,
-  said,
   text,
   words,
   type Json,
@@ -14,10 +13,14 @@ import { message, variants, type MessageOf } from "./message";
 import { Effort, ModelId, ProgramName, TendyId } from "./ids";
 import {
   type MapCard,
-  mapCard,
+  mapCardFields,
+  accountNamed,
   modelOffer,
   providerChoice,
   providerChoiceFields,
+  routeFields,
+  routeSchema,
+  choiceShape,
   pickable,
   picked,
   picksOf,
@@ -25,7 +28,7 @@ import {
 
 import { sameCredential } from "./sign-ins";
 import { runsOn } from "./transcript";
-import { modelMatch } from "./provider-models";
+import { modelMatch, modelFamily } from "./provider-models";
 import { keyInfo } from "./accounts";
 
 const duration = {
@@ -34,35 +37,41 @@ const duration = {
 };
 const selectFields = {
   program: nullable(ProgramName),
-  account: said(
-    nullable(text),
-    "The name of a sign-in or key, or 'own' for the program's own sign-in. Leave null for automatic provider selection.",
-  ),
+  account: nullable(text),
   model: nullable(ModelId),
   effort: nullable(Effort),
   duration,
 };
-const select = message({ tendy: TendyId, ...selectFields });
-export const pickForTool: Schemed<MessageOf<typeof select>> = {
-  ...filledSince(
-    {
-      model: null,
-      program: null,
-      account: null,
-      effort: null,
-      duration: "turn",
-    },
-    select,
+const reset = message({
+  tendy: TendyId,
+  duration: words(["inherit"] as const),
+});
+const select = choiceShape(
+  reset,
+  filledSince(
+    { duration: "turn" },
+    message({ tendy: TendyId, ...routeFields, duration }),
   ),
-  schema: { ...(select.schema as object), required: ["tendy"] },
+);
+export const pickForTool: Schemed<MessageOf<typeof select>> = {
+  ...select,
+  schema: {
+    type: "object",
+    properties: {
+      tendy: TendyId.schema,
+      duration: duration.schema,
+      routes: routeSchema,
+    },
+    required: ["tendy"],
+    additionalProperties: false,
+  },
 };
 export const optionsForTool = message({ tendy: TendyId });
 export const optionsAsked = message({ of: picksOf });
-const change = variants({
-  choice: providerChoiceFields,
-  select: selectFields,
-  inherit: {},
-});
+const change = choiceShape(
+  variants({ choice: providerChoiceFields, select: selectFields, inherit: {} }),
+  variants({ choice: routeFields, select: { ...routeFields, duration } }),
+);
 export type PickChange = MessageOf<typeof change>;
 export const pickAsked = message({
   tendy: TendyId,
@@ -70,35 +79,35 @@ export const pickAsked = message({
     ...change,
     schema: {
       type: "object",
-      description: "A model choice, an optional provider lock or a reset.",
+      description: "Ordered routes, a model choice or a reset.",
     } as Json,
   },
 });
 export type PickAsked = MessageOf<typeof pickAsked>;
-export const modelAccount = message({
-  account: mapCard,
+export const modelProvider = message({
+  id: text,
   reason: nullable(text),
   until: nullable(at),
-  models: list(ModelId),
-});
-export type ModelAccount = MessageOf<typeof modelAccount>;
-export const providerConnection = message({
   instance: nullable(text),
-  account: mapCard,
+  ...mapCardFields,
   billing: words(["subscription", "key", "managed"] as const),
   lockable: flag,
   defaultAllowed: flag,
   offers: list(modelOffer),
 });
-export type ProviderConnection = MessageOf<typeof providerConnection>;
-export const providerView = message({
-  connections: list(providerConnection),
-  keys: list(keyInfo),
-  personal: nullable(providerChoice),
-  defaults: providerChoice,
-  source: words(["role", "garden", "home"] as const),
-  matches: list(modelMatch),
-});
+export type ModelProvider = MessageOf<typeof modelProvider>;
+export const providerView = filledSince(
+  { families: [] },
+  message({
+    families: list(modelFamily),
+    catalog: list(modelProvider),
+    keys: list(keyInfo),
+    personal: nullable(providerChoice),
+    defaults: providerChoice,
+    source: words(["role", "garden", "home"] as const),
+    matches: list(modelMatch),
+  }),
+);
 export type ProviderView = MessageOf<typeof providerView>;
 export const modelOptions = message({
   providers: providerView,
@@ -109,7 +118,6 @@ export const modelOptions = message({
 
   custom: flag,
   temporary: flag,
-  available: list(modelAccount),
   next: nullable(picked),
   issue: nullable(text),
 });
@@ -117,3 +125,25 @@ export type ModelOptions = MessageOf<typeof modelOptions>;
 
 export const sameModelAccount = (a: MapCard, b: MapCard) =>
   a.program === b.program && sameCredential(a.credential, b.credential);
+
+export function providerLabel(options: ModelOptions, a: MapCard) {
+  const { credential } = a;
+  const entry = options.catalog.entries.find((e) => e.name === a.program);
+  const key = options.providers.keys.find(
+    (k) =>
+      k.program === a.program &&
+      credential.kind !== "own" &&
+      k.tag === credential.name,
+  );
+  const program =
+    entry?.shown ??
+    (a.program === "choose-provider" ? "Choose a new provider" : a.program);
+  const name =
+    key?.label ??
+    [program, accountNamed(credential)].filter(Boolean).join(" · ");
+  return {
+    name,
+    via: key ? `${program} · ${name}` : name,
+    endpoint: key?.endpoint,
+  };
+}
