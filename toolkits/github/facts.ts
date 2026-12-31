@@ -99,7 +99,7 @@ query($owner: String!, $name: String!, $number: Int!) {
     defaultBranchRef { name } squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed
     pullRequest(number: $number) {
       id number title ${discussion ? "body " : ""}url author { __typename login } authorAssociation isCrossRepository labels(first: 100) { pageInfo { hasNextPage } nodes { name } } headRefOid headRefName baseRefName baseRefOid state mergedAt mergedBy { login } closedAt isDraft mergeable reviewDecision
-      isMergeQueueEnabled mergeQueueEntry { position } autoMergeRequest { enabledAt mergeMethod }
+      isMergeQueueEnabled mergeQueueEntry { id position } autoMergeRequest { enabledAt mergeMethod }
       drafts: timelineItems(itemTypes: [CONVERT_TO_DRAFT_EVENT, READY_FOR_REVIEW_EVENT], last: 50) { pageInfo { hasPreviousPage } nodes { __typename ... on Node { id } } }
       commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } }
       reviewRequests(first: 100) { pageInfo { hasNextPage } nodes { requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Mannequin { login } ... on Team { slug organization { login } } } } }
@@ -289,6 +289,7 @@ export type PrFacts = {
   readonly decision: Decision | null;
   readonly mergeQueue: boolean;
   readonly queuePosition: number | null;
+  readonly queueEntryId: string | null;
   readonly autoMerge: boolean;
   readonly autoMergeMethod: MergeMethod | null;
   readonly arms: Arms;
@@ -410,7 +411,9 @@ const oneOf = <T extends string>(
   },
 });
 
-export const queueEntry = shape<{ readonly position: number }>({
+type QueueEntry = { readonly position: number; readonly id: string | null };
+export const queueEntry = shape<QueueEntry>({
+  id: absentOr<string | null>(text, null),
   position: whole,
 });
 
@@ -790,7 +793,7 @@ export type RawPull = {
   readonly mergeable: Mergeable;
   readonly reviewDecision: Decision | null;
   readonly isMergeQueueEnabled: boolean;
-  readonly mergeQueueEntry: { readonly position: number } | null;
+  readonly mergeQueueEntry: QueueEntry | null;
   readonly autoMergeRequest: Json;
   readonly drafts: Drafts;
   readonly commits: HeadCommit;
@@ -1526,6 +1529,7 @@ export const factsOf = (
     decision: raw.reviewDecision,
     mergeQueue: raw.isMergeQueueEnabled,
     queuePosition: raw.mergeQueueEntry?.position ?? null,
+    queueEntryId: raw.mergeQueueEntry?.id ?? null,
     autoMerge: raw.autoMergeRequest !== null,
     autoMergeMethod: methodOf(raw.autoMergeRequest),
     arms: NO_LOG,
@@ -1679,6 +1683,7 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   decision: nullable(words<Decision>(DECISIONS)),
   mergeQueue: flag,
   queuePosition: nullable(whole),
+  queueEntryId: nullable(text),
   autoMerge: flag,
   autoMergeMethod: nullable(words<MergeMethod>(MERGE_METHODS)),
   arms: struct<Arms>({
@@ -1756,6 +1761,7 @@ const ADDED_SINCE_FIRST: Pick<
   | "endedAt"
   | "mergedBy"
   | "mergeQueue"
+  | "queueEntryId"
   | "changed"
 > = {
   changed: null,
@@ -1775,6 +1781,7 @@ const ADDED_SINCE_FIRST: Pick<
   endedAt: null,
   mergedBy: null,
   mergeQueue: false,
+  queueEntryId: null,
 };
 
 export const viewFacts: Decoder<PrFacts> = {

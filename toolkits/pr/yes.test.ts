@@ -442,6 +442,7 @@ type Shows = {
   readonly draft?: boolean;
   readonly closed?: boolean;
   readonly approved?: boolean;
+  readonly changesRequested?: boolean;
   readonly ci?: "SUCCESS" | "PENDING";
   readonly named?: boolean;
   readonly ran?: {
@@ -455,6 +456,8 @@ type Shows = {
   readonly more?: boolean;
   readonly renamed?: boolean;
   readonly queue?: "open" | "joined";
+  readonly entry?: string | null;
+  readonly position?: number;
   readonly drafts?: readonly ("ConvertToDraft" | "ReadyForReview")[];
   readonly labels?: readonly string[];
   readonly held?: boolean;
@@ -621,7 +624,13 @@ const planted = async (
           ? {}
           : {
               isMergeQueueEnabled: true,
-              mergeQueueEntry: now.queue === "joined" ? { position: 1 } : null,
+              mergeQueueEntry:
+                now.queue === "joined"
+                  ? {
+                      id: now.entry === undefined ? "Q1" : now.entry,
+                      position: now.position ?? 1,
+                    }
+                  : null,
             }),
         ...(now.autoMerge === true
           ? { autoMergeRequest: { mergeMethod: "SQUASH" } }
@@ -639,7 +648,9 @@ const planted = async (
                   id: "R9",
                   author: { __typename: "User", login: "ana" },
                   authorAssociation: "MEMBER",
-                  state: "APPROVED",
+                  state: now.changesRequested
+                    ? "CHANGES_REQUESTED"
+                    : "APPROVED",
                   body: "",
                   commit: { oid: at.head },
                 },
@@ -2828,6 +2839,111 @@ describe("a change waiting for a merge decision", () => {
       },
     );
   }
+
+  const queuedByCard = async (history: "personal" | "unknown") => {
+    const p = await taken([LOOK]);
+    const drafts =
+      history === "unknown"
+        ? (["ConvertToDraft", "ReadyForReview"] as const)
+        : [];
+    if (history === "personal") await p.takesOver();
+    await p.look({ queue: "open", drafts });
+    if (history === "unknown")
+      expect(p.yours()[0]?.context).toContain("cannot tell");
+    answer(
+      p.g.world.http,
+      graphqlOk({
+        enqueuePullRequest: { mergeQueueEntry: { id: "Q1", position: 1 } },
+      }),
+    );
+    doneOf(await p.g.answer(p.yours()[0]!.id, MERGE));
+    expect(mutations(p.g)).toContain("enqueuePullRequest");
+    const keep = async (now: Shows = {}) => {
+      p.shows({ queue: "joined", drafts, ...now });
+      takes(p.g);
+      return doneOf(await p.fixer.call("pr.keepBlocks", ONE));
+    };
+    return { ...p, keep, drafts };
+  };
+
+  test.each(["personal", "unknown"] as const)(
+    "Merge it keeps the approved commit in the queue without asking again (%s draft)",
+    async (history) => {
+      const p = await queuedByCard(history);
+      expect(await p.keep({ position: 2 })).toMatchObject({
+        wrote: [],
+        waits: [],
+      });
+      p.g.restart();
+      await p.look({ queue: "joined", drafts: p.drafts });
+      expect(await p.keep()).toMatchObject({ wrote: [], waits: [] });
+      expect(p.yours()).toEqual([]);
+      expect(mutations(p.g)).not.toContain("dequeuePullRequest");
+    },
+  );
+
+  test.each(["Q2", null])(
+    "a different or unknown queue entry (%s) needs its own approval",
+    async (entry) => {
+      const p = await queuedByCard("personal");
+      expect((await p.keep({ entry })).wrote).toEqual([
+        "out of the merge queue",
+      ]);
+    },
+  );
+
+  test("a delayed queue position does not erase Merge it, but leaving the queue does", async () => {
+    const p = await queuedByCard("personal");
+    await p.gates({ queue: "open" });
+    expect(await p.keep()).toMatchObject({ wrote: [], waits: [] });
+    await p.look({ queue: "open" });
+    expect(p.yours()).toHaveLength(1);
+    expect((await p.keep()).wrote).toEqual(["out of the merge queue"]);
+  });
+
+  test("the same repository with different casing keeps the approved queue entry", async () => {
+    const p = await queuedByCard("personal");
+    p.shows({ queue: "joined" });
+    takes(p.g);
+    const kept = await p.fixer.call("pr.keepBlocks", {
+      ...ONE,
+      owner: "O",
+      repo: "R",
+    });
+    expect(doneOf(kept)).toMatchObject({ wrote: [], waits: [] });
+  });
+
+  test.each([
+    { changesRequested: true },
+    { held: true },
+    { approved: false },
+  ] as const)(
+    "Merge it respects a later review blocker: %p",
+    async (review) => {
+      const p = await queuedByCard("personal");
+      p.g.choose("pr.holdMarker", "review:held");
+      expect((await p.keep(review)).wrote).toEqual(["out of the merge queue"]);
+    },
+  );
+
+  test.each(["a push", "new proof", "another draft"] as const)(
+    "Merge it does not keep the change queued after %s",
+    async (change) => {
+      const p = await queuedByCard("personal");
+      if (change === "a push") {
+        p.pushes();
+        await p.proves();
+      }
+      if (change === "new proof") await p.showsProof(PROOF, "13 pass");
+      const kept = await p.keep(
+        change === "another draft"
+          ? { drafts: ["ConvertToDraft", "ReadyForReview"] }
+          : {},
+      );
+      expect(kept.wrote).toEqual(["out of the merge queue"]);
+      expect(kept.waits).toContain(`your yes: ${LOOK.what}`);
+    },
+  );
 
   test("Merge it merges the commit the card shows", async () => {
     const { g, at, look, yours, takesOver } = await taken();
