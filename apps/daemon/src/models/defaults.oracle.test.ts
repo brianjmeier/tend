@@ -87,7 +87,10 @@ test("provider choices agree with role and garden precedence and strict effort, 
       make(1, other),
       ...(preset ? [make(0, role)] : []),
       { role: null, model: null, effort: null, lock },
-    ].map((row) => ({ ...row, effort: row.model ? effort : null }));
+    ].map((row) => ({
+      ...row,
+      effort: "model" in row && row.model ? effort : null,
+    }));
     const plan = resolveProviders({
       machine: "local",
       entries: [entries[2]!, entries[0]!, entries[1]!],
@@ -103,13 +106,14 @@ test("provider choices agree with role and garden precedence and strict effort, 
           : null,
     });
     const want = mine ? 1 : preset ? 0 : here ? 1 : 0;
-    const expected = accounts.findIndex(
-      (_, i) =>
-        (!locked || (locked === i + 1 && !(n & 4096))) &&
-        !(ban & (1 << i)) &&
-        !(spent & (1 << i)) &&
-        (!effort || i !== 1),
-    );
+    const expected =
+      [2, 0, 1].find(
+        (i) =>
+          (!locked || (locked === i + 1 && !(n & 4096))) &&
+          !(ban & (1 << i)) &&
+          !(spent & (1 << i)) &&
+          (!effort || i !== 1),
+      ) ?? -1;
     const at = stampOf(FAKE_START);
     const marks = accounts
       .filter((_, i) => spent & (1 << i))

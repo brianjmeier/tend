@@ -1,6 +1,8 @@
 import { message, variants, type MessageOf } from "./message";
 import {
   at,
+  eitherShape,
+  isRecord,
   filledSince,
   flag,
   list,
@@ -8,6 +10,7 @@ import {
   real,
   refined,
   shaped,
+  shapeNamed,
   struct,
   text,
   union,
@@ -25,6 +28,7 @@ import {
   TendyId,
 } from "./ids";
 import { heldBy, providerName, sameCredential } from "./sign-ins";
+import { providerId } from "./provider-models";
 import { modelBanCodec, type ModelBan } from "./model-match";
 
 export type PickedCredential =
@@ -42,7 +46,7 @@ export const OWN_SIGN_IN: PickedCredential = { kind: "own" };
 export const OWN_SIGN_IN_WORDS = "The machine's own sign-in";
 
 export const CREDENTIAL_WORDS: Readonly<Record<"home" | "tag", string>> = {
-  home: "account",
+  home: "provider",
   tag: "key",
 };
 
@@ -104,10 +108,11 @@ export const recentModel = message({
 export const RECENT_AT_MOST = 5;
 
 export type MapCard = MessageOf<typeof mapCard>;
-export const mapCard = message({
+export const mapCardFields = {
   program: ProgramName,
   credential: pickedCredential,
-});
+};
+export const mapCard = message(mapCardFields);
 
 export const providerLock = message({
   machine: text,
@@ -120,19 +125,87 @@ export const providerChoiceFields = {
   effort: nullable(Effort),
   lock: nullable(providerLock),
 };
-export const providerChoice = message(providerChoiceFields);
-export type ProviderChoice = MessageOf<typeof providerChoice>;
-export const modelDefault = message({
-  role: nullable(RoleId),
-  ...providerChoiceFields,
+const toggle = { ...flag, schema: { type: "boolean" } };
+const routeParts = {
+  model: nullable(ModelId),
+  family: toggle,
+  effort: nullable(Effort),
+  nearest: toggle,
+};
+const modelRoute = message({ provider: text, ...routeParts });
+const savedRoute = message({
+  provider: shaped(
+    eitherShape([text, providerLock]),
+    (value, where, refuse) => {
+      if (!isRecord(value)) return text.decode(value, where, refuse);
+      const lock = providerLock.decode(value, where, refuse);
+      const { machine, account, instance } = lock;
+      if (
+        !machine.trim() ||
+        (instance !== null && !instance.trim()) ||
+        (account.credential.kind !== "own" && !account.credential.name.trim())
+      )
+        return refuse(`${where}: Choose a provider on a machine.`);
+      return providerId(machine, lock);
+    },
+  ),
+  ...routeParts,
 });
+export type ModelRoute = MessageOf<typeof modelRoute>;
+const routesOf = (row: Shaped<ModelRoute>) =>
+  refined(list(row), (routes) => {
+    if (!routes.length) return "Choose at least one route.";
+    const seen = new Set<string>();
+    for (const route of routes) {
+      if (!route.provider.trim()) return "Choose a provider on a machine.";
+      if (
+        route.model === null &&
+        (route.family || route.nearest || route.effort !== null)
+      )
+        return "A program default takes no family or effort.";
+      const key = JSON.stringify(route);
+      if (seen.has(key)) return "Choose each route once.";
+      seen.add(key);
+    }
+    return null;
+  });
+export const modelRoutes = shapeNamed("model-routes", routesOf(modelRoute));
+export const routeFields = { routes: modelRoutes };
+const savedRouteFields = {
+  routes: shapeNamed("saved-model-routes", routesOf(savedRoute)),
+};
+export const routeSchema = {
+  type: "array",
+  minItems: 1,
+  items: modelRoute.schema,
+};
+export const choiceShape = <T, U>(legacy: Shaped<T>, ordered: Shaped<U>) =>
+  shaped<T | U>(eitherShape([legacy, ordered]), (value, where, refuse) =>
+    (isRecord(value) && "routes" in value ? ordered : legacy).decode(
+      value,
+      where,
+      refuse,
+    ),
+  );
+export const providerChoice = choiceShape(
+  message(providerChoiceFields),
+  message(savedRouteFields),
+);
+export type ProviderChoice = MessageOf<typeof providerChoice>;
+export const modelDefault = choiceShape(
+  message({ role: nullable(RoleId), ...providerChoiceFields }),
+  message({ role: nullable(RoleId), ...savedRouteFields }),
+);
 export type ModelDefault = MessageOf<typeof modelDefault>;
 export const REVIEWER_CHOICE = SettingId.spelled("gate.reviewer");
 export const MODEL_DEFAULTS = SettingId.spelled("models.defaults");
-export const pinnedOn = variants({
-  choice: providerChoiceFields,
-  route: { route: picked },
-});
+export const pinnedOn = shapeNamed(
+  "pinned-on",
+  choiceShape(
+    variants({ choice: providerChoiceFields, route: { route: picked } }),
+    variants({ choice: savedRouteFields }),
+  ),
+);
 export type PinnedOn = MessageOf<typeof pinnedOn>;
 
 export const pickedModelBan: Shaped<ModelBan<PickedCredential>> =

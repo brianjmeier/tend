@@ -390,6 +390,114 @@
         }
       }
     },
+    "model-routes": {
+      "refined": {
+        "list": {
+          "struct": {
+            "provider": "text",
+            "model": {
+              "nullable": {
+                "id": "ModelId"
+              }
+            },
+            "family": "flag",
+            "effort": {
+              "nullable": {
+                "id": "Effort"
+              }
+            },
+            "nearest": "flag"
+          }
+        }
+      }
+    },
+    "pinned-on": {
+      "either": [
+        {
+          "union": {
+            "choice": {
+              "model": {
+                "nullable": {
+                  "id": "ModelId"
+                }
+              },
+              "effort": {
+                "nullable": {
+                  "id": "Effort"
+                }
+              },
+              "lock": {
+                "nullable": {
+                  "struct": {
+                    "machine": "text",
+                    "account": {
+                      "struct": {
+                        "program": {
+                          "id": "ProgramName"
+                        },
+                        "credential": {
+                          "union": {
+                            "own": {},
+                            "home": {
+                              "name": "text"
+                            },
+                            "tag": {
+                              "name": "text"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "instance": {
+                      "nullable": "text"
+                    }
+                  }
+                }
+              }
+            },
+            "route": {
+              "route": {
+                "struct": {
+                  "program": {
+                    "id": "ProgramName"
+                  },
+                  "credential": {
+                    "union": {
+                      "own": {},
+                      "home": {
+                        "name": "text"
+                      },
+                      "tag": {
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "model": {
+                    "nullable": {
+                      "id": "ModelId"
+                    }
+                  },
+                  "effort": {
+                    "nullable": {
+                      "id": "Effort"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "union": {
+            "choice": {
+              "routes": {
+                "#": "saved-model-routes"
+              }
+            }
+          }
+        }
+      ]
+    },
     "refusal": {
       "struct": {
         "kind": {
@@ -428,6 +536,57 @@
           }
         },
         "why": "text"
+      }
+    },
+    "saved-model-routes": {
+      "refined": {
+        "list": {
+          "struct": {
+            "provider": {
+              "either": [
+                "text",
+                {
+                  "struct": {
+                    "machine": "text",
+                    "account": {
+                      "struct": {
+                        "program": {
+                          "id": "ProgramName"
+                        },
+                        "credential": {
+                          "union": {
+                            "own": {},
+                            "home": {
+                              "name": "text"
+                            },
+                            "tag": {
+                              "name": "text"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "instance": {
+                      "nullable": "text"
+                    }
+                  }
+                }
+              ]
+            },
+            "model": {
+              "nullable": {
+                "id": "ModelId"
+              }
+            },
+            "family": "flag",
+            "effort": {
+              "nullable": {
+                "id": "Effort"
+              }
+            },
+            "nearest": "flag"
+          }
+        }
       }
     },
     "setting": {
@@ -6746,78 +6905,7 @@
               },
               "pinned": {
                 "nullable": {
-                  "union": {
-                    "choice": {
-                      "model": {
-                        "nullable": {
-                          "id": "ModelId"
-                        }
-                      },
-                      "effort": {
-                        "nullable": {
-                          "id": "Effort"
-                        }
-                      },
-                      "lock": {
-                        "nullable": {
-                          "struct": {
-                            "machine": "text",
-                            "account": {
-                              "struct": {
-                                "program": {
-                                  "id": "ProgramName"
-                                },
-                                "credential": {
-                                  "union": {
-                                    "own": {},
-                                    "home": {
-                                      "name": "text"
-                                    },
-                                    "tag": {
-                                      "name": "text"
-                                    }
-                                  }
-                                }
-                              }
-                            },
-                            "instance": {
-                              "nullable": "text"
-                            }
-                          }
-                        }
-                      }
-                    },
-                    "route": {
-                      "route": {
-                        "struct": {
-                          "program": {
-                            "id": "ProgramName"
-                          },
-                          "credential": {
-                            "union": {
-                              "own": {},
-                              "home": {
-                                "name": "text"
-                              },
-                              "tag": {
-                                "name": "text"
-                              }
-                            }
-                          },
-                          "model": {
-                            "nullable": {
-                              "id": "ModelId"
-                            }
-                          },
-                          "effort": {
-                            "nullable": {
-                              "id": "Effort"
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
+                  "#": "pinned-on"
                 }
               },
               "steps": {
@@ -6954,7 +7042,7 @@
                               "kindFilledSince": {
                                 "kind": "signIn",
                                 "since": {
-                                  "account": "an account"
+                                  "account": "a provider"
                                 }
                               },
                               "of": {
@@ -7114,7 +7202,7 @@
                         "kindFilledSince": {
                           "kind": "signIn",
                           "since": {
-                            "account": "an account"
+                            "account": "a provider"
                           }
                         },
                         "of": {
@@ -7472,6 +7560,11 @@
                             "id": "ProgramName"
                           }
                         },
+                        "provider": {
+                          "provider": {
+                            "refined": "text"
+                          }
+                        },
                         "account": {
                           "program": {
                             "id": "ProgramName"
@@ -7505,78 +7598,7 @@
             "id": "TendyId"
           },
           "on": {
-            "union": {
-              "choice": {
-                "model": {
-                  "nullable": {
-                    "id": "ModelId"
-                  }
-                },
-                "effort": {
-                  "nullable": {
-                    "id": "Effort"
-                  }
-                },
-                "lock": {
-                  "nullable": {
-                    "struct": {
-                      "machine": "text",
-                      "account": {
-                        "struct": {
-                          "program": {
-                            "id": "ProgramName"
-                          },
-                          "credential": {
-                            "union": {
-                              "own": {},
-                              "home": {
-                                "name": "text"
-                              },
-                              "tag": {
-                                "name": "text"
-                              }
-                            }
-                          }
-                        }
-                      },
-                      "instance": {
-                        "nullable": "text"
-                      }
-                    }
-                  }
-                }
-              },
-              "route": {
-                "route": {
-                  "struct": {
-                    "program": {
-                      "id": "ProgramName"
-                    },
-                    "credential": {
-                      "union": {
-                        "own": {},
-                        "home": {
-                          "name": "text"
-                        },
-                        "tag": {
-                          "name": "text"
-                        }
-                      }
-                    },
-                    "model": {
-                      "nullable": {
-                        "id": "ModelId"
-                      }
-                    },
-                    "effort": {
-                      "nullable": {
-                        "id": "Effort"
-                      }
-                    }
-                  }
-                }
-              }
-            }
+            "#": "pinned-on"
           }
         }
       },
@@ -7951,46 +7973,57 @@
                 "words": ["all", "limited"]
               },
               "choice": {
-                "struct": {
-                  "model": {
-                    "nullable": {
-                      "id": "ModelId"
-                    }
-                  },
-                  "effort": {
-                    "nullable": {
-                      "id": "Effort"
-                    }
-                  },
-                  "lock": {
-                    "nullable": {
-                      "struct": {
-                        "machine": "text",
-                        "account": {
+                "either": [
+                  {
+                    "struct": {
+                      "model": {
+                        "nullable": {
+                          "id": "ModelId"
+                        }
+                      },
+                      "effort": {
+                        "nullable": {
+                          "id": "Effort"
+                        }
+                      },
+                      "lock": {
+                        "nullable": {
                           "struct": {
-                            "program": {
-                              "id": "ProgramName"
-                            },
-                            "credential": {
-                              "union": {
-                                "own": {},
-                                "home": {
-                                  "name": "text"
+                            "machine": "text",
+                            "account": {
+                              "struct": {
+                                "program": {
+                                  "id": "ProgramName"
                                 },
-                                "tag": {
-                                  "name": "text"
+                                "credential": {
+                                  "union": {
+                                    "own": {},
+                                    "home": {
+                                      "name": "text"
+                                    },
+                                    "tag": {
+                                      "name": "text"
+                                    }
+                                  }
                                 }
                               }
+                            },
+                            "instance": {
+                              "nullable": "text"
                             }
                           }
-                        },
-                        "instance": {
-                          "nullable": "text"
                         }
                       }
                     }
+                  },
+                  {
+                    "struct": {
+                      "routes": {
+                        "#": "saved-model-routes"
+                      }
+                    }
                   }
-                }
+                ]
               }
             }
           }
@@ -8172,7 +8205,7 @@
                   "kindFilledSince": {
                     "kind": "signIn",
                     "since": {
-                      "account": "an account"
+                      "account": "a provider"
                     }
                   },
                   "of": {
@@ -8680,72 +8713,93 @@
             "id": "TendyId"
           },
           "change": {
-            "union": {
-              "choice": {
-                "model": {
-                  "nullable": {
-                    "id": "ModelId"
-                  }
-                },
-                "effort": {
-                  "nullable": {
-                    "id": "Effort"
-                  }
-                },
-                "lock": {
-                  "nullable": {
-                    "struct": {
-                      "machine": "text",
-                      "account": {
+            "either": [
+              {
+                "union": {
+                  "choice": {
+                    "model": {
+                      "nullable": {
+                        "id": "ModelId"
+                      }
+                    },
+                    "effort": {
+                      "nullable": {
+                        "id": "Effort"
+                      }
+                    },
+                    "lock": {
+                      "nullable": {
                         "struct": {
-                          "program": {
-                            "id": "ProgramName"
-                          },
-                          "credential": {
-                            "union": {
-                              "own": {},
-                              "home": {
-                                "name": "text"
+                          "machine": "text",
+                          "account": {
+                            "struct": {
+                              "program": {
+                                "id": "ProgramName"
                               },
-                              "tag": {
-                                "name": "text"
+                              "credential": {
+                                "union": {
+                                  "own": {},
+                                  "home": {
+                                    "name": "text"
+                                  },
+                                  "tag": {
+                                    "name": "text"
+                                  }
+                                }
                               }
                             }
+                          },
+                          "instance": {
+                            "nullable": "text"
                           }
                         }
-                      },
-                      "instance": {
-                        "nullable": "text"
                       }
+                    }
+                  },
+                  "select": {
+                    "program": {
+                      "nullable": {
+                        "id": "ProgramName"
+                      }
+                    },
+                    "account": {
+                      "nullable": "text"
+                    },
+                    "model": {
+                      "nullable": {
+                        "id": "ModelId"
+                      }
+                    },
+                    "effort": {
+                      "nullable": {
+                        "id": "Effort"
+                      }
+                    },
+                    "duration": {
+                      "words": ["inherit", "tendy", "turn"]
+                    }
+                  },
+                  "inherit": {}
+                }
+              },
+              {
+                "union": {
+                  "choice": {
+                    "routes": {
+                      "#": "model-routes"
+                    }
+                  },
+                  "select": {
+                    "routes": {
+                      "#": "model-routes"
+                    },
+                    "duration": {
+                      "words": ["inherit", "tendy", "turn"]
                     }
                   }
                 }
-              },
-              "select": {
-                "program": {
-                  "nullable": {
-                    "id": "ProgramName"
-                  }
-                },
-                "account": {
-                  "nullable": "text"
-                },
-                "model": {
-                  "nullable": {
-                    "id": "ModelId"
-                  }
-                },
-                "effort": {
-                  "nullable": {
-                    "id": "Effort"
-                  }
-                },
-                "duration": {
-                  "words": ["inherit", "tendy", "turn"]
-                }
-              },
-              "inherit": {}
-            }
+              }
+            ]
           }
         }
       },

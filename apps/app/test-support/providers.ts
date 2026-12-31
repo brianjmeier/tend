@@ -5,7 +5,8 @@ import {
   EMPTY_PROVIDER_CHOICE,
   OWN_SIGN_IN,
   type ModelOptions,
-  type ProviderConnection,
+  type ModelProvider,
+  providerId,
 } from "../../../packages/protocol/src/index";
 
 export function optionsFor(
@@ -14,19 +15,24 @@ export function optionsFor(
 ): ModelOptions {
   const read = decodeWith(pickable, catalog);
   if (read.kind === "refused") throw Error(read.why);
-  const connections = read.value.entries
+  const catalogProviders = read.value.entries
     .filter((e) => e.on)
     .flatMap((entry) =>
-      [OWN_SIGN_IN, ...entry.accounts].map(
-        (credential): ProviderConnection => ({
+      [OWN_SIGN_IN, ...entry.accounts].map((credential): ModelProvider => ({
+        program: entry.name,
+        credential,
+        id: providerId(overrides.machine ?? "local", {
           account: { program: entry.name, credential },
-          billing: credential.kind === "tag" ? "key" : "subscription",
           instance: null,
-          lockable: true,
-          offers: entry.models?.listed?.models ?? [],
-          defaultAllowed: true,
         }),
-      ),
+        reason: null,
+        until: null,
+        billing: credential.kind === "tag" ? "key" : "subscription",
+        instance: null,
+        lockable: true,
+        offers: entry.models?.listed?.models ?? [],
+        defaultAllowed: true,
+      })),
     );
 
   return {
@@ -38,18 +44,13 @@ export function optionsFor(
     custom: false,
     temporary: false,
 
-    available: connections.map((c) => ({
-      account: c.account,
-      reason: null,
-      until: null,
-      models: c.offers.map((m) => m.id),
-    })),
     providers: {
       personal: null,
       defaults: EMPTY_PROVIDER_CHOICE,
-      connections,
+      catalog: catalogProviders,
       source: "home",
       keys: [],
+      families: [],
       matches: [],
     },
     ...overrides,

@@ -7,6 +7,8 @@ import {
   SAFETY_REVIEWER,
   type ModelDefault,
   type ProviderChoice,
+  type ProviderLock,
+  legacyLock,
   decodeWith,
   modelDefault,
   providerChoice,
@@ -64,7 +66,7 @@ test("opening pre-provider state requires a new choice, never broadens a restric
   );
   const defaults = decodeWith(list(modelDefault), settings["models.defaults"]);
   if (defaults.kind !== "decoded") throw Error(defaults.why);
-  const lock = defaults.value[0]!.lock!;
+  const lock = legacyLock(defaults.value[0]!)!;
   expect(lock).toBeTruthy();
   const plan = resolveProviders({
     machine: lock.machine,
@@ -328,7 +330,7 @@ describe("after an update leaves work waiting for a choice", () => {
   });
   const row = (
     model: string | null,
-    lock: ProviderChoice["lock"] = null,
+    lock: ProviderLock | null = null,
     role: RoleId | null = null,
   ): ModelDefault => ({
     role,

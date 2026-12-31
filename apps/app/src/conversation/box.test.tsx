@@ -208,7 +208,11 @@ const clientOf = (
         daemon.pins.push(change);
         daemon.hosting = {
           ...daemon.hosting,
-          runsOn: { ...daemon.hosting.runsOn!, effort: change.effort },
+          runsOn: {
+            ...daemon.hosting.runsOn!,
+            effort:
+              "routes" in change ? change.routes[0]!.effort : change.effort,
+          },
         };
         return answered({ kind: "done", done: { pinned: true } });
       },
@@ -874,7 +878,9 @@ describe("⌥↑ and ⌥↓ step the effort", () => {
     );
     expect(
       daemon.pins.map((on) =>
-        on.kind === "choice" ? String(on.effort) : null,
+        on.kind === "choice"
+          ? String("routes" in on ? on.routes[0]!.effort : on.effort)
+          : null,
       ),
     ).toEqual(["medium", "high", "low", "high"]);
     expect(daemon.pins[0]).toMatchObject({

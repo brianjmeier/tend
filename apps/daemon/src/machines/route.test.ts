@@ -47,7 +47,7 @@ import {
 import { appliedOn } from "./applied";
 import { farServed } from "./far";
 import { HELPER_UNREACHED } from "./from-here";
-import { unservedWords } from "./forwarded";
+import { socketProcedure, unservedWords } from "./forwarded";
 import { openWriter } from "../state/index";
 import {
   forPeers,
@@ -107,6 +107,28 @@ const HOSTS: Readonly<Record<string, Host>> = {
 };
 
 const AWAY_ANSWERS: Readonly<Record<string, Read<unknown>>> = {
+  "tendy.options": {
+    kind: "read",
+    answer: done("options", {
+      machine: devbox,
+      catalog: { entries: [], banned: [] },
+      current: null,
+      custom: false,
+      temporary: false,
+      available: [],
+      next: null,
+      issue: null,
+      providers: {
+        connections: [],
+        keys: [],
+        personal: null,
+        defaults: { model: null, effort: null, lock: null },
+        source: "home",
+        matches: [],
+      },
+    }),
+  },
+  "tendy.pick": { kind: "read", answer: done("picked", true) },
   "tendies.say": {
     kind: "read",
     answer: { kind: "done", done: { said: "on devbox" } },
@@ -243,6 +265,9 @@ const bench = async (options: {
           why: "the caller dropped the call before it ran, so nothing was done",
         };
       if (
+        (name.startsWith("tendy.") &&
+          name !== "tendy.options" &&
+          name !== "tendy.pick") ||
         name === OLDER_THERE ||
         name === "accounts.retry" ||
         name === "accounts.retryable"
@@ -305,6 +330,8 @@ const bench = async (options: {
     "accounts.retry",
     "accounts.retryable",
     "tendies.picks",
+    "tendy.options",
+    "tendy.pick",
     "overlay.say",
     "overlay.forget",
     "phone.say",
@@ -890,6 +917,30 @@ describe("a procedure addressed to a machine runs on that machine", () => {
     ]);
   });
 
+  test("a host with the previous provider picker must update before reading or clearing a choice", async () => {
+    const b = await bench({ reachable: true });
+    const options = await b.run("tendy.options", {
+      of: { kind: "tendy", tendy: FAR },
+    });
+    const pick = await b.run("tendy.pick", {
+      tendy: FAR,
+      change: { kind: "inherit" },
+    });
+    b.life.abort();
+    const update = {
+      kind: "read",
+      answer: {
+        kind: "refused",
+        refusal: {
+          kind: { kind: "unknown" },
+          why: expect.stringContaining("update Tend there"),
+        },
+      },
+    };
+    expect([options, pick]).toMatchObject([update, update]);
+    expect([b.here, b.away, b.kept]).toEqual([[], [], []]);
+  });
+
   test("an older machine refuses account retry without changing or queueing anything", async () => {
     const b = await bench({ reachable: true });
     const offers = await b.run("accounts.retryable", { machine: devbox });
@@ -1236,6 +1287,8 @@ describe("what is never sent", () => {
         "accounts.retry",
         "accounts.retryable",
         "tendies.picks",
+        "tendy.options",
+        "tendy.pick",
         "overlay.say",
         "overlay.forget",
         "phone.say",
@@ -3236,7 +3289,8 @@ describe("what changes something on a linked machine answers once this machine h
       home,
       credential,
       {
-        call: async (_id, _by, name) => {
+        call: async (_id, _by, procedure) => {
+          const name = socketProcedure(procedure);
           if (name === FAR_LISTED) {
             listing.begun += 1;
             await listing.held;

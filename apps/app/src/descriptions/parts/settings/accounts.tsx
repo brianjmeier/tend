@@ -527,7 +527,7 @@ function TryAgain({ onPress }: { readonly onPress: () => void }) {
 
 function UpdateFirst({ where }: { readonly where: AccountsWhere }) {
   return (
-    <p className="m-0 py-1 text-meta text-muted">{`${placeName(where)} must be updated before this account can be signed in from here.`}</p>
+    <p className="m-0 py-1 text-meta text-muted">{`${placeName(where)} must be updated before you can sign in to this provider here.`}</p>
   );
 }
 
@@ -614,7 +614,7 @@ function SignableAccount({
   return (
     <StatusRow
       marks={{ "data-account-row": `${program}/${row.name}` }}
-      title={<RowLabel label={row.name} sub={subLine(["Account", spent])} />}
+      title={<RowLabel label={row.name} sub={subLine(["Provider", spent])} />}
       status={standing(row.spent, row.state)}
       press={press}
       more={
@@ -1098,7 +1098,7 @@ export function Program({
     <AccountsOf {...of}>
       {(parts) => (
         <section
-          aria-label={`${shown} accounts`}
+          aria-label={`${shown} providers`}
           data-account-program={program}
         >
           <ProgramHead accounts={of.accounts} on={on} parts={parts} />
@@ -1126,17 +1126,16 @@ export function AccountsSection({
 }) {
   const { listing, read } = useAccounts(calls);
   return (
-    <section aria-label="Accounts" data-accounts={machine}>
+    <section aria-label="Providers" data-accounts={machine}>
       {listing.kind === "reading" ? (
-        <LeadLine words="Reading the accounts." tone="quiet" />
+        <LeadLine words="Reading providers." tone="quiet" />
       ) : null}
       {listing.kind === "refused" ? (
         <LeadLine words={listing.why} tone="error" />
       ) : null}
       {listing.kind === "read" && listing.programs.length === 0 ? (
         <p className="m-0 py-3 text-meta text-muted">
-          No program here takes an account yet. Add one that does, such as
-          Claude Code, under Programs, and its accounts show here.
+          No providers yet. Add a program under Programs and models.
         </p>
       ) : null}
       {listing.kind === "read"

@@ -28,7 +28,7 @@ export const SETTINGS_TOPICS: Readonly<Record<SettingsTopic, string>> = {
   roles: "Roles and toolkits",
   repositories: "Repositories and storage",
   resources: "Resources",
-  accounts: "Accounts and secrets",
+  accounts: "Secrets and credentials",
   mcp: "MCP servers",
   machines: "Machines",
   phone: "Phone and relay",

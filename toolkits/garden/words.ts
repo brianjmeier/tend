@@ -53,7 +53,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "work",
-    says: "Where a Tendy's work stands, its status in `garden.peers` and on every board above it: working (a turn runs; a quiet one still reads working, with how long), needs you (an ask of its own blocks on the person, or a proposal of its own waits for their answer), waits for something named (a free turn, the Tendies it started, its own background work, what a tool waits on for it, the time the person gave), waiting for an agent (no account can run it yet), Stalled (it owed a result, was reminded, and rested again), moving, interrupted by a restart, or idle. Idle is right only once your result is left or none is owed. While work is left, never end a turn unless you rest on a condition.",
+    says: "Where a Tendy's work stands, its status in `garden.peers` and on every board above it: working (a turn runs; a quiet one still reads working, with how long), needs you (an ask of its own blocks on the person, or a proposal of its own waits for their answer), waits for something named (a free turn, the Tendies it started, its own background work, what a tool waits on for it, the time the person gave), waiting for an agent (no provider can run it yet), Stalled (it owed a result, was reminded, and rested again), moving, interrupted by a restart, or idle. Idle is right only once your result is left or none is owed. While work is left, never end a turn unless you rest on a condition.",
   },
   {
     word: "condition",
@@ -109,11 +109,11 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "program",
-    says: "A Tendy runs a model through a program such as Claude Code, Pi or OpenCode, using an account. A Tendy you start inherits the garden’s choices unless `garden.start` names a route. With `tendy.options` you can see those choices and any current issue. With `tendy.pick` you can switch a Tendy below you among approved choices. Propose a change to shared defaults with `settings.change`.",
+    says: "A program runs a Tendy. Its providers make models available on that machine through sign-ins, keys or the program itself. A Tendy you start inherits its routes unless `garden.start` names a route or an ordered list of routes. With `tendy.options` you can see those choices and any current issue. With `tendy.pick` you can replace or clear the whole route list of a Tendy below you, whoever chose it. Propose a change to shared defaults with `settings.change`.",
   },
   {
     word: "fallback",
-    says: "Tend uses an available subscription first, then an API key for the same model and effort. It returns to the subscription when usage resets and the current turn ends. A provider lock prevents switching. When no choice can continue or a program needs help, Tend alerts the person and the nearest Tendy above that can change the choice.",
+    says: "Tend follows the configured routes in order. A route names a provider, an exact model or a user-defined family, and an effort. A usage limit skips all affected routes until it resets. Tend can return to an earlier route between turns. When no choice can continue or a program needs help, Tend alerts the person and the nearest Tendy above that can change the choice.",
   },
   {
     word: "fork",

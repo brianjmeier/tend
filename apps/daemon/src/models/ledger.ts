@@ -12,6 +12,7 @@ import {
 import {
   WindowName,
   olderReset,
+  sameRoute,
   type Credential,
   type LimitAllowed,
   type ModelRefusal,
@@ -121,7 +122,12 @@ export type Mark = {
   readonly reason: string | null;
 };
 
-export type Ledger = { readonly at: At; readonly marks: readonly Mark[] };
+export type RetryHold = { readonly route: Route; readonly until: At };
+export type Ledger = {
+  readonly at: At;
+  readonly marks: readonly Mark[];
+  readonly retries?: readonly RetryHold[];
+};
 
 export type Free = { readonly at: At; readonly end: Ending };
 
@@ -158,6 +164,11 @@ export const freeAt = (ledger: Ledger, account: Account): Free | null => {
     mark.until === null ? [] : [{ at: msOf(mark.until), end: mark.end }],
   );
   if (ends.length < held.length) return null;
+  if (ledger.retries && "model" in account && "effort" in account) {
+    for (const retry of ledger.retries)
+      if (sameRoute(retry.route, account as Route))
+        ends.push({ at: msOf(retry.until), end: "known" });
+  }
   const last = Math.max(...ends.map((one) => one.at));
   const end: Ending = ends.some(
     (one) => one.at === last && one.end === "guessed",

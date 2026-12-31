@@ -34,7 +34,7 @@ import {
   type Why,
   type Woken,
 } from "../models/index";
-import { NO_ACCOUNT, type Issue } from "../models/issues";
+import { NO_PROVIDER, type Issue } from "../models/issues";
 import type { RunRecord, Runs } from "../runs/index";
 import type { Report } from "../scope/task";
 import {
@@ -139,7 +139,7 @@ const heldWords = (
   until: Free | null,
   names: RouteNames,
 ): string =>
-  `${NO_ACCOUNT} ${held.map((one) => `${routeWords(one.route, names)} ${unfreeWords(one.why)}`).join("; ")}. ${askedAgainWords(until)}`;
+  `${NO_PROVIDER} ${held.map((one) => `${routeWords(one.route, names)} ${unfreeWords(one.why)}`).join("; ")}. ${askedAgainWords(until)}`;
 
 const IDLE: RoutingEvent = { kind: "idle" };
 
@@ -177,11 +177,11 @@ export const routing = (options: RoutingOptions): Routing => {
     options.onIssue?.(tendy, null);
     touched();
   };
-  const recheckAccount = (tendy: TendyId) => {
+  const recheckProvider = (tendy: TendyId) => {
     const role = roleOf(tendy);
     if (
       role === null ||
-      issues.get(tendy)?.kind !== "account" ||
+      issues.get(tendy)?.kind !== "provider" ||
       pending.has(tendy) ||
       moving.has(tendy) ||
       waiting.has(tendy) ||
@@ -249,7 +249,7 @@ export const routing = (options: RoutingOptions): Routing => {
       : heldWords(models.heldOn(tendy, role, from), until, names(tendy));
     if (heldSaid.get(tendy) === words) return;
     heldSaid.set(tendy, words);
-    problem(tendy, declined ? "program" : "account", words);
+    problem(tendy, declined ? "program" : "provider", words);
     void talk
       .note(words, null)
       .catch((error: unknown) =>
@@ -331,9 +331,10 @@ export const routing = (options: RoutingOptions): Routing => {
       caveats: [movedWords(from, to, why, names(tendy))],
     });
     if (pending.has(tendy) && !redecide.has(tendy)) await again(tendy);
-    else recheckAccount(tendy);
+    else recheckProvider(tendy);
     const live = runs.live(tendy);
-    if (live && sameRoute(live.plan.route, to)) await recover(tendy);
+    if (!redecide.has(tendy) && live && sameRoute(live.plan.route, to))
+      await recover(tendy);
   };
 
   const unmoved = async (
@@ -448,7 +449,7 @@ export const routing = (options: RoutingOptions): Routing => {
     }
     holding(tendy, null);
     options.held(tendy, false);
-    if (decision.kind === "stay") return recheckAccount(tendy);
+    if (decision.kind === "stay") return recheckProvider(tendy);
     switchTo(
       tendy,
       from,
@@ -542,7 +543,7 @@ export const routing = (options: RoutingOptions): Routing => {
     }
     owe(tendy);
     if (moving.has(tendy))
-      return ignored("a move to another account is underway");
+      return ignored("a move to another provider is underway");
     models.refusedOn(tendy, accountOf(on), refusal);
     lastRefusal.set(tendy, { refusal, said });
     const retried = streaks.get(tendy) ?? 0;
@@ -708,7 +709,7 @@ export const routing = (options: RoutingOptions): Routing => {
     }
     if (woken.wake === "wake") {
       await route(woken.tendy, holds.has(woken.tendy) ? WAKE : IDLE);
-      recheckAccount(woken.tendy);
+      recheckProvider(woken.tendy);
       await conversations.of(woken.tendy)?.carry();
       return;
     }
@@ -755,7 +756,7 @@ export const routing = (options: RoutingOptions): Routing => {
       inOrder(async () => {
         await wakeHeld();
         await checkBackups();
-        for (const tendy of [...issues.keys()]) recheckAccount(tendy);
+        for (const tendy of [...issues.keys()]) recheckProvider(tendy);
       }),
     held: (tendy) => holds.get(tendy) ?? null,
     issue: (tendy) => issues.get(tendy)?.why ?? null,

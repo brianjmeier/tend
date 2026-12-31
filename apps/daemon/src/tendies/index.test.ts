@@ -845,6 +845,7 @@ const opening = async (
   const choices = models({
     providers: {
       machine: "local",
+      families: () => [],
       matches: () => [],
       entries: (_, accounts) => {
         const names = [

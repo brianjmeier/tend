@@ -28,40 +28,64 @@
       <main class="page">
         <h1>Models and providers</h1>
         <p class="lede">
-          Choose a model and effort. Tend tries subscriptions first, then
-          program-managed sign-ins, then connected API keys. An API key may
-          incur charges. Tend uses it without asking again.
+          Tend uses the first available route in your list. A route names a
+          provider, a model or family, and an effort. Billing never changes the
+          order. A metered key can incur charges without another prompt.
         </p>
-        <h2>Choose a default</h2>
+        <h2>Choose a provider</h2>
         <p>
-          In Settings under <strong>Programs and models</strong>, set a garden
-          preset or set a role preset at Home. A Builder follows the Builder
-          preset in every garden, including Builders you start later. Without a
-          role preset, the nearest garden preset applies.
+          A program runs your Tendy. Its providers supply models. For example,
+          Pi can use two different keys, each listed as a provider. In
+          <strong>Programs and models</strong>, open a program to see its
+          providers, sign in or add a key. A provider can also use the program’s
+          own setup.
+        </p>
+        <h2>Create a family</h2>
+        <p>
+          In Home’s <strong>Programs and models</strong>, choose
+          <strong>New family</strong>. Give it a name and add models in order. A
+          family can mix providers: for example, Gemini Flash followed by Kimi.
+          An exact ID stays exact. A pattern such as <code>gemini-*-flash</code>
+          selects the newest matching ID by numeric name order. Include the
+          provider path when the catalog ID includes one. Changing the family
+          updates every route that uses it.
+        </p>
+        <h2>Set the order</h2>
+        <p>
+          Choose a model or family and a provider. Press
+          <strong>Add route</strong>
+          for another choice. You can use a provider more than once. For no
+          fallback, use one provider and one exact model.
+          <strong>Use nearest supported effort</strong> allows a different
+          effort on that route only. Otherwise the chosen level is required.
         </p>
         <p>
-          Changing the model in a conversation affects that Tendy alone.
-          <strong>Use default</strong> restores the shared model and effort.
-          Safety has its own reviewer choice under Safety and permissions.
+          A Tendy uses its own list, its role’s list at Home, or the nearest
+          garden list, in that order. <strong>Use default</strong> restores
+          inheritance. The Safety reviewer has its own list under Safety and
+          permissions. An authorized Tendy can replace or clear the routes of a
+          Tendy below it, including choices you made. Ask Home to propose
+          changes to shared families or defaults.
         </p>
-        <h2>Keep one provider</h2>
         <p>
-          Open <strong>Provider</strong> to lock a specific connection. If it
-          cannot serve the selected model, the Tendy waits. Changing just the
-          model keeps the lock. For a regional endpoint, verify the provider’s
-          location and retention policy before using it.
+          The picker distinguishes the configured routes, where a Tendy is
+          running and what the next turn will use. Tend skips missing families
+          and removed providers. It won’t substitute a new key with the same
+          name. If no route can run, the Tendy waits.
         </p>
         <h2>When usage resets</h2>
         <p>
-          If a subscription reaches a limit, Tend looks for another provider
-          offering the same model and effort. Tend can return once usage is
-          available again. An active turn finishes before the switch. A change
-          of provider starts a fresh session with the conversation history.
+          Tend skips every route affected by a usage limit. If all providers are
+          at their limits, Tend waits for the earliest eligible reset. When
+          usage resets, Tend can return to a higher choice. An active turn
+          finishes before the switch. A change of provider starts a fresh
+          session with the conversation history.
         </p>
         <p>
           Tend combines matching releases. Review uncertain names under
           <strong>Model matches</strong> or ask a Tendy to propose a match.
-          Banned models can apply everywhere, to one program, or to one account.
+          Banned models can apply everywhere, to one program, or to one
+          provider.
         </p>
       </main>
     </div>

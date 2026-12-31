@@ -221,18 +221,21 @@ function ModelPicker({
           <>
             {options.current && (
               <p className="m-0 break-words text-meta text-muted">
-                {options.temporary ? "This turn" : "Running"} ·{" "}
+                {options.temporary ? "Running this turn" : "Running"} ·{" "}
                 {[
                   providerWords(options, {
                     program: options.current.program,
                     credential: options.current.credential ?? OWN_SIGN_IN,
-                  }).name,
+                  }).via,
                   options.current.modelShown ?? options.current.model,
                   options.current.effort,
                 ]
                   .filter(Boolean)
                   .join(" · ")}
               </p>
+            )}
+            {!scope && !options.current && (
+              <p className="m-0 text-meta text-muted">Not running</p>
             )}
             {options.issue && (
               <p role="status" className="m-0 text-meta text-amber">

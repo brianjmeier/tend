@@ -441,6 +441,7 @@ export const programmedAs = (chosen: boolean) =>
     ["models.banned", [], false],
     ["gate.reviewer", REVIEWER_DEFAULT, chosen],
     ["models.defaults", [], false],
+    ["models.families", [], false],
     ["models.matches", [], false],
     ["models.spent", [], false],
     ["roles.carry", [], false],
@@ -2199,8 +2200,8 @@ export const heldOutIn = (
   };
 };
 export const OLDER_SERVED = [
-  "tendy.options",
-  "tendy.pick",
+  "tendy.options.routes",
+  "tendy.pick.routes",
   FAR_HOME,
   FAR_HOME_COPY,
   "resources.read",

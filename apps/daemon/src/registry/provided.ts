@@ -75,7 +75,10 @@ export const modelToolkits = (
     (tend, { tendy, ...selection }) =>
       ports.modelPick(tend, {
         tendy,
-        change: { kind: "select", ...selection },
+        change:
+          "routes" in selection
+            ? { kind: "select", ...selection }
+            : { kind: "inherit" },
       }),
   ),
 ];

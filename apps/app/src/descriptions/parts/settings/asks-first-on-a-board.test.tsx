@@ -296,7 +296,7 @@ test("on a board, Cancel on that ask keeps no secret", async () => {
 });
 
 const ACCOUNT_GONE =
-  "Every garden on this machine may spend its accounts. Where Safety's reviewer has no other account to run on, Safety turns off, and calls there run unchecked.";
+  "Gardens on this machine will lose access to this provider. Where Safety's reviewer has no other provider to run on, Safety turns off, and calls there run unchecked.";
 
 test("on a board, Remove on an account asks first naming the account, its program, the machine and that Safety may turn off, and removes it only once Change is pressed", async () => {
   const client = daemon();

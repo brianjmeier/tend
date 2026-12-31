@@ -191,6 +191,34 @@ describe("model bans", () => {
     ).toBe(false);
   });
 
+  test("a provider ban follows only the chosen provider, while a saved sign-in ban keeps its old scope", () => {
+    const original = {
+      program: PI,
+      credential: { kind: "tag" as const, name: "api.base" },
+      provider: "original",
+    };
+    const replacement = { ...original, provider: "replacement" };
+    const specific = {
+      model: "opus",
+      on: { kind: "provider" as const, provider: original.provider },
+    };
+    const saved = {
+      model: "opus",
+      on: {
+        kind: "account" as const,
+        program: PI,
+        credential: original.credential,
+      },
+    };
+    const model = ModelId.spelled("anthropic/claude-opus-4-6");
+    expect(isModelBanned([specific], model, PI_OFFERS, original)).toEqual(
+      specific,
+    );
+    expect(isModelBanned([specific], model, PI_OFFERS, replacement)).toBeNull();
+    expect(isModelBanned([saved], model, PI_OFFERS, replacement)).toEqual(
+      saved,
+    );
+  });
   test("enforces global bans everywhere and scoped bans only in scope", () => {
     const bans: readonly ModelBan[] = [
       { model: "glm-3.5.3", on: { kind: "everywhere" } },
@@ -212,6 +240,7 @@ describe("model bans", () => {
 
     expect(
       isModelBanned(bans, ModelId.spelled("opus"), CLAUDE_CODE_OFFERS, {
+        provider: "claude",
         program: CLAUDE,
         credential: { kind: "own" },
       }),
@@ -222,6 +251,7 @@ describe("model bans", () => {
         ModelId.spelled("anthropic/claude-opus-4-6"),
         PI_OFFERS,
         {
+          provider: "pi",
           program: PI,
           credential: { kind: "tag", name: "api-key" },
         },
@@ -233,6 +263,7 @@ describe("model bans", () => {
         ModelId.spelled("anthropic/claude-sonnet-4-6"),
         PI_OFFERS,
         {
+          provider: "pi",
           program: PI,
           credential: { kind: "tag", name: "api-key" },
         },

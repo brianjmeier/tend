@@ -1,5 +1,7 @@
 import { test, expect } from "bun:test";
 import {
+  firstModel,
+  providerId,
   ProgramName,
   RoleId,
   ModelId,
@@ -96,19 +98,21 @@ const input: ProviderInputs = {
 const ledger = { at: "2026-05-01T00:00:00.000Z" as const, marks: [] };
 test("Tendy, role, then garden. Model changes never drop a provider lock", () => {
   const build = resolveProviders(input);
-  expect(build.pick.model).toBe(opus);
+  expect(firstModel(build.pick)).toBe(opus);
   expect(build.routes.map((r) => r.credential)).toEqual([
     own.credential,
-    work.credential,
     key.credential,
+    work.credential,
   ]);
   expect(build.routes[0]?.model).toBe(ModelId.spelled("opus"));
   expect(
-    resolveProviders({ ...input, defaults: [builder, shared] }).pick.model,
+    firstModel(
+      resolveProviders({ ...input, defaults: [builder, shared] }).pick,
+    ),
   ).toBe(opus);
-  expect(resolveProviders({ ...input, defaults: [shared] }).pick.model).toBe(
-    sonnet,
-  );
+  expect(
+    firstModel(resolveProviders({ ...input, defaults: [shared] }).pick),
+  ).toBe(sonnet);
   const locked = { ...input, defaults: [{ ...shared, lock }, builder] };
   expect(resolveProviders(locked).routes.map((r) => r.credential)).toEqual([
     key.credential,
@@ -122,7 +126,7 @@ test("Tendy, role, then garden. Model changes never drop a provider lock", () =>
   expect(resolveProviders({ ...locked, machine: "other" }).routes).toEqual([]);
   expect(resolveProviders({ ...locked, entries: [] }).routes).toEqual([]);
 });
-test("every subscription before keys, then back on reset. A locked connection never fails over", () => {
+test("configured order, then back on reset. A locked connection never fails over", () => {
   const plan = resolveProviders(input);
   const current = plan.routes[0]!;
   const event = {
@@ -179,6 +183,79 @@ test("a child changing model still follows its parent endpoint and a child locki
     expect(plan.pick).toEqual({ model: opus, effort: high, lock });
     expect(plan.routes.map((r) => r.credential)).toEqual([key.credential]);
   }
+});
+
+const managed = { kind: "one", billing: "managed" } as const;
+const explicit = (
+  entries: ProviderInputs["entries"],
+  model: ModelId | null,
+): ProviderInputs => ({
+  ...input,
+  entries,
+  personal: {
+    routes: entries.map((entry) => ({
+      provider: providerId(input.machine, entry),
+      model,
+      family: false,
+      effort: model ? high : null,
+      nearest: false,
+    })),
+  },
+});
+
+test("a sole managed provider can run its listed model without being called a subscription", () => {
+  const program = ProgramName.spelled("antigravity");
+  const gemini = model(ModelId.spelled("gemini-3.8-flash"), "Gemini Flash");
+  const request = explicit(
+    programConnections(program, managed, [], () => [gemini]),
+    gemini.id,
+  );
+  const plan = resolveProviders(request);
+  expect(plan.routes).toEqual([
+    { program, credential: own.credential, model: gemini.id, effort: high },
+  ]);
+  expect(plan.providers[0]?.billing).toBe("managed");
+  expect(
+    resolveProviders({ ...request, restriction: () => "Not allowed" }).routes,
+  ).toEqual([]);
+  expect(
+    resolveProviders({
+      ...request,
+      ban: () => ({ model: gemini.id, on: { kind: "everywhere" } }),
+    }).routes,
+  ).toEqual([]);
+});
+
+const listedSonnet = () => [model(sonnet, "Sonnet")];
+test("a separately identified API key does not displace a program's own managed provider", () => {
+  const entries = programConnections(
+    program,
+    managed,
+    setup.setups.filter((s) => s.api),
+    listedSonnet,
+  );
+  expect(
+    resolveProviders(explicit(entries, sonnet)).routes.map((r) => r.credential),
+  ).toEqual([own.credential, key.credential]);
+});
+
+test("a catch-all, unlisted managed program or ambiguous managed sign-in cannot be chosen explicitly", () => {
+  for (const entries of [
+    programConnections(
+      program,
+      { kind: "many", how: () => "unknown" },
+      [],
+      listedSonnet,
+    ),
+    programConnections(program, managed, [], () => []),
+    programConnections(
+      program,
+      managed,
+      [{ account: work, resets: [] }],
+      listedSonnet,
+    ),
+  ])
+    expect(resolveProviders(explicit(entries, null)).routes).toEqual([]);
 });
 
 test("an API provider's own catalog determines eligibility, independent of the subscription", () => {

@@ -235,7 +235,7 @@ describe("the texts a Tendy reads about Tend", () => {
       said.includes("unless `garden.start` names a route"),
       said.includes("No tool chooses them"),
       PROCEDURES["tendies.start"].tool.says.includes(
-        "route is null to run on what the garden's settings choose",
+        "Omit choice to use the garden defaults",
       ),
     ]).toEqual([true, true, false, true]);
   });

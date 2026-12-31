@@ -248,7 +248,7 @@ const TOPICS = [
   "Garden settings",
   "Roles and toolkits",
   "Repositories and storage",
-  "Accounts and secrets",
+  "Secrets and credentials",
   "MCP servers",
   "Machines",
   "Resources",
@@ -407,7 +407,7 @@ describe("Settings opened from the frame", () => {
       { machine: "local" },
       { machine: "devbox" },
     ]);
-    await rail("Accounts and secrets");
+    await rail("Secrets and credentials");
     expect(rowsIn(job("accounts"))).toContain("github.token");
     await rail("Machines");
     expect(
@@ -593,7 +593,7 @@ describe("Settings opened from the frame", () => {
         },
       ]),
     );
-    await rail("Accounts and secrets");
+    await rail("Secrets and credentials");
     const token = section("Secrets").querySelector<HTMLElement>(
       '[data-setting="github.token"]',
     )!;
@@ -621,7 +621,7 @@ describe("Settings opened from the frame", () => {
   test("a kept secret under Secrets says it is kept and what uses it; its trash asks first, naming it and Home, Cancel sends nothing, and Remove sends settings.removeSecret by its id", async () => {
     const { callsTo } = pageOn(fixture(), SETTINGS);
     await settingsFromTheFoot();
-    await rail("Accounts and secrets");
+    await rail("Secrets and credentials");
     const token = await waitFor(() =>
       section("Secrets").querySelector<HTMLElement>(
         '[data-setting="github.token"]',
@@ -2901,20 +2901,20 @@ describe("Settings left for another tab and shown again", () => {
 });
 
 describe("Settings by topic", () => {
-  test("account limits search reaches Accounts from Providers", async () => {
+  test("provider limits search reaches Programs and models where usage can be retried", async () => {
     const { callsTo } = pageOn(fixture(), SETTINGS);
     await settingsFromTheFoot();
     const search = within(panel()).getByRole("searchbox", {
       name: "Search settings",
     });
-    fireEvent.change(search, { target: { value: "limits" } });
+    fireEvent.change(search, { target: { value: "provider limits" } });
     const result = await within(
       panel().querySelector<HTMLElement>("[data-settings-measure]")!,
-    ).findByRole("button", { name: /^Accounts and secrets/ });
+    ).findByRole("button", { name: /^Programs and models/ });
     expect(callsTo("accounts.list").length).toBeGreaterThan(0);
     await press(result);
     expect(
-      within(panel()).getByRole("heading", { name: "Accounts and secrets" }),
+      within(panel()).getByRole("heading", { name: "Programs and models" }),
     ).toBeDefined();
   });
 
@@ -3192,7 +3192,7 @@ describe("Settings by topic", () => {
         .getAllByText("What these settings do")
         .find((one) => one.closest("[data-topic-current]"))!
         .closest("details")!;
-      if (topic !== "Accounts and secrets") {
+      if (topic !== "Secrets and credentials") {
         const control = here.getByRole("textbox", { name: label! });
         expect(control.getAttribute("aria-description")).toBe(
           more.querySelector("dd")!.textContent,
@@ -3210,7 +3210,7 @@ describe("Settings by topic", () => {
     expect([
       await seen("Pull requests and reviews", "Reviewers whose objections"),
       await seen("Pots and beds", "Beds the watering"),
-      await seen("Accounts and secrets", "The key of"),
+      await seen("Secrets and credentials", "The key of"),
     ]).toEqual([
       ["Reviewers whose objections must stay open", false, WAITS],
       ["Beds the watering leaves out while they are wet", false, DRY],

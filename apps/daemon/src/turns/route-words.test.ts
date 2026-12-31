@@ -73,7 +73,7 @@ describe("the words Tend says about a route", () => {
       effort: null,
     } as const;
     expect(routeWords(route, names)).toBe(
-      "Claude Code on the account second (Opus X)",
+      "Claude Code on the provider second (Opus X)",
     );
   });
 

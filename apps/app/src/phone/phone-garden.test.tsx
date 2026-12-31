@@ -42,10 +42,12 @@ import {
   CallId,
   GARDENER,
   ModelId,
+  choiceOnly,
   PAGE_CONTRACT,
   PageId,
   PROCEDURES,
   ProgramName,
+  providerId,
   RegionId,
   TendyId,
   type Call,
@@ -677,14 +679,7 @@ describe("the garden through the phone's door", () => {
           });
         },
         "tendy.pick": ({ change }) => {
-          personal =
-            change.kind === "choice"
-              ? {
-                  model: change.model,
-                  effort: change.effort,
-                  lock: change.lock,
-                }
-              : null;
+          personal = change.kind === "choice" ? choiceOnly(change) : null;
           hosting = personal
             ? {
                 ...HOSTING,
@@ -733,7 +728,26 @@ describe("the garden through the phone's door", () => {
     ).toEqual([
       {
         tendy: MOSS,
-        change: { kind: "choice", model: model.id, effort: null, lock: null },
+        change: {
+          kind: "choice",
+          ...{
+            routes: [
+              {
+                model: model.id,
+                effort: null,
+                family: false,
+                nearest: false,
+                provider: providerId("local", {
+                  account: {
+                    program: HOSTING.programs[0]!.name,
+                    credential: { kind: "own" },
+                  },
+                  instance: null,
+                }),
+              },
+            ],
+          },
+        },
       },
       { tendy: MOSS, change: { kind: "inherit" } },
     ]);

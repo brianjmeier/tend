@@ -36,7 +36,7 @@ const opened = async () => {
 };
 
 describe("the bring scene on the landing page", () => {
-  test("Settings opens on Programs and models and lists sign-ins under Accounts and secrets", async () => {
+  test("Settings lists sign-ins on Programs and models and keeps secrets separate", async () => {
     const { unscripted } = await opened();
     await waitFor(() =>
       expect(
@@ -52,7 +52,7 @@ describe("the bring scene on the landing page", () => {
       async () =>
         void fireEvent.click(
           within(document.body).getByRole("button", {
-            name: "Accounts and secrets",
+            name: "Secrets and credentials",
           }),
         ),
     );

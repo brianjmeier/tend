@@ -375,7 +375,7 @@ test("a connected key is available automatically for new choices without an acco
       done: {
         options: {
           providers: {
-            connections: [{ billing: "subscription" }, { billing: "key" }],
+            catalog: [{ billing: "subscription" }, { billing: "key" }],
           },
         },
       },

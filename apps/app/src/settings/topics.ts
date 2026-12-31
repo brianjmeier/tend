@@ -42,7 +42,7 @@ function topic(
 
 const WORK = "How Tend works";
 const GARDENS = "Gardens";
-const LINKS = "Connections";
+const LINKS = "Access and devices";
 const APP = "Personal";
 
 const core = [
@@ -51,7 +51,7 @@ const core = [
     WORK,
     "users",
     "models",
-    "Choose the models your Tendies use and who provides them.",
+    "Set up providers, define model families and choose routes for your Tendies.",
     true,
   ),
   topic(
@@ -106,7 +106,7 @@ const core = [
     LINKS,
     "key",
     "models",
-    "Manage program sign-ins and keys kept by Home.",
+    "Manage secrets and credentials kept by Home.",
   ),
   topic(
     "mcp",

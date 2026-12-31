@@ -2,6 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import { decodeWith } from "./decode";
 import { PROCEDURES } from "./procedures";
+import { providerChoice } from "./picks";
+import { pickForTool } from "./model-choice";
+import { ProgramName } from "./ids";
+import { readModelFamilies, providerId } from "./provider-models";
 
 const kindOf = (read: { readonly kind: string }): string => read.kind;
 
@@ -70,6 +74,71 @@ describe("a pin holds a model choice, or one route picked for the Tendy", () => 
       "refused",
     ]);
   });
+});
+
+test("saved exact choices retain their provider, and route lists reject incomplete or conflicting input", () => {
+  const lock = {
+    machine: "desk",
+    account: {
+      program: ProgramName.spelled("lamp"),
+      credential: { kind: "tag" as const, name: "key" },
+    },
+    instance: "instance-one",
+  };
+  const provider = providerId(lock.machine, lock);
+  const legacy = { lock, model: "example-1.0", effort: null };
+  const route = {
+    provider,
+    model: "small",
+    family: true,
+    effort: null,
+    nearest: false,
+  };
+  const saved = { routes: [{ ...route, provider: lock }] };
+  expect(decodeWith(providerChoice, saved)).toMatchObject({
+    kind: "decoded",
+    value: { routes: [route] },
+  });
+  const pick = (value: object) =>
+    decodeWith(pickForTool, { tendy: "t-1", ...value }).kind;
+  expect(pick({ routes: [route] })).toBe("decoded");
+  expect(pick({ routes: [{ ...route, family: false, model: null }] })).toBe(
+    "decoded",
+  );
+  expect(pick({ routes: [{ ...route, model: null }] })).toBe("refused");
+  expect(pick(saved)).toBe("refused");
+  expect(pick({ account: "own" })).toBe("refused");
+  expect(pick({ duration: "inherit" })).toBe("decoded");
+  for (const value of [legacy, { routes: [route] }])
+    expect(decodeWith(providerChoice, value)).toMatchObject({
+      kind: "decoded",
+      value,
+    });
+  for (const value of [
+    { routes: [] },
+    { routes: [route, route] },
+    { routes: [route, ...saved.routes] },
+    { routes: [{ ...route, provider: " " }] },
+    { ...legacy, routes: [route] },
+    { routes: [{ ...route, provider: null }] },
+    {
+      routes: [{ ...route, provider: { ...lock, key: "unknown" } }],
+    },
+  ])
+    expect(decodeWith(providerChoice, value).kind).toBe("refused");
+  const family = {
+    id: "small",
+    name: "Small",
+    members: ["haiku-4.5", "luna-*"],
+  };
+  expect(readModelFamilies([family]).kind).toBe("decoded");
+  for (const value of [
+    [family, family],
+    [{ ...family, members: [] }],
+    [{ ...family, members: ["*"] }],
+    [{ ...family, members: ["a**b"] }],
+  ])
+    expect(readModelFamilies(value).kind).toBe("refused");
 });
 
 describe("a start may name its route", () => {

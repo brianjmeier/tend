@@ -1,8 +1,8 @@
 import {
   modelIdentity,
-  providerId,
   providerSelection,
-  connectionOffer,
+  legacyLock,
+  providerRoutes,
   ModelId,
   type Answer,
   type HomeHaiku,
@@ -16,7 +16,6 @@ import { done, refused } from "../../../../packages/tend/src/answers";
 const HAIKU = ModelId.spelled("haiku");
 const NO_HOME = "There is no Home on this machine yet.";
 type Catalog = {
-  machine: string;
   providers: ProviderView;
   claude: (program: ProgramName) => boolean;
 };
@@ -27,39 +26,44 @@ export type HomeOnHaiku = {
   put(on: boolean): Promise<Answer>;
 };
 
-function findHaiku(
-  { machine, providers, claude }: Catalog,
-  here: string,
-): Found {
+function findHaiku({ providers, claude }: Catalog, here: string): Found {
   const { personal, defaults, matches } = providers;
-  const { lock } = providerSelection(personal, defaults);
-  const connections = providers.connections.filter((c) =>
-    claude(c.account.program),
-  );
-  for (const connection of connections) {
+  const choice = providerSelection(personal, defaults);
+  const lock = legacyLock(choice);
+  const listed = (
+    "routes" in choice
+      ? choice.routes.flatMap((row) =>
+          providers.catalog.filter((c) => c.lockable && c.id === row.provider),
+        )
+      : providers.catalog
+  ).filter((c) => claude(c.program));
+  for (const provider of listed) {
     const offer = matchModelOffer(
       { kind: "model", model: HAIKU },
       null,
-      connection.offers,
+      provider.offers,
     )?.offer;
     if (!offer) continue;
-    const model = modelIdentity(
-      connection.account.program,
-      offer,
-      matches,
-      providerId(machine, connection),
-    );
+    const model = modelIdentity(provider.program, offer, matches, provider.id);
     if (
-      connectionOffer(
-        connection,
-        machine,
-        { model, effort: null, lock },
-        matches,
-      )
+      providerRoutes([provider], { model, effort: null, lock }, matches).length
     )
       return {
         kind: "found",
-        choice: { model, effort: null, lock: personal?.lock ?? null },
+        choice:
+          "routes" in choice
+            ? {
+                routes: [
+                  {
+                    provider: provider.id,
+                    model,
+                    family: false,
+                    effort: null,
+                    nearest: false,
+                  },
+                ],
+              }
+            : { model, effort: null, lock: legacyLock(personal) },
       };
   }
   if (lock)
@@ -69,7 +73,7 @@ function findHaiku(
     };
   return {
     kind: "none",
-    why: connections.length
+    why: listed.length
       ? `Claude Code on ${here} offers no Haiku model.`
       : `Claude Code is not set up on ${here}, where Home runs. Add it under Programs and models to run Home on Haiku.`,
   };

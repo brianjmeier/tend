@@ -48,7 +48,7 @@ const rowsThen =
     </>
   );
 
-const SIGN_INS = ["Sign-ins", "Accounts"];
+const SIGN_INS = ["Sign-ins", "Providers"];
 
 const LOOKS = [
   SETTINGS_TOPICS.look,

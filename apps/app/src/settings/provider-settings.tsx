@@ -3,14 +3,18 @@ import { useState, type ReactNode } from "react";
 import {
   matchEvidence,
   listingOf,
-  providerId,
   compatibleAlias,
   providerSelection,
   awaitsAChoice,
-  withoutStandIn,
   EMPTY_PROVIDER_CHOICE,
   modelIdentity,
+  type ProviderChoice,
   type ModelId,
+  firstModel,
+  hasModelChoice,
+  legacyLock,
+  familyName,
+  choiceOnly,
   reportedIdentity,
   type ModelDefault,
   type ModelMatch,
@@ -23,6 +27,7 @@ import {
   modelShown,
   ProviderPicker,
   providerWords,
+  routeSummary,
   selectionUnder,
 } from "../kit/provider-picker";
 import { labelledPress } from "../kit/primitives";
@@ -63,25 +68,35 @@ export function ModelDefaults({
   const [notice, say] = useState<Notice | null>(null);
   const title = (id: RoleId | null) =>
     id === null ? name : (roles.find((r) => r.value === id)?.label ?? id);
-  const modelWords = (id: ModelId) => {
-    for (const one of [options, ...elsewhere]) {
+  const catalogs = [options, ...elsewhere];
+  const exactWords = (id: ModelId) => {
+    for (const one of catalogs) {
       const shown = modelShown(one, id);
       if (shown === "default") return null;
       if (shown) return subLine([shown.name, shown.served]);
     }
     return id.startsWith("separate.") ? "A model no provider lists now" : id;
   };
+  const modelWords = (choice: ProviderChoice) => {
+    const id = firstModel(choice);
+    if (!id) return "routes" in choice ? "Program default" : null;
+    if ("routes" in choice && choice.routes[0]!.family)
+      return familyName(options.providers.families, id);
+    return exactWords(id);
+  };
   const describe = (row: ModelDefault) => {
     if (awaitsAChoice(row))
       return awaitsAChoice(providerSelection(row, inherited)) &&
-        !inherited.model &&
-        !here?.model
+        !hasModelChoice(inherited) &&
+        !(here && hasModelChoice(here))
         ? "Work waits until you choose a model"
         : "";
-    const { lock } = providerSelection(row, EMPTY_PROVIDER_CHOICE);
+    if ("routes" in row) return routeSummary(catalogs, row.routes, exactWords);
+    const lock = legacyLock(providerSelection(row, EMPTY_PROVIDER_CHOICE));
     const locked = lock ? providerWords(options, lock.account) : null;
+
     return [
-      row.model ? modelWords(row.model) : null,
+      modelWords(row),
       row.effort,
       locked ? "Locked to " + locked.name : null,
     ]
@@ -89,13 +104,11 @@ export function ModelDefaults({
       .join(" · ");
   };
   const inherited = options.providers.defaults;
-  const parentModel = inherited.model && modelWords(inherited.model);
+  const parentModel = modelWords(inherited);
   const here = own.find((row) => !row.role);
   const setting = (role: RoleId | null) => {
     const row = own.find((x) => x.role === role);
-    const current = row
-      ? { model: row.model, effort: row.effort, lock: row.lock }
-      : null;
+    const current = row ? choiceOnly(row) : null;
     const parent = selectionUnder(role ? (here ?? null) : null, inherited);
     const context = {
       ...options,
@@ -128,22 +141,12 @@ export function ModelDefaults({
               >
                 Change
               </button>
-              {row?.model && (
+              {row && (hasModelChoice(row) || legacyLock(row)) && (
                 <button
                   type="button"
                   className={BUTTON}
                   onClick={async () =>
-                    say(
-                      await write(
-                        own.flatMap((r) =>
-                          r.role !== role
-                            ? [r]
-                            : withoutStandIn(r).lock
-                              ? [{ ...r, model: null, effort: null }]
-                              : [],
-                        ),
-                      ),
-                    )
+                    say(await write(own.filter((r) => r.role !== role)))
                   }
                 >
                   {role ? "Use garden" : "Use default"}
@@ -228,12 +231,11 @@ export function ModelMatches({
   const [target, setTarget] = useState("");
   const [notice, say] = useState<Notice | null>(null);
   const groups = catalogRows(options);
-  const offers = options.providers.connections.flatMap((connection) => {
-    const { account, offers } = connection;
-    const provider = providerId(options.machine, connection);
+  const offers = options.providers.catalog.flatMap((item) => {
+    const { program, offers, id: provider } = item;
     const entry = {
-      name: account.program,
-      shown: providerWords(options, account).name,
+      name: program,
+      shown: providerWords(options, item).name,
     };
     return offers.map((m) => ({
       entry,

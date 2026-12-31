@@ -178,6 +178,8 @@ import {
   ASK_MODELS_AGAIN_SAYS,
   modelsAskedAgain,
   providerChoice,
+  routeFields,
+  routeSchema,
   type ProviderChoice,
   picked,
   pickable,
@@ -527,7 +529,33 @@ const asked = {
   works: startWorks,
   once: nullable(text),
 };
-export const startAsk = struct<StartAsk>(asked);
+const singleStart = struct<StartAsk>(asked);
+const orderedStart = struct({ ...asked, choice: struct(routeFields) });
+export const startAsk: Schemed<
+  StartAsk & { readonly choice?: ProviderChoice }
+> = {
+  ...shaped(eitherShape([singleStart, orderedStart]), (value, where, refuse) =>
+    (isRecord(value) && "choice" in value ? orderedStart : singleStart).decode(
+      value,
+      where,
+      refuse,
+    ),
+  ),
+  schema: {
+    ...(singleStart.schema as object),
+    properties: {
+      ...(singleStart.schema as { properties: Record<string, Json> })
+        .properties,
+      route: { type: "null" },
+      choice: {
+        type: "object",
+        properties: { routes: routeSchema },
+        required: ["routes"],
+        additionalProperties: false,
+      },
+    },
+  },
+};
 const startFields = {
   ...asked,
   reads: readingAt,
@@ -550,7 +578,7 @@ export const tendyStart: Schemed<PersonStart> = {
 const startAddress = (input: TendyStart): Address =>
   input.machine === null ? caller() : itsMachine({ machine: input.machine });
 const START_SAYS =
-  "Starts a Tendy wearing the role named, with the brief you write yourself: what the work is for. Begin the brief with the person's own words in quotation marks, before anything of yours. The new Tendy works in a folder of its own that its role fixes: its own worktree of the repository chosen for the garden it starts in, when its role works in a worktree. Never name a folder or a path in the brief, and never say there where the work must stop unless the person said so: its role knows when its work ends. When a piece of work should be seen as its own, start a Tendy for it, not your program's own subagents, whose work nobody sees. parent is the id of the garden it starts in: your own id starts it inside your garden, working for you alone; the id of the garden you stand in starts it beside you, a peer on the same project. No other id is taken: the Tendy of a garden you start starts the Tendies inside it, so put that work in its brief. name is what the person will know it by, and its garden too: the project or the piece of work it is for, in 1 to 64 characters no other Tendy goes by. machine is null for your own, or a machine as `garden.machines` lists it: start a garden on the machine that holds the repository its work names, as `garden.machines` answers, not on yours by habit. A machine or a repository the person names by its name is named: no path is needed. `garden.about` with \"you\" gives your id, the id of the garden you stand in and your machine. route is null to run on what the garden's settings choose, or what it runs on instead: a program kept and turned on in that garden that fits its role, a credential of kind own for the program's own sign-in, or of kind home or tag with the name of an account or key the person added on the machine it runs on, and a model and an effort, each null for the program's own. The same check as the start form's refuses any other pick. works says where it works: of kind garden, where its role fixes in the garden it starts in; of kind repository, a repository the machine it starts on holds as `garden.machines` lists it or a folder on that machine that is a git repository, which the new Tendy's garden then works in as its own: a role that works in a worktree starts in one of it, and the Tendies started inside follow it; of kind folder, the folder at on that machine as it is, whatever its role, which Tend never empties or removes. once is null, or a key of your own for a start that may be asked twice: asked again with the same key and input, it answers the Tendy it started and starts none, and another input takes another key. You are woken once when it finishes: by the result it leaves, or by word that it went idle twice without one. So end your turn rather than wait in it; `garden.peers` shows its state meanwhile. Speak of a Tendy to the person by its name, as `garden.peers` gives it, never by its id.";
+  "Starts a Tendy wearing the role named, with the brief you write yourself: what the work is for. Begin the brief with the person's own words in quotation marks, before anything of yours. The new Tendy works in a folder of its own that its role fixes: its own worktree of the repository chosen for the garden it starts in, when its role works in a worktree. Never name a folder or a path in the brief, and never say there where the work must stop unless the person said so: its role knows when its work ends. When a piece of work should be seen as its own, start a Tendy for it, not your program's own subagents, whose work nobody sees. parent is the id of the garden it starts in: your own id starts it inside your garden, working for you alone; the id of the garden you stand in starts it beside you, a peer on the same project. No other id is taken: the Tendy of a garden you start starts the Tendies inside it, so put that work in its brief. name is what the person will know it by, and its garden too: the project or the piece of work it is for, in 1 to 64 characters no other Tendy goes by. machine is null for your own, or a machine as `garden.machines` lists it: start a garden on the machine that holds the repository its work names, as `garden.machines` answers, not on yours by habit. A machine or a repository the person names by its name is named: no path is needed. `garden.about` with \"you\" gives your id, the id of the garden you stand in and your machine. Set route to null. Omit choice to use the garden defaults, or give choice with routes in order, using the provider IDs and models from tendy.options or settings.read. The same check as the start form's refuses any other pick. works says where it works: of kind garden, where its role fixes in the garden it starts in; of kind repository, a repository the machine it starts on holds as `garden.machines` lists it or a folder on that machine that is a git repository, which the new Tendy's garden then works in as its own: a role that works in a worktree starts in one of it, and the Tendies started inside follow it; of kind folder, the folder at on that machine as it is, whatever its role, which Tend never empties or removes. once is null, or a key of your own for a start that may be asked twice: asked again with the same key and input, it answers the Tendy it started and starts none, and another input takes another key. You are woken once when it finishes: by the result it leaves, or by word that it went idle twice without one. So end your turn rather than wait in it; `garden.peers` shows its state meanwhile. Speak of a Tendy to the person by its name, as `garden.peers` gives it, never by its id.";
 
 const heldInput = struct<NoInput>({});
 const MACHINES_SAYS =
@@ -1889,7 +1917,7 @@ export const PROCEDURES = {
     {
       call: "tendy.options",
       onlyReads: true,
-      says: "Shows what a Tendy runs on, its defaults, personal model, effort and provider lock, what is available on its machine, limits and any current issue. Give the Tendy id from garden.peers. Reading never changes its choice.",
+      says: "Shows what a Tendy runs on, its defaults and personal routes, and any current issue. providers.catalog lists provider IDs, models, efforts and limits on its machine. Give the Tendy id from garden.peers. Reading never changes its choice.",
     },
   ),
   "tendy.pick": unreadNext(
@@ -1897,7 +1925,7 @@ export const PROCEDURES = {
       call: "tendy.pick",
       onlyReads: false,
       reachesTendies: true,
-      says: "Choose a model, program, account or effort for one Tendy below you. Read tendy.options first. Choose an available model from providers.connections. Omit program and account to let Tend prefer subscriptions, then API keys. A provider lock restricts every request. The choice lasts one turn by default. Use duration tendy for an ongoing choice, or inherit alone to restore the original choice. Only the person can remove their own choice. Shared changes use settings.change and wait for the person.",
+      says: "Replace the routes for a Tendy below you, even a previous personal choice. Read tendy.options for providers and families. Give routes in order. Each row has provider (copy id from providers.catalog), model (exact ID, family ID or null for a permitted program default), family (boolean), effort (or null), and nearest (allow nearest effort). Use duration tendy for a lasting choice, turn for one turn (default), or inherit alone to clear it. Shared defaults and families use settings.change.",
     }),
   ),
   "tendies.pin": unreadNext(

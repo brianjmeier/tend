@@ -140,7 +140,7 @@ const beside = (tend: Tend, role: string, brief: string): Json =>
   );
 
 const ROUTE_SAYS =
-  "route is null to run on what the garden's settings choose, or what it runs on instead: a program kept and turned on in that garden that fits its role, a credential of kind own for the program's own sign-in, or of kind home or tag with the name of an account or key the person added on the machine it runs on, and a model and an effort, each null for the program's own. The same check as the start form's refuses any other pick.";
+  "Set route to null. Omit choice to use the garden defaults, or give choice with routes in order, using the provider IDs and models from tendy.options or settings.read. The same check as the start form's refuses any other pick.";
 
 describe("a base toolkit", () => {
   test("every role gets the garden's skills for writing and advising", () => {
@@ -540,7 +540,7 @@ describe("garden.about", () => {
     ]).toEqual([true, false, false]);
   });
 
-  test("you says what the Tendy runs on and the account it stands on: one the person added by its name, a key as a key, the machine's own sign-in in those words, and nothing of an account a build before did not tell", async () => {
+  test("you names the program and provider, distinguishing named sign-ins, API keys and unknown providers", async () => {
     const g = planted();
     const builder = g.wear("builder");
     const entry = g.roster
@@ -571,7 +571,7 @@ describe("garden.about", () => {
       await told({ kind: "own" }),
       await told(null),
     ]).toEqual([
-      "You run on pi on the account seat one with the model wick-2 at the effort high.",
+      "You run on pi on the provider seat one with the model wick-2 at the effort high.",
       "You run on pi on the key team with the model wick-2 at the effort high.",
       "You run on pi on the machine's own sign-in with the model wick-2 at the effort high.",
       "You run on pi with the model wick-2 at the effort high.",

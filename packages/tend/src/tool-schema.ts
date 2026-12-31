@@ -43,6 +43,16 @@ class ShapeRefused extends Error {}
 
 class UnknownKeyRefused extends ShapeRefused {}
 
+class MissingField extends ShapeRefused {
+  constructor(
+    message: string,
+    readonly path: string,
+    readonly field: SchemaNode,
+  ) {
+    super(message);
+  }
+}
+
 const refuse = (message: string): never => {
   throw new ShapeRefused(message);
 };
@@ -263,7 +273,11 @@ const refuseMissingField = (node: SchemaNode, propertyPath: string): never => {
       : "";
   const meaning =
     shape.description === undefined ? "" : ` ${shape.description}`;
-  return refuse(`The input is missing "${propertyPath}".${choice}${meaning}`);
+  throw new MissingField(
+    `The input is missing "${propertyPath}".${choice}${meaning}`,
+    propertyPath,
+    node,
+  );
 };
 
 const decodeToolProperties = (
@@ -402,6 +416,15 @@ export const validateToolInput = (
     return decodeToolProperties(schema, value, null);
   } catch (error) {
     if (!(error instanceof ShapeRefused)) throw error;
+    if (
+      error instanceof MissingField &&
+      renderShape(expandToJsonSchema(schema)).length > SHAPE_HINT_CAP
+    )
+      throw new InputShapeRefused(
+        cappedHint(
+          `${error.message} ${error.path} takes ${renderShape(expandNode(error.field))}.`,
+        ),
+      );
     const stale = error instanceof UnknownKeyRefused ? STALE_TOOL_LIST : "";
     throw new InputShapeRefused(
       `${error.message} This tool now takes ${shapeHintOf(schema)}.${stale}`,

@@ -204,9 +204,7 @@ export const useRouted = (
           programItems(state.listing),
         )
       : [],
-    state.listing.kind === "read"
-      ? state.listing.listed.find(routesPicks)
-      : state.listing,
+    state.listing,
   );
 
 export type Held = {

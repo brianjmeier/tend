@@ -6,7 +6,6 @@ import {
   type Answer,
   type ModelOptions,
   modelIdentity,
-  providerId,
 } from "../../packages/protocol/src/index";
 import { handedOn, type Env } from "../../packages/world/src/index";
 import { realWorld } from "../../packages/world/src/real";
@@ -214,16 +213,16 @@ export async function offeredBy(
   const answer = (await send("POST", "/v1/rpc/tendy.options", app, { of }))
     .body as Answer;
   if (answer.kind !== "done") throw Error(JSON.stringify(answer));
-  const { machine, providers } = answer.done.options as ModelOptions;
-  for (const connection of providers.connections) {
-    if (connection.account.program !== program) continue;
-    const model = connection.offers.find((m) => m.id === offer);
+  const { providers } = answer.done.options as ModelOptions;
+  for (const provider of providers.catalog) {
+    if (provider.program !== program) continue;
+    const model = provider.offers.find((m) => m.id === offer);
     if (model)
       return modelIdentity(
-        connection.account.program,
+        provider.program,
         model,
         providers.matches,
-        providerId(machine, connection),
+        provider.id,
       );
   }
   throw Error("Missing " + offer + " from " + program);

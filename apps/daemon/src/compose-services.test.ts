@@ -2830,7 +2830,7 @@ describe("a machine's accounts and its own settings are answered by that machine
       },
     ]);
     expect([whyOfBody(misnamed), removed, gone]).toEqual([
-      'The account name "../away" must be letters, digits, hyphens or underscores.',
+      'The provider name "../away" must be letters, digits, hyphens or underscores.',
       { kind: "done", done: { removed: "work", program: "stand-in-devbox" } },
       "gone",
     ]);
@@ -3487,7 +3487,7 @@ describe("an account signs in from Settings, through the program's own sign-in, 
     pair.mend();
     await pair.stop();
     expect([readWhy(unknown), readWhy(nobody), readWhy(away)]).toEqual([
-      "stand-in-devbox has no account named nobody that Tend added.",
+      "stand-in-devbox has no provider named nobody that Tend added.",
       ENDED,
       expect.stringContaining(
         "the link to devbox is down, so it got no answer",
@@ -4355,7 +4355,17 @@ describe("starting a Tendy is one procedure: the form calls it as the person, an
       Object.keys(tool?.inputSchema.properties ?? {}).sort(),
       [...(tool?.inputSchema.required ?? [])].sort(),
     ]).toEqual([
-      ["brief", "machine", "name", "once", "parent", "role", "route", "works"],
+      [
+        "brief",
+        "choice",
+        "machine",
+        "name",
+        "once",
+        "parent",
+        "role",
+        "route",
+        "works",
+      ],
       ["brief", "machine", "name", "once", "parent", "role", "route", "works"],
     ]);
     expect(tool?.inputSchema.properties.name).toEqual({

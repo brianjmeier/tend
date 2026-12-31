@@ -412,7 +412,7 @@ export const SWITCH_SAID: Readonly<
     `The refusal is behind it, so this conversation is back on ${to}.`,
   freed: ({ back, to }) =>
     `${back} is free again, so this conversation is back on ${to}.`,
-  pinned: ({ to }) => `Its pin changed, ${MOVED_TO} ${to}.`,
+  pinned: ({ to }) => `Its routes changed, ${MOVED_TO} ${to}.`,
 };
 
 export type Seen = {

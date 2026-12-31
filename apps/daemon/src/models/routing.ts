@@ -27,7 +27,7 @@ export type Fence = {
 export const ANYTHING: Fence = { programs: null, kinds: [], denyProviders: [] };
 
 const KIND_WORDS: Readonly<Record<CredentialKind, string>> = {
-  home: "an account home",
+  home: "a saved sign-in",
   tag: "a key",
   own: "its own sign-in",
 };
@@ -73,7 +73,7 @@ export const fenceRefuses = (
 };
 
 export type BanOn = (
-  route: Route,
+  route: Route & { readonly provider: string },
   offers: readonly ModelOffer[],
 ) => ModelBan | null;
 export type RoutingEvent =
