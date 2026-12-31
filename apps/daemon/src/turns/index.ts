@@ -750,13 +750,15 @@ const pointOf = async (kept: Transcript, n: number): Promise<PointFound> => {
 
 const markerOf = (before: number): TurnRow => ({ kind: "wentBack", before });
 
-const overAtEnd = (rows: readonly Row[]): number | null =>
-  rows[
-    rows.reduce(
-      (last, one, at) => (one.row.kind === "startedOver" ? last : at),
-      -1,
-    ) + 1
-  ]?.n ?? null;
+const overAtEnd = (rows: readonly Row[]): number | null => {
+  let over: number | null = null;
+  for (let at = rows.length - 1; at >= 0; at--) {
+    const { n, row } = rows[at]!;
+    if (row.kind === "startedOver") over = n;
+    else if (row.kind !== "note" && row.kind !== "turn") break;
+  }
+  return over;
+};
 
 type Ended = Extract<TurnEvent, { readonly kind: "ended" }>;
 
@@ -859,6 +861,7 @@ type Owned = {
   programAdmission(): () => boolean;
   readonly conversation: Conversation;
   supersede(): void;
+  showQueue(): void;
   resting(): boolean;
   switchTo(
     to: Route,
@@ -1243,6 +1246,7 @@ const owned = ({
     const queued = [
       ...unread.flatMap((delivery) => sayOf(delivery, STEERING)),
       ...queuedOf(queue, steering, waitsNow()),
+      ...(gone ? owner.parked.map(parkedSay) : []),
       ...fyis.flatMap((delivery) => sayOf(delivery, FYI_WAITS)),
     ];
     const text = queuedText(queued);
@@ -1823,14 +1827,24 @@ const owned = ({
     try {
       const result = await whileRunning(() => running.deliver(delivery), {
         kind: "gone",
+        ...(life.aborted ? { beforeSend: true } : {}),
       });
       if (
-        !identified(giving) ||
-        (!life.aborted && (result.kind !== "gone" || result.beforeSend))
+        (result.kind !== "gone" || result.beforeSend) &&
+        (!identified(giving) || !life.aborted)
       )
         return result;
     } catch (error) {
       if (!identified(giving)) throw error;
+    }
+    if (!identified(giving)) {
+      if (giving.kind === "mail" && queue.includes(giving)) {
+        queue = queue.filter((one) => one !== giving);
+        await write([
+          { kind: "note", words: LOST_RECEIPT, detail: shownOf(giving).words },
+        ]);
+      }
+      return { kind: "uncertain" };
     }
     if (!life.aborted) {
       await uncertainHandoff([giving]);
@@ -3141,6 +3155,7 @@ const owned = ({
         stops,
         stoppedThrough,
       })),
+    showQueue,
     resting: () => rested,
     switchTo: (to, handover, at) => {
       const asked = Promise.withResolvers<Refusal | null>();
@@ -3914,7 +3929,8 @@ export const conversations = (
       const owner = ownerOf(tendy);
       return owner.run(async () => {
         owner.parked = letters;
-        if (openOwned(tendy) !== null) return;
+        const open = openOwned(tendy);
+        if (open !== null) return open.showQueue();
         const read = await pendingOf(tendy);
         tellsKept(tendy, read.kind === "read" ? read.held : NOTHING_HELD);
       });

@@ -4616,7 +4616,6 @@ const roster = (
         kind: "asleep",
         why: `${entry.name} could not be launched again: ${launched.why}`,
       };
-    setAside.delete(entry.id);
     if (writer.doc().part(movedKey(entry.id)) !== null)
       await writer.commit(
         () => new Map<PartKey, Json | null>([[movedKey(entry.id), null]]),
@@ -6376,6 +6375,7 @@ const roster = (
       );
     }
     if (had !== null) setAside.set(entry.id, had);
+    else if (run !== null) setAside.delete(entry.id);
     await conversations.startedOver(entry.id);
     await models.finishTurn(entry.id);
     return doneAll({ startedOver: entry.id, setAside: setAside.has(entry.id) });
@@ -7224,6 +7224,12 @@ const roster = (
     for await (const { tendy, event } of conversations.events.subscribe(
       signal,
     )) {
+      if (
+        event.kind === "started" &&
+        event.of === "work" &&
+        event.begun.kind !== "program"
+      )
+        setAside.delete(tendy);
       if (event.kind === "resumable") {
         const run =
           runs
