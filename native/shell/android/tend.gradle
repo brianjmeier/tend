@@ -15,6 +15,7 @@ android {
     sourceSets.main.res.srcDir(new File(here, "src/main/res"))
     buildFeatures.resValues = true
     defaultConfig.resValue("string", "tend_releases", releases)
+    defaultConfig.resValue("string", "tend_alert_sender", System.getenv("TEND_ANDROID_SENDER") ?: "")
     if (hasPush) {
         sourceSets.main.java.srcDir(new File(here, "src/firebase/java"))
         firebase.each { name, value -> defaultConfig.resValue("string", name, value) }

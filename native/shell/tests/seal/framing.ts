@@ -612,7 +612,6 @@ const composing = (route: Route, fallen: Fallen, printLine: PrintLine) =>
         printLine,
         forks: FORKS_CLOSED,
         garden: { name: "Moss", escStops: true },
-        talk: null,
       }),
     ),
   );
@@ -750,7 +749,6 @@ const talking = (key: string, above: Crowd, transcript: "shown" | "hidden") => {
   });
   const talk = createElement(Talk, {
     key,
-    sighting: null,
     lostKeyboard: false,
     pointing: NOT_POINTING,
     platform: "mac",

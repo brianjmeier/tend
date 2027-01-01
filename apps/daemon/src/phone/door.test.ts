@@ -110,7 +110,6 @@ const BEFORE_HOME_SETTINGS = [
   "comments.delete",
   "comments.clear",
   "phone.push",
-  "phone.say",
   "phone.errands",
   "phone.errandEnded",
   "person.activity",

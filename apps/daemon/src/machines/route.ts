@@ -41,7 +41,6 @@ import { endedRefusal, forwarded, readOf, refusedAs } from "./forwarded";
 import { HELPER_UNREACHED, isFromHere } from "./from-here";
 import { peerRows, type JobOf } from "./settings-rows";
 import {
-  withoutScreen,
   type AskAgain,
   type Asked,
   type Keeping,
@@ -397,7 +396,7 @@ const askedOf = (
   id,
   procedure: name,
   about,
-  input: withoutScreen(name, input as Json),
+  input: input as Json,
   hand: handOf(as),
   machine,
 });

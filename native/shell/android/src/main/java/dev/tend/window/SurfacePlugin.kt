@@ -3,7 +3,6 @@ package dev.tend.window
 import androidx.annotation.Keep
 import android.Manifest
 import android.app.Activity
-import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.webkit.WebView
@@ -26,10 +25,7 @@ class SurfacePlugin(private val activity: Activity) : Plugin(activity) {
   override fun load(webView: WebView) {
     BubbleActivity.garden = java.lang.ref.WeakReference(webView)
     Surface.start(activity)
-    Surface.opened(activity, activity.intent)
   }
-
-  override fun onNewIntent(intent: Intent) = Surface.opened(activity, intent)
 
   override fun onPause(activity: AppCompatActivity) = Sendings.left(activity)
 
@@ -52,8 +48,8 @@ class SurfacePlugin(private val activity: Activity) : Plugin(activity) {
         "pin" -> done(invoke) { Surface.pin(activity, asked.text("id"), asked.text("name")) }
         "bubble" -> asked.flag("on").let { on -> Surface.bubble(activity, on); withNotifications(invoke, on) }
         "push" -> asked.flag("on").let { on -> Surface.push(activity, on); withNotifications(invoke, on) }
-        "talked" -> done(invoke) { Talks.sent(activity, asked.text("id")) }
-        "assistant" -> done(invoke) { Assistant.choose(activity) }
+        "notificationSettings" -> done(invoke) { Surface.notificationSettings(activity) }
+        "notify" -> done(invoke) { Surface.ask(activity, asked.text("ticket")) }
         "errand" -> done(invoke) { Errands.run(activity, asked.getJSONObject("errand")) }
         "open" -> done(invoke) { Errands.open(activity, Uri.parse(asked.text("href"))) }
         "nearby" -> invoke.resolve(Nearby.look(activity))
@@ -64,7 +60,7 @@ class SurfacePlugin(private val activity: Activity) : Plugin(activity) {
         }
         "sending" -> {
           Sendings.going(activity, asked.text("what"), if (asked.isNull("percent")) null else asked.whole("percent").toInt())
-          val first = !askedToNotify && getPermissionState("notifications") == PermissionState.PROMPT
+          val first = !askedToNotify && !Surface.prefs(activity).contains("push") && getPermissionState("notifications") == PermissionState.PROMPT
           askedToNotify = true
           if (first) withNotifications(invoke, true) else invoke.resolve(JSObject())
         }

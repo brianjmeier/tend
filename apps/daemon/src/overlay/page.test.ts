@@ -28,10 +28,7 @@ const settle = async (): Promise<void> => {
 
 const made = () => {
   const clock = manualClock(FAKE_START);
-  let left = 0;
-  const page = overlayPageOn(clock, () => {
-    left += 1;
-  });
+  const page = overlayPageOn(clock);
   const answers: number[] = [];
   const drawings: (DrawsTendy | null | undefined)[] = [];
   const says = (
@@ -49,12 +46,12 @@ const made = () => {
       });
     return quits;
   };
-  return { clock, page, answers, drawings, says, left: () => left };
+  return { clock, page, answers, drawings, says };
 };
 
 describe("the overlay's page saying it is there", () => {
-  test("it is not there until it says so, is there while it waits and between waits, and is gone, and told of once, when it has not called again for a while", async () => {
-    const { clock, page, answers, says, left } = made();
+  test("it is not there until it says so, is there while it waits and between waits, and is gone, when it has not called again for a while", async () => {
+    const { clock, page, answers, says } = made();
     const seen = [page.shown()];
     says(1);
     seen.push(page.shown());
@@ -63,21 +60,14 @@ describe("the overlay's page saying it is there", () => {
     seen.push(page.shown());
     clock.advance(PAGE_GONE_MS - 1);
     seen.push(page.shown());
-    const told = [left()];
     clock.advance(1);
     seen.push(page.shown());
-    told.push(left());
     clock.advance(PAGE_GONE_MS);
-    told.push(left());
-    expect([seen, answers, told]).toEqual([
-      [false, true, true, true, false],
-      [1],
-      [0, 1, 1],
-    ]);
+    expect([seen, answers]).toEqual([[false, true, true, true, false], [1]]);
   });
 
   test("a page that calls again after its own wait for an error loses nothing, however long it then stays, and one answered at once starts the wait over", async () => {
-    const { clock, page, says, left } = made();
+    const { clock, page, says } = made();
     says(1);
     clock.advance(HEARD_WAIT_MS);
     await settle();
@@ -87,45 +77,42 @@ describe("the overlay's page saying it is there", () => {
     clock.advance(HERE_AGAIN_MS);
     says(1);
     clock.advance(HEARD_WAIT_MS - 1);
-    expect([page.shown(), left()]).toEqual([true, 0]);
+    expect(page.shown()).toBe(true);
   });
 
   test("a call that ends while another waits starts no wait to be gone", async () => {
-    const { clock, page, says, left } = made();
+    const { clock, page, says } = made();
     says(1);
     clock.advance(HEARD_WAIT_MS - 1);
     says(1);
     clock.advance(1);
     await settle();
     clock.advance(PAGE_GONE_MS);
-    expect([page.shown(), left()]).toEqual([true, 0]);
+    expect(page.shown()).toBe(true);
   });
 
-  test("a page cut off as it calls again is gone at once, and told of once", async () => {
-    const { clock, page, says, left } = made();
+  test("a page cut off as it calls again is gone at once", async () => {
+    const { clock, page, says } = made();
     says(1);
     clock.advance(HEARD_WAIT_MS);
     await settle();
     says(1).abort();
     await settle();
-    const cut = [page.shown(), left()];
+    const cut = page.shown();
     clock.advance(PAGE_GONE_MS);
-    expect([cut, left()]).toEqual([[false, 1], 1]);
+    expect([cut, page.shown()]).toEqual([false, false]);
   });
 
-  test("a page that goes away while it waits is gone at once, unless another is there, and the last to go is told of", async () => {
-    const { page, says, left } = made();
+  test("a page that goes away while it waits is gone at once, unless another is there", async () => {
+    const { page, says } = made();
     const first = says(1);
     const next = says(1);
     first.abort();
     await settle();
-    const other = [page.shown(), left()];
+    const other = page.shown();
     next.abort();
     await settle();
-    expect([other, [page.shown(), left()]]).toEqual([
-      [true, 0],
-      [false, 1],
-    ]);
+    expect([other, page.shown()]).toEqual([true, false]);
   });
 
   test("a page that says it is hidden is off the screen at once, though it is still there and the wait it opened while shown goes on, still hears a setting change, and is on the screen again the moment it says it shows", async () => {

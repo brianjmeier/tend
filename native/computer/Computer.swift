@@ -4,7 +4,6 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import LightweightCodeRequirements
-import NaturalLanguage
 import os
 import Security
 import UniformTypeIdentifiers
@@ -93,8 +92,6 @@ let TEXT_DEPTH = 24
 struct Allowed: Encodable {
     let screen: Bool
     let accessibility: Bool
-    let microphone: Bool
-    let speech: Bool
 
     func orRefuses() throws {
         let missing: [Grant] = (screen ? [] : [.screen]) + (accessibility ? [] : [.accessibility])
@@ -103,7 +100,7 @@ struct Allowed: Encodable {
 }
 
 enum Sense: String, Decodable {
-    case hearing, seeing
+    case seeing
 }
 
 let TEND_BUNDLE = "dev.tend.window"
@@ -962,212 +959,8 @@ func readText(_ root: Readable) -> String {
     return String(parts.joined(separator: "\n").prefix(TEXT_CAP))
 }
 
-struct Heard: Encodable {
-    let kind = "heard"
-    let said: String
-    let final: Bool
-}
-
-struct Started: Encodable {
-    let kind = "started"
-}
-
-struct Ready: Encodable {
-    let kind = "ready"
-}
-
-struct Level: Encodable {
-    let kind = "level"
-    let level: Double
-}
-
-let LEVEL_EVERY: Double = 0.05
-let LEVEL_FLOOR_DB: Double = -50
-let LEVEL_ATTACK: Double = 0.06
-let LEVEL_RELEASE: Double = 0.2
-
-func loudness(_ rms: Double) -> Double {
-    guard rms > 0 else { return 0 }
-    let decibels = 20 * log10(rms)
-    return min(1, max(0, (decibels - LEVEL_FLOOR_DB) / -LEVEL_FLOOR_DB))
-}
-
-struct Meter {
-    let rate: Double
-    var level: Double = 0
-    var squares: Double = 0
-    var count = 0
-    private var ready = false
-    private var windows = 0
-    private var floor = 0.0
-    private var previous = 0.0
-    private var pair = 0.0
-    private var initialLow = Double.infinity
-    private var initialHigh = 0.0
-    private var activity: [Double] = []
-
-    func overlaps(start: Double, end: Double) -> Bool {
-        start.isFinite && end.isFinite && end > start && activity.contains { $0 >= start - 0.15 && $0 <= end + 0.2 }
-    }
-
-    private mutating func measure(_ rms: Double) {
-        windows += 1
-        let time = Double(windows * window) / rate
-        if windows == 1 { floor = rms }
-        let sustained = min(previous, rms)
-        let starting = time <= 0.5
-        if starting {
-            initialLow = min(initialLow, rms)
-            initialHigh = max(initialHigh, rms)
-        }
-        let modulated = starting && initialHigh > 1.3 * initialLow && windows >= 3
-        if sustained > 0.00035 && (sustained > 1.8 * floor || modulated) {
-            activity.append(time)
-        } else if starting && pair > max(0.00035, 1.8 * rms) {
-            activity.append(time - LEVEL_EVERY)
-        }
-        pair = sustained
-        previous = rms
-        floor += (rms - floor) * (rms < floor ? 0.4 : 0.04)
-        while let oldest = activity.first, time - oldest > 120 { activity.removeFirst() }
-    }
-
-    init(rate: Double) {
-        self.rate = rate
-    }
-
-    var window: Int { max(1, Int((rate * LEVEL_EVERY).rounded())) }
-
-    mutating func take(_ samples: [Float]) -> (ready: Bool, levels: [Double]) {
-        let wasReady = ready
-        if !samples.isEmpty { ready = true }
-        var levels: [Double] = []
-        for sample in samples {
-            squares += Double(sample) * Double(sample)
-            count += 1
-            if count >= window {
-                let rms = (squares / Double(count)).squareRoot()
-                measure(rms)
-                let target = loudness(rms)
-                let tau = target > level ? LEVEL_ATTACK : LEVEL_RELEASE
-                level += (target - level) * (1 - exp(-LEVEL_EVERY / tau))
-                levels.append((level * 100).rounded() / 100)
-                squares = 0
-                count = 0
-            }
-        }
-        return (!wasReady && ready, levels)
-    }
-}
-
-func startedLine() throws -> Data {
-    var line = try JSONEncoder().encode(Started())
-    line.append(0x0A)
-    return line
-}
-
-func earLines(_ taken: (ready: Bool, levels: [Double])) throws -> Data {
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.sortedKeys]
-    var lines = Data()
-    if taken.ready {
-        lines.append(try encoder.encode(Ready()))
-        lines.append(0x0A)
-    }
-    for level in taken.levels {
-        lines.append(try encoder.encode(Level(level: level)))
-        lines.append(0x0A)
-    }
-    return lines
-}
-
-func sentences(_ transcript: String) -> [String] {
-    let tokenizer = NLTokenizer(unit: .sentence)
-    tokenizer.string = transcript
-    return tokenizer.tokens(for: transcript.startIndex..<transcript.endIndex)
-        .map { transcript[$0].trimmingCharacters(in: .whitespacesAndNewlines) }
-        .filter { !$0.isEmpty }
-}
-
-func heardLines(_ transcript: String) throws -> Data {
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-    var lines = Data()
-    for said in sentences(transcript) {
-        lines.append(try encoder.encode(Heard(said: said, final: true)))
-        lines.append(0x0A)
-    }
-    return lines
-}
-
-func hearingLine(_ transcript: String) throws -> Data {
-    let said = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !said.isEmpty else { return Data() }
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-    var line = try encoder.encode(Heard(said: said, final: false))
-    line.append(0x0A)
-    return line
-}
-
-let WAKE_HINTS = ["Tendy", "hey Tendy"]
-
-func wakeHints(_ chosen: [String]) -> [String] {
-    WAKE_HINTS + chosen.filter { !WAKE_HINTS.contains($0) }
-}
-
-let MIC_RESTARTS = 8
-
-let MIC_CHANGED = Failure("The microphone changed or stopped delivering audio. Check your Mac’s sound input and try listening again.")
-
-func usableInput(rate: Double, channels: UInt32) -> Bool {
-    (8000...768000).contains(rate) && channels > 0
-}
-
-struct Microphone {
-    enum Decision { case keep, rebuild, stop }
-    private(set) var generation = 0
-    private var last: Double
-    private var began: Double
-    private var invalid = false
-    private var retries = 0
-
-    init(now: Double) { began = now; last = now }
-
-    mutating func changed(generation: Int) {
-        if generation == self.generation { invalid = true }
-    }
-
-    mutating func received(generation: Int, now: Double) -> Bool {
-        guard !invalid, generation == self.generation else { return false }
-        if now - began >= 10 { retries = 0 }
-        last = now
-        return true
-    }
-
-    mutating func poll(now: Double) -> Decision {
-        guard invalid || now - last >= 3 else { return .keep }
-        generation += 1
-        guard retries < MIC_RESTARTS else { return .stop }
-        retries += 1
-        invalid = false
-        began = now
-        last = now
-        return .rebuild
-    }
-}
-
-func checkListening(microphone: Bool, speech: Bool) throws {
-    guard microphone else {
-        throw Failure("Tend needs the Microphone to listen. Allow Tend in System Settings under Privacy & Security, Microphone.")
-    }
-    guard speech else {
-        throw Failure("Tend needs Speech Recognition to understand what is said. Allow Tend in System Settings under Privacy & Security, Speech Recognition.")
-    }
-}
-
 enum Action: String, Decodable {
-    case glance, still, shot, app, listen, allow, grants, bar
+    case glance, still, shot, app, allow, grants, bar
 }
 
 struct Request: Decodable {
@@ -1175,7 +968,7 @@ struct Request: Decodable {
     private let fields: KeyedDecodingContainer<Field>
 
     private enum Field: CodingKey {
-        case action, exclude, allowed, app, pid, senses, hints
+        case action, exclude, allowed, app, pid, senses
     }
 
     init(_ data: Data) throws {
@@ -1197,10 +990,6 @@ struct Request: Decodable {
 
     func senses() throws -> [Sense] {
         try fields.decode([Sense].self, forKey: .senses)
-    }
-
-    func hints() throws -> [String] {
-        try fields.decodeIfPresent([String].self, forKey: .hints) ?? []
     }
 }
 

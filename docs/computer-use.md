@@ -28,7 +28,7 @@ Tend from the list with the minus button and add it again, so macOS copies
 the new requirement. Every try asks macOS afresh. An ad hoc build names one
 exact binary in its requirement, so its daemon cannot use Tend's grant, and
 the refusal says so. The mismatch was read in macOS's log for Screen
-Recording and Microphone. A grant on a release signed the new way has not
+Recording. A grant on a release signed the new way has not
 been tried yet.
 
 **Treat these as Mac permissions for the whole process tree.** macOS can
@@ -51,8 +51,7 @@ right before each look and right before it sends each click, key or value.
 Without your yes a Tendy learns only which apps have windows open, by name.
 Their titles stay hidden.
 
-That holds for Home's Tendy over your other windows too. What it watches, what
-goes with the words you say over an app, and the pictures it takes with
+That holds for Home's Tendy over your other windows too. What it watches and the pictures it takes with
 `overlay.look` come only from windows of apps you allowed for Home. It is the
 same list, the same card and the same check.
 
@@ -104,8 +103,7 @@ When the Tendy that raised it or the garden it asks for ends or moves to another
 machine, or its machine is unlinked, the card is taken down and nothing is
 allowed. Whoever still needs the app looks again, and a new card asks you.
 
-**What counts as writing.** What you type or say to a Tendy in its chat, what you
-say to Home over your other windows, and words you add to an answer. It counts
+**What counts as writing.** Messages you send in a chat or through the overlay and words you add to an answer. It counts
 when you send it from Tend on the Mac or from a phone paired with it. Picking an
 option, a comment on a page and something shared from the phone do not count. The
 Mac keeps its own record and never asks a linked machine, so what you write at
@@ -113,8 +111,7 @@ another machine lifts neither a Not now nor a Stop.
 
 Turning on watching allows no app. While Home may see none, Tendy says so once,
 beside itself: "I can't see any app yet. Ask me about one, and a card asks you."
-It says it again when you turn watching on anew or take the last app back. Watching and
-speaking never raise a card. Only a look at an app Home names does.
+It says it again when you turn watching on anew or take the last app back. Watching never raises a card. Only a look at an app Home names does.
 
 When you remove an app, or leave one out, whatever was read of it and still waits
 for Home is dropped, also what a program was given and had not read when it ended.
@@ -540,8 +537,7 @@ serve Home's overlay.
 | `still`  | the same, and `pid`                                                                         | Whether that app may still be seen, with no file panel up.                                                                                                                                                                                                                                                   |
 | `shot`   | the same                                                                                    | A JPEG of the main display with only the windows of allowed apps, whose they are, and the app in front when it is not allowed. The rest is plain. Its long edge is at most 1280 pixels.                                                                                                                      |
 | `app`    | `name` and `exclude`                                                                        | The signature of the app with that name, so that the card can ask for it.                                                                                                                                                                                                                                    |
-| `listen` | `hints`, the wake words the person chose                                                    | One line of JSON at a time until stdin closes or SIGTERM.                                                                                                                                                                                                                                                    |
-| `allow`  | `senses`, any of `hearing` and `seeing`                                                     | What macOS allows now: Screen Recording, Accessibility, Microphone and Speech Recognition.                                                                                                                                                                                                                   |
+| `allow`  | `senses`, empty or with `seeing`                                                            | Whether macOS allows Screen Recording and Accessibility.                                                                                                                                                                                                                                                     |
 
 **The daemon decides what Home may see.** Right before each picture and reading it
 works out Home's allowed apps with the function computer use goes by, and gives
@@ -562,34 +558,13 @@ Dock, notification banners and the desktop are not in it. That takes macOS 14.2.
 On macOS 14.0 and 14.1 the picture is refused, and so is reading an allowed app, so
 watching turns itself off when one comes to the front. The refusal says why.
 
-`listen` hears with Apple's on-device
-[SpeechAnalyzer](https://developer.apple.com/documentation/speech/speechanalyzer)
-(macOS 26 and later), leaning toward "Tendy", "hey Tendy" and the hints. It
-writes these lines:
-
-- `{"kind": "started"}` once it runs, and `{"kind": "ready"}` once the
-  microphone hears.
-- `{"kind": "level", "level": 0.25}` for how loud it is now.
-- `{"kind": "heard", "said": …, "final": false}` while a sentence is spoken,
-  and the same with `"final": true` once it is finished.
-
 ### Who asks for permission
 
-`glance`, `shot` and `listen` never prompt. Without a grant they need they fail
-and name it: Screen Recording and Accessibility for the first two. Only two actions prompt. `grants` does when computer use starts. `allow`
-does with `hearing` for Microphone and Speech Recognition, and with `seeing` for
-Screen Recording and Accessibility. With no sense it only reads. Tend calls it,
-and names what macOS refused, when
-
-- setup or a switch in Settings turns watching or listening on,
-- the person says "start watching", before that setting is written,
-- the person first presses to talk, for the microphone, and then, in the
-  overlay's chat, for Screen Recording and Accessibility if the window beside
-  their words cannot be read.
-
-The wake word and the watch loop try again quietly in the background and
-never prompt. Home's `overlay.look` never prompts either, because nobody may
-be at the Mac when Home looks: it reads the grants and names what is missing.
+`glance` and `shot` name any missing permissions without prompting. When
+computer use starts, `grants` can ask for Screen Recording and Accessibility.
+During setup or when you turn on watching, `allow` with `seeing` can request
+the same permissions. With an empty list it only checks them. The watch loop
+and Home's `overlay.look` never prompt.
 
 ### Through the daemon
 
@@ -598,19 +573,10 @@ A daemon with no helper beside it refuses in words.
 
 - `overlay.glance` reads what is in front once, and gives the page that reading
   with its number. `overlay.allow` runs the action of the same name once.
-- `overlay.tell` and `overlay.speak` take that number: the first for what the
-  watch loop saw, the second beside the person's words. The daemon judges the
-  reading again, then sends `overlay.screen` or `overlay.say` to Home.
-  A number it no longer knows counts as nothing seen, and the words go alone.
+- `overlay.tell` takes that number. The daemon checks the reading again and
+  sends `overlay.screen` to Home only if the reading is still allowed.
 - `overlay.forget` drops what of the screen still waits for Home, once Home may
   see less than before.
-- `overlay.listen` starts or stops the listening helper. `overlay.heard`
-  waits up to 25 s for sentences numbered after the last one read, or for the
-  ear to change, or says why nothing listens. Wake words changed while it
-  listens go to a fresh helper, which takes over from the first. The helper
-  also stops at once when the overlay is turned off or Tend quits, 8 s after
-  the overlay's page falls silent if nobody is reading, and after a minute in
-  which nobody read what it heard. What was heard is never logged.
 - `overlay.here` waits up to 25 s, and the overlay's page keeps one open for
   as long as it lives, saying whether it is on the screen. A page hidden with
   Tend, or not shown yet, says it is not. It is how the daemon knows Tendy is
@@ -619,21 +585,11 @@ A daemon with no helper beside it refuses in words.
   use draws it out at work, and to show it again; on its next call the page
   says it did, and where Tendy's feet stand on the screen, which it reads from
   the window with `overlay_seat`. A page that has not done so within a second
-  is not waited for. `overlay.there` says whether Tendy is on
-  the screen.
-  While Tend is hidden the page neither watches nor listens for the wake
-  word, and it goes on with both when Tend is back. The time limit on
-  watching runs on meanwhile and turns watching off when it ends.
+  is not waited for. Hiding Tend pauses watching while its time limit runs on.
 - `overlay.screen` sends Home what the watch loop saw. It lands in Home's
   talk as a `screen` row, never as the person's words.
-- `overlay.say` sends Home the person's spoken words with the front app and, when
-  Home may see it, its window title and its text. While the link to Home is down
-  the words are kept to be sent later, without the title and the text. They land as two rows: the words as the
-  person's own, then a `screen` row Home reads as the screen's. When an
-  excluded app or Tend itself is in front, the words go alone.
 - `overlay.look` is the one overlay call a Tendy makes, and only Home's own
-  Tendy holds it. It returns a fresh `shot`, marked as the screen's, for when
-  the text beside the words is not enough. With the name of an app Home may not
+  Tendy holds it. It returns a fresh `shot`, marked as the screen's, when Home needs a picture. With the name of an app Home may not
   see, it raises the card. Without one, it says which app is in front and that
   Tendy can ask for it. It runs on the Mac the person
   sits at, wherever Home lives. It refuses while your Stop holds Home, while the
@@ -646,29 +602,13 @@ A daemon with no helper beside it refuses in words.
 
 ### What the person sees of the overlay
 
-- **Watching and listening.** Settings of this machine turn them on:
-  `overlay.watch`, `overlay.listen`, `overlay.wakeWords` ("hey Tendy,
-  Tendy"), `overlay.excluded` (apps by bundle id, or by name as the menu bar
-  or Finder shows it, in any case and with or without ".app", along with
-  every app and program stored inside them, Tend's own window always left
-  out) and `overlay.watchFor` (30 min, at least 1 min, counted from when
-  watching started even when changed meanwhile).
-  Under Tendy, a small eye shows while the screen is watched. Beside it,
-  level bars move while it listens, or a crossed-out microphone shows when it
-  cannot. A calm Tendy stands attentive while it listens. Words after a wake
-  word go to Home as the person's own.
-- **Instant commands.** After a wake word, "start watching", "stop
-  watching", "stop listening" and "open the chat" are handled in code and
-  never reach Home.
-- **The talk press.** A microphone glyph beside send, in the overlay's chat
-  and the main window's, listens for one sentence and sends it to that
-  chat's Tendy as the person's words. From the overlay's chat the words go
-  with what is in front; from the main window they go alone, since Tend is in
-  front there. What is typed in the box stays. A second press stops
-  listening and sends nothing, and so does hiding the window it was pressed
-  in. While Tendy is over the other windows and
-  listens for its name, a sentence that starts with a wake word is left to
-  Home, and the ear stays open afterwards.
+- **Watching.** Turn on `overlay.watch` for this machine to watch the apps
+  you allow. A small eye appears under Tendy while it watches. Set
+  `overlay.watchFor` to change the time limit (30 minutes by default, at
+  least one minute). The limit runs from the original start time.
+  `overlay.excluded` takes bundle IDs or app names with or without ".app"
+  and ignores case. It also excludes apps and programs inside them. Tend's
+  own window is always left out.
 - **The bubble.** With the chat closed, Home's latest reply shows beside
   Tendy in the overlay's `line` size (400×232; the open chat is 520×660). It
   stays until read: opening the chat, Escape, or its dismiss glyph. A press
@@ -679,12 +619,8 @@ A daemon with no helper beside it refuses in words.
   became of a Tendy, or a listener Home set, and never Tend's reminder of Home's
   own work. A turn that only the watch loop woke shows nothing. Home's reply to
   your latest words shows wherever you wrote them. Only later news and cards stop
-  once you write to Home from Tend's own window or the phone. The bubble also says when something said
-  aloud was refused, or went to Home without the screen, and when watching
-  ended because macOS would not allow it. It stands under the words or the
-  reply, or alone, until it is dismissed the same way, the person says the
-  next thing, or watching works again. Words refused or sent without the
-  screen say so each time.
+  once you write to Home from Tend's own window or the phone. If macOS stops allowing watching,
+  a note appears beside Tendy until dismissed or watching works again.
 - **A card over your other windows.** A card that Home or any Tendy in it raised after
   words you sent from the overlay shows in the bubble as well, such as "Perilla
   asks: Which footer?", and says when another waits. It shows while computer use draws
@@ -706,7 +642,7 @@ A daemon with no helper beside it refuses in words.
   apps. Where **Keep Tend over your other apps out of screen recordings and
   screens you share** is off, or not there on older macOS, others see them too
   when you share or record your whole screen.
-- **Haiku for Home.** Under the listening switch, "Home's Tendy answers on
+- **Haiku for Home.** Under the watching switch, "Home's Tendy answers on
   Haiku" pins Home's own Tendy, and no other, to Haiku through Claude Code.
   It is off by default. Turned off, Home has back the pin it had, or none.
   Picking another model for Home ends it, and so does moving Home to another

@@ -279,6 +279,13 @@ describe("building the Android phone app", () => {
       bench,
       `${REPO}/${ANDROID_GENERATED}/app/src/main/java/dev/tend/window/MainActivity.kt`,
     );
+    expect(activity).toContain(
+      "if (savedInstanceState != null) intent.data = null",
+    );
+    expect(activity).toContain("Surface.opened(this, intent)");
+    expect(activity.indexOf("Surface.opened(this, intent)")).toBeLessThan(
+      activity.indexOf("super.onNewIntent(intent)"),
+    );
     expect([
       manifestRefusals(manifest),
       gradle.endsWith('apply(from = "../../../android/tend.gradle")\n'),
@@ -328,14 +335,12 @@ describe("building the Android phone app", () => {
       'it does not set android:windowSoftInputMode="adjustResize", so the keyboard could bury the composer',
       'it does not set android:allowBackup="false", so a backup could carry the pairing and shared text off the phone',
       "it does not declare the Tendy widget, bubble and share target",
-      "it does not say which apps it looks for, so the phone would find no speech recognition and no app to open",
+      "it does not say which apps it looks for, so the phone would find no app to open",
       "it does not ask for android.permission.CAMERA, so the phone could not scan a pairing code",
-      "it does not ask for android.permission.RECORD_AUDIO, so the person could not talk to the phone",
-      "it does not mark the microphone as optional, so a tablet without one could not install it",
       "it does not mark the camera as optional, so a tablet without one could not install it",
     ]);
     const besides =
-      "and the phone app asks for none besides android.permission.INTERNET, android.permission.POST_NOTIFICATIONS, android.permission.CAMERA, android.permission.RECORD_AUDIO, com.android.alarm.permission.SET_ALARM, android.permission.RUN_USER_INITIATED_JOBS, android.permission.ACCESS_NETWORK_STATE, android.permission.FOREGROUND_SERVICE, android.permission.WAKE_LOCK: remove it";
+      "and the phone app asks for none besides android.permission.INTERNET, android.permission.POST_NOTIFICATIONS, android.permission.CAMERA, com.android.alarm.permission.SET_ALARM, android.permission.RUN_USER_INITIATED_JOBS, android.permission.ACCESS_NETWORK_STATE, android.permission.FOREGROUND_SERVICE, android.permission.WAKE_LOCK: remove it";
     const asking = (permission: string) =>
       manifestRefusals(
         once.replace(
@@ -652,13 +657,16 @@ describe("starting and opening links on an Android emulator", () => {
 });
 
 describe("the Android surface: widget, bubble, share target and push", () => {
-  test("an ordinary build declares the widget, bubble and share target, asks only for notifications, the camera, the microphone and alarms, and hands no Firebase setting to the build", async () => {
+  test("an ordinary build declares the widget, bubble and share target, asks only for notifications, the camera and alarms, and hands no Firebase setting to the build", async () => {
     const { bench, world, ran } = await benched();
     expect(
       (await buildForAndroid(world, { repo: REPO, node: NODE, config: {} }))
         .kind,
     ).toBe("built");
     const manifest = await read(bench, `${REPO}/${ANDROID_MANIFEST}`);
+    expect(manifest).not.toMatch(
+      /RECORD_AUDIO|TalkWidget|TalkActivity|BIND_VOICE_INTERACTION|RecognitionService/,
+    );
     expect([
       [
         'android:name=".ShareActivity"',
@@ -824,10 +832,9 @@ describe("the Android surface: widget, bubble, share target and push", () => {
       drawable: await resources("drawable"),
       layout: await resources("layout"),
       xml: await resources("xml"),
-      bool: [
-        ...(await boolsIn("values", "tend_assistant")),
-        ...(await boolsIn("values", "tend_send_service")),
-      ].map(([name]) => name),
+      bool: [...(await boolsIn("values", "tend_send_service"))].map(
+        ([name]) => name,
+      ),
       id: ids,
     };
     const unknown = [
@@ -866,10 +873,6 @@ describe("the Android surface: widget, bubble, share target and push", () => {
       true,
     ]);
     expect([
-      await boolsIn("values", "tend_assistant"),
-      await boolsIn("values-v33", "tend_assistant"),
-    ]).toEqual([[["tend_assistant", "false"]], [["tend_assistant", "true"]]]);
-    expect([
       await boolsIn("values", "tend_send_service"),
       await boolsIn("values-v34", "tend_send_service"),
     ]).toEqual([
@@ -905,54 +908,52 @@ describe("the Android surface: widget, bubble, share target and push", () => {
       '<receiver android:name=".StopSending" android:exported="false" />',
     ]);
   });
+});
 
-  test("the assistant is a service only Android may bind, named with a recognition service no other app is given, and off where Android cannot keep it from them", async () => {
-    const files = realWorld().files;
-    const xml = async (name: string) =>
-      decoded(
-        await files.read(
-          join(
-            import.meta.dir,
-            "..",
-            "..",
-            "..",
-            ANDROID_SURFACE,
-            "src/main/res/xml",
-            `${name}.xml`,
-          ),
-        ),
+test("only the Tend Firebase build registers with the shared notification sender", async () => {
+  for (const project of ["tend-phone", "tend-android-f764d0cb"]) {
+    const { bench, world, ran } = await benched();
+    for (const [name, value] of FIREBASE) bench.env.set(name, value);
+    bench.env.set("TEND_FIREBASE_PROJECT_ID", project);
+    bench.env.set("TEND_ANDROID_SENDER", "https://example.invalid");
+    expect(
+      (await buildForAndroid(world, { repo: REPO, node: NODE, config: {} }))
+        .kind,
+    ).toBe("built");
+    for (const command of ran)
+      expect(new Map(command.env).get("TEND_ANDROID_SENDER")).toBe(
+        project === "tend-phone"
+          ? undefined
+          : "https://tend-alerts-f764d0cb.vercel.app/api/push",
       );
-    const manifest = patchAndroidManifest(GENERATED_MANIFEST, OFF);
-    const service = (name: string) =>
-      new RegExp(`<service\\s+android:name="\\.${name}"[^>]*>`).exec(
-        manifest,
-      )![0];
-    const assistant = await xml("tend_assistant");
-    const bound =
-      'android:permission="android.permission.BIND_VOICE_INTERACTION"';
-    expect([
-      ["TendAssistant", "TendAssistantSessions"].map((name) =>
-        service(name).includes(bound),
-      ),
-      ["TendAssistant", "TendAssistantSessions", "NoRecognition"].map((name) =>
-        service(name).includes('android:enabled="@bool/tend_assistant"'),
-      ),
-      ["TendAssistantSessions", "NoRecognition"].map((name) =>
-        assistant.includes(`"dev.tend.window.${name}"`),
-      ),
-      assistant.includes('supportsLaunchVoiceAssistFromKeyguard="false"'),
-      (await xml("tend_recognition")).includes('selectableAsDefault="false"'),
-    ]).toEqual([[true, true], [true, true, true], [true, true], true, true]);
-  });
+  }
+});
 
-  test("the card that listens opens for nothing outside the app, and in a task that can still ask for the microphone", () => {
-    const talk = /<activity\s+android:name="\.TalkActivity"[^>]*>/.exec(
-      patchAndroidManifest(GENERATED_MANIFEST, OFF),
-    )![0];
-    expect([
-      talk.includes('android:exported="false"'),
-      talk.includes('android:launchMode="singleTask"'),
-      talk.includes('android:taskAffinity=""'),
-    ]).toEqual([true, true, true]);
-  });
+test("rebuilding over a generated activity installs the cold notification handler once", () => {
+  const fresh = patchAndroidMainActivity(
+    "    super.onCreate(savedInstanceState)",
+  );
+  const previous = fresh
+    .slice(fresh.indexOf("    super.onCreate"))
+    .replace(/  override fun onNewIntent[^}]+}\n\n/, "");
+  expect(patchAndroidMainActivity(previous)).toBe(fresh);
+  expect(patchAndroidMainActivity(fresh)).toBe(fresh);
+});
+
+test("an older generated Android project drops the retired recording declarations on rebuild", () => {
+  const current = patchAndroidManifest(GENERATED_MANIFEST, OFF);
+  const previous = current
+    .replace(
+      "    <queries>",
+      '    <queries>\n        <intent><action android:name="android.speech.RecognitionService" /></intent>',
+    )
+    .replace(
+      "    <application",
+      '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-feature android:name="android.hardware.microphone" android:required="false" />\n    <application',
+    );
+  const rebuilt = patchAndroidManifest(previous, OFF);
+  expect(rebuilt).not.toMatch(
+    /RECORD_AUDIO|hardware.microphone|RecognitionService/,
+  );
+  expect(manifestRefusals(rebuilt)).toEqual([]);
 });

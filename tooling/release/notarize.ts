@@ -93,11 +93,11 @@ if (import.meta.main)
     for (const [name, entitlements] of [
       ["tend-daemon", "daemon.plist"],
       ["tend-runtime", "daemon.plist"],
-      ["tend-computer", "computer.plist"],
     ] as const)
       await sign(
         ...["--entitlements", `tooling/release/${entitlements}`, program(name)],
       );
+    await sign(program("tend-computer"));
     await sign(program("cua-driver"));
     await run(["bun", "tooling/release/native-peers.ts", app]);
     await sign(

@@ -798,6 +798,50 @@ test("only an admitted phone registers its own push address and a token never ap
   side.owner.stop();
 });
 
+test("a paired Android can register its hosted address with a clean daemon and receives an encrypted route after it disconnects", async () => {
+  const side = await answering(HEALTH);
+  const { client, device } = await paired(side);
+  const { fake, owner } = side;
+  const key = await pushKey(
+    fake.world.crypto,
+    device.secret,
+    (await owner.devices())[0]!.id,
+  );
+  const address = "a".repeat(256);
+  const register = (token: string) =>
+    client.request("POST", "/v1/rpc/phone.push", {
+      kind: "hosted",
+      key,
+      token,
+    });
+  expect((await register("short")).status).toBe(400);
+  expect((await register(address)).status).toBe(200);
+  expect(JSON.stringify(await owner.shown())).not.toContain(address);
+  client.close();
+  const url = "https://tend-alerts-f764d0cb.vercel.app/api/push";
+  fake.http.respond("POST", url, {
+    kind: "response",
+    status: 202,
+    headers: [],
+    body: new Uint8Array(),
+  });
+  const notify = owner.notifyWhenIdle(() => false);
+  const jobs: Promise<void>[] = [];
+  const own = (job: (signal: AbortSignal) => Promise<void>) =>
+    jobs.push(job(new AbortController().signal));
+  notify(() => DATA, own);
+  const ask = fixture().asks[0]!;
+  notify(() => ({ ...DATA, asks: [ask] }), own);
+  fake.clock.advance(2000);
+  await Promise.all(jobs);
+  const sent = fake.http.sent().filter((one) => one.url === url);
+  expect(sent).toHaveLength(1);
+  const body = JSON.parse(new TextDecoder().decode(sent[0]!.body));
+  expect(body).toEqual({ address, ticket: expect.any(String) });
+  expect(await openTicket(fake.world.crypto, key, body.ticket)).toBe(ask.from);
+  owner.stop();
+});
+
 test("a sleeping phone gets a sealed route for the asking Tendy after disconnecting from the relay", async () => {
   const side = await answering(HEALTH);
   const { client, device } = await paired(side);

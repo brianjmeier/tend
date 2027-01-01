@@ -220,7 +220,6 @@ const said = (
   words,
   goes: "now",
   pointed: [],
-  sight: null,
   slots,
 });
 

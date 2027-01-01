@@ -1,7 +1,14 @@
+import {
+  ANDROID_SENDER,
+  FCM_SCOPE,
+  fcmMessage,
+  fcmUrl,
+  retiredByFcm,
+} from "../../../../packages/protocol/src/android-alerts";
 import type { HttpAnswer, World } from "../../../../packages/world/src/index";
 import { signedJwt } from "../../../../packages/world/src/push-sign";
 
-export type Provider = "apns" | "fcm";
+export type Provider = "apns" | "fcm" | "hosted";
 export type Delivery = "sent" | "invalid" | "retry";
 
 export type Providers = {
@@ -31,12 +38,6 @@ export const APNS_ALERT = {
 } as const;
 export const BEARER_LIFE_MS = 50 * 60_000;
 
-const FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
-const FCM_STALE: readonly string[] = [
-  "UNREGISTERED",
-  "SENDER_ID_MISMATCH",
-  "INVALID_ARGUMENT",
-];
 const APNS_STALE: readonly string[] = [
   "BadDeviceToken",
   "DeviceTokenNotForTopic",
@@ -104,14 +105,6 @@ const apnsSetup = (env: ProviderWorld["env"]): ApnsSetup | null => {
 const configString = (value: string): string =>
   `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 
-const fcmErrorCode = (body: Uint8Array): string => {
-  const details = field(field(asJson(body), "error"), "details");
-  const codes = Array.isArray(details)
-    ? details.map((detail) => field(detail, "errorCode"))
-    : [];
-  return codes.find((code): code is string => typeof code === "string") ?? "";
-};
-
 export const providers = (world: ProviderWorld): Providers => {
   const fcm = kept<FcmBearer>(world.clock, async (signal) => {
     const path = world.env.var("TEND_FCM_CREDENTIALS");
@@ -171,17 +164,11 @@ export const providers = (world: ProviderWorld): Providers => {
     signal: AbortSignal,
   ): Promise<Delivery> => {
     const { bearer, project } = await fcm.get(signal);
-    const message = {
-      message: {
-        token,
-        data: { ticket },
-        android: { priority: "HIGH", ttl: "300s" },
-      },
-    };
+    const message = fcmMessage(token, { ticket });
     const answer: HttpAnswer = await world.http.send(
       {
         method: "POST",
-        url: `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(project)}/messages:send`,
+        url: fcmUrl(project),
         socket: null,
         redirects: "answer",
         headers: [
@@ -194,9 +181,30 @@ export const providers = (world: ProviderWorld): Providers => {
     );
     if (answer.kind !== "response") return "retry";
     if (answer.status === 200) return "sent";
-    if (FCM_STALE.includes(fcmErrorCode(answer.body))) return "invalid";
+    if (retiredByFcm(asJson(answer.body))) return "invalid";
     if (answer.status === 401) fcm.drop();
     return "retry";
+  };
+
+  const toHosted = async (
+    address: string,
+    ticket: string,
+    signal: AbortSignal,
+  ): Promise<Delivery> => {
+    const answer = await world.http.send(
+      {
+        method: "POST",
+        url: ANDROID_SENDER,
+        socket: null,
+        redirects: "answer",
+        headers: [["content-type", "application/json"]],
+        body: new TextEncoder().encode(JSON.stringify({ address, ticket })),
+      },
+      signal,
+    );
+    if (answer.kind !== "response") return "retry";
+    if (answer.status === 410) return "invalid";
+    return answer.status === 202 ? "sent" : "retry";
   };
 
   const toApns = async (
@@ -254,12 +262,14 @@ export const providers = (world: ProviderWorld): Providers => {
 
   return {
     configured: (kind) =>
-      kind === "fcm"
-        ? Boolean(world.env.var("TEND_FCM_CREDENTIALS"))
-        : apnsSetup(world.env) !== null,
+      kind === "hosted"
+        ? true
+        : kind === "fcm"
+          ? Boolean(world.env.var("TEND_FCM_CREDENTIALS"))
+          : apnsSetup(world.env) !== null,
     send: async (provider, token, ticket, signal) => {
       try {
-        return await (provider === "fcm" ? toFcm : toApns)(
+        return await { fcm: toFcm, apns: toApns, hosted: toHosted }[provider](
           token,
           ticket,
           signal,

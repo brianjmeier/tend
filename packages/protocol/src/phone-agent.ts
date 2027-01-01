@@ -9,48 +9,8 @@ import {
   whole,
   type Schemed,
 } from "./decode";
-import { SayId } from "./ids";
 
 export const PHONE_WORDS_MOST = 8_192;
-
-export const PHONE_SIGHT_MOST = 4_096;
-
-export const PHONE_APP_MOST = 256;
-
-export const ON_THE_PHONE = "on the person's phone";
-
-export type PhoneSight = { readonly app: string; readonly text: string };
-
-export const phoneSight = struct<PhoneSight>({
-  app: refined(text, (app) =>
-    app.trim() !== "" && app.length <= PHONE_APP_MOST && !/\p{C}/u.test(app)
-      ? null
-      : `an app's name holds 1 to ${PHONE_APP_MOST} characters`,
-  ),
-  text: refined(text, (seen) =>
-    seen.length <= PHONE_SIGHT_MOST
-      ? null
-      : `a phone's screen is told in at most ${PHONE_SIGHT_MOST} characters`,
-  ),
-});
-
-export const spokenOnPhone = refined(text, (words) =>
-  words.trim() !== "" && words.length <= PHONE_WORDS_MOST
-    ? null
-    : `say 1 to ${PHONE_WORDS_MOST} characters`,
-);
-
-export type PhoneSaying = {
-  readonly id: SayId;
-  readonly words: string;
-  readonly seen: PhoneSight | null;
-};
-
-export const phoneSaying = struct<PhoneSaying>({
-  id: SayId,
-  words: spokenOnPhone,
-  seen: nullable(phoneSight),
-});
 
 export type Errand =
   | { readonly kind: "link"; readonly url: string }

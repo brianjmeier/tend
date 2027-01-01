@@ -19,8 +19,6 @@ const RESTING: SurfaceRead = {
   bubble: false,
   open: null,
   share: null,
-  talk: null,
-  assistant: "unavailable",
   update: true,
 };
 

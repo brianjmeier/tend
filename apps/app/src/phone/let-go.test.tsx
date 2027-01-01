@@ -74,7 +74,6 @@ const WAITING = {
       words: "put jam on the shelf",
       goes: "now",
       pointed: [],
-      sight: null,
       slots: [{ kind: "attaching", key: FILM, picked, sent: 0, stalled: null }],
       first: false,
       handed: false,
@@ -358,8 +357,6 @@ const nativeHolding = (first: string) => {
         bubble: false,
         open: null,
         share,
-        talk: null,
-        assistant: "unavailable",
         update: false,
       }),
       ask: async (ask) => {

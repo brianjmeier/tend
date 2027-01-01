@@ -5,7 +5,6 @@ import {
   errandEnded,
   errandsSeen,
   phoneErrands,
-  phoneSaying,
 } from "./phone-agent";
 import { message, variants, type MessageOf } from "./message";
 import { saveAsked, saveDecided, saveFrom } from "./saving";
@@ -266,18 +265,12 @@ import {
   allowAsked,
   allowed,
   glance,
-  heardAfter,
-  hearing,
-  listening,
   LOOK_SAYS,
   lookAsked,
   sightSent,
-  speaking,
   overlayChanges,
   overlayHere,
-  overlayThere,
   screenSaying,
-  spokenSaying,
 } from "./overlay";
 import {
   storedChange,
@@ -1450,7 +1443,6 @@ export const PROCEDURES = {
   ),
   "overlay.glance": reading("theirMachine", noInput, glance, daemon),
   "overlay.tell": procedure("theirMachine", sightSent, answer, daemon, unkept),
-  "overlay.speak": procedure("theirMachine", speaking, answer, daemon, unkept),
   "overlay.allow": procedure(
     "theirMachine",
     allowAsked,
@@ -1458,14 +1450,6 @@ export const PROCEDURES = {
     daemon,
     unkept,
   ),
-  "overlay.listen": procedure(
-    "theirMachine",
-    listening,
-    answer,
-    daemon,
-    unkept,
-  ),
-  "overlay.heard": listeningRead("theirMachine", heardAfter, hearing, daemon),
   "overlay.here": procedure(
     "theirMachine",
     overlayHere,
@@ -1473,7 +1457,6 @@ export const PROCEDURES = {
     daemon,
     unkept,
   ),
-  "overlay.there": reading("theirMachine", noInput, overlayThere, daemon),
   "overlay.screen": unreadNext(
     procedure("theirMachine", screenSaying, answer, theRoot, unkept),
   ),
@@ -1491,9 +1474,6 @@ export const PROCEDURES = {
       says: LOOK_SAYS,
       onlyReads: true,
     },
-  ),
-  "overlay.say": unreadNext(
-    procedure("theirMachine", spokenSaying, answer, theRoot, "kept"),
   ),
   "code.draft": reading("anyMachine", saveFrom, answer, itsTendy),
   "code.review": procedure("theirMachine", saveAsked, answer, daemon, unkept),
@@ -1536,9 +1516,6 @@ export const PROCEDURES = {
     procedure("theirMachine", askOn, answer, itsMachine, unkept),
   ),
   "phone.push": procedure("theirMachine", pushChoice, answer, daemon, unkept),
-  "phone.say": unreadNext(
-    procedure("theirMachine", phoneSaying, answer, theRoot, "kept"),
-  ),
   "phone.do": withTool(
     "judgedWhereItLands",
     errandAsked,

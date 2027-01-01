@@ -1,216 +1,7 @@
 import AppKit
-import AVFoundation
 import Carbon
 import ScreenCaptureKit
-import Speech
 import os
-
-enum Ear {
-    static func speechAllowed() async -> Bool {
-        await withCheckedContinuation { done in
-            SFSpeechRecognizer.requestAuthorization { done.resume(returning: $0 == .authorized) }
-        }
-    }
-
-    static func checkAccess() throws {
-        try checkListening(microphone: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
-                           speech: SFSpeechRecognizer.authorizationStatus() == .authorized)
-    }
-
-    static func listen(hints: [String], now: @escaping @Sendable () -> Double, tick: @escaping () async throws -> Void) async throws {
-        guard #available(macOS 26, *) else { throw Failure("Listening needs macOS 26 or later.") }
-        try checkAccess()
-        do {
-            try await hear(hints: hints, now: now, tick: tick)
-        } catch let failure as Failure {
-            throw failure
-        } catch {
-            throw Failure("On-device speech stopped: \(error.localizedDescription)")
-        }
-    }
-
-    static func samples(_ audio: AVAudioPCMBuffer) -> [Float]? {
-        let indices = stride(from: 0, to: Int(audio.frameLength) * audio.stride, by: audio.stride)
-        if let channel = audio.floatChannelData?[0] { return indices.map { channel[$0] } }
-        if let channel = audio.int16ChannelData?[0] { return indices.map { Float(channel[$0]) / 32768 } }
-        if let channel = audio.int32ChannelData?[0] { return indices.map { Float(channel[$0]) / 2147483648 } }
-        return nil
-    }
-
-    static func converted(_ buffer: AVAudioPCMBuffer, _ converter: AVAudioConverter) -> AVAudioPCMBuffer? {
-        let ratio = converter.outputFormat.sampleRate / converter.inputFormat.sampleRate
-        let capacity = AVAudioFrameCount((Double(buffer.frameLength) * ratio).rounded(.up)) + 1
-        guard let out = AVAudioPCMBuffer(pcmFormat: converter.outputFormat, frameCapacity: capacity) else { return nil }
-        var given = false
-        var error: NSError?
-        let status = converter.convert(to: out, error: &error) { _, state in
-            if given {
-                state.pointee = .noDataNow
-                return nil
-            }
-            given = true
-            state.pointee = .haveData
-            return buffer
-        }
-        return status == .error ? nil : out
-    }
-
-    @available(macOS 26, *)
-    @MainActor
-    static func hear(hints: [String], now: @escaping @Sendable () -> Double, tick: @escaping () async throws -> Void) async throws {
-        let (input, feed) = AsyncStream.makeStream(of: AnalyzerInput.self)
-        let stopped = OSAllocatedUnfairLock(initialState: false)
-        let end: @Sendable () -> Void = {
-            stopped.withLock { $0 = true }
-            feed.finish()
-        }
-        Thread.detachNewThread {
-            var byte: UInt8 = 0
-            while read(STDIN_FILENO, &byte, 1) > 0 {}
-            end()
-        }
-        guard SpeechTranscriber.isAvailable else { throw Failure("This Mac cannot transcribe speech on device.") }
-        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale.current) else {
-            throw Failure("On-device speech does not support \(Locale.current.identifier).")
-        }
-        let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [])
-        if let install = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
-            try await install.downloadAndInstall()
-        }
-        guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
-            throw Failure("On-device speech offers no audio format for \(locale.identifier).")
-        }
-        let analyzer = SpeechAnalyzer(modules: [transcriber])
-        let context = AnalysisContext()
-        context.contextualStrings[.general] = wakeHints(hints)
-        try? await analyzer.setContext(context)
-        try await analyzer.prepareToAnalyze(in: format)
-        let term = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global())
-        term.setEventHandler(handler: end)
-        term.activate()
-        signal(SIGTERM, SIG_IGN)
-        defer { term.cancel() }
-        if stopped.withLock({ $0 }) { return }
-        let capture = Capture(format: format, feed: feed, now: now)
-        defer { capture.stop() }
-        try capture.start()
-        let watch = Task {
-            while !Task.isCancelled {
-                do {
-                    try await tick()
-                    try Task.checkCancellation()
-                    try capture.poll()
-                } catch {
-                    if !Task.isCancelled { capture.failed = error; feed.finish() }
-                    return
-                }
-            }
-        }
-        defer { watch.cancel() }
-        let said = Task {
-            for try await result in transcriber.results {
-                if result.isFinal && !capture.voiced(result.range) { continue }
-                let words = String(result.text.characters)
-                FileHandle.standardOutput.write(try result.isFinal ? heardLines(words) : hearingLine(words))
-            }
-        }
-        defer { said.cancel() }
-        let last = try await analyzer.analyzeSequence(input)
-        watch.cancel()
-        capture.stop()
-        if let last {
-            try await analyzer.finalizeAndFinish(through: last)
-        } else {
-            await analyzer.cancelAndFinishNow()
-        }
-        try await said.value
-        if let failure = capture.failed { throw failure }
-    }
-}
-
-@available(macOS 26, *)
-@MainActor
-final class Capture {
-    private struct State {
-        var mic: Microphone
-        var meter: Meter
-    }
-
-    private let state: OSAllocatedUnfairLock<State>
-    private let now: @Sendable () -> Double
-    private let format: AVAudioFormat
-    private let feed: AsyncStream<AnalyzerInput>.Continuation
-    private var engine: AVAudioEngine?
-    private var generation: Int?
-    private var started = false
-    private var observer: NSObjectProtocol?
-    var failed: Error?
-
-    init(format: AVAudioFormat, feed: AsyncStream<AnalyzerInput>.Continuation, now: @escaping @Sendable () -> Double) {
-        self.format = format
-        self.feed = feed
-        self.now = now
-        state = OSAllocatedUnfairLock(initialState: State(mic: Microphone(now: now()), meter: Meter(rate: format.sampleRate)))
-    }
-
-    func voiced(_ range: CMTimeRange) -> Bool {
-        state.withLock { $0.meter.overlaps(start: range.start.seconds, end: range.end.seconds) }
-    }
-
-    func poll() throws {
-        switch state.withLock({ $0.mic.poll(now: now()) }) {
-        case .keep: return
-        case .rebuild: stop(); try start()
-        case .stop: stop(); throw MIC_CHANGED
-        }
-    }
-
-    func stop() {
-        if let generation { state.withLock { $0.mic.changed(generation: generation) } }
-        generation = nil
-        if let observer { NotificationCenter.default.removeObserver(observer) }
-        observer = nil
-        engine?.stop()
-        engine?.inputNode.removeTap(onBus: 0)
-        engine = nil
-    }
-
-    func start() throws {
-        try Ear.checkAccess()
-        let generation = state.withLock { $0.mic.generation }
-        self.generation = generation
-        let changed: @Sendable () -> Void = { [state] in state.withLock { $0.mic.changed(generation: generation) } }
-        let fresh = AVAudioEngine()
-        let node = fresh.inputNode
-        observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: fresh, queue: nil) { _ in changed() }
-        let hardware = node.inputFormat(forBus: 0)
-        guard usableInput(rate: hardware.sampleRate, channels: hardware.channelCount),
-              let converter = AVAudioConverter(from: hardware, to: format) else {
-            stop()
-            return
-        }
-        engine = fresh
-        node.installTap(onBus: 0, bufferSize: 1024, format: hardware) { @Sendable [state, feed, now] buffer, _ in
-            guard buffer.frameLength > 0 else { return }
-            guard buffer.format == hardware, let audio = Ear.converted(buffer, converter) else { changed(); return }
-            guard audio.frameLength > 0 else { return }
-            guard let samples = Ear.samples(audio) else { changed(); return }
-            state.withLock { current in
-                guard current.mic.received(generation: generation, now: now()) else { return }
-                if let lines = try? earLines(current.meter.take(samples)), !lines.isEmpty {
-                    FileHandle.standardOutput.write(lines)
-                }
-                feed.yield(AnalyzerInput(buffer: audio))
-            }
-        }
-        fresh.prepare()
-        do { try fresh.start() } catch { stop(); return }
-        if !started {
-            FileHandle.standardOutput.write(try startedLine())
-            started = true
-        }
-    }
-}
 
 @main
 @MainActor
@@ -325,14 +116,11 @@ enum Mac {
         return try JSONEncoder().encode(Shot(jpeg: try picture.map { try jpeg($0.image) }, of: picture?.of ?? [], front: unallowed))
     }
 
-    static func allowed(_ senses: [Sense]) async -> Allowed {
-        let hearing = senses.contains(.hearing)
+    static func allowed(_ senses: [Sense]) -> Allowed {
         let seeing = senses.contains(.seeing)
-        let microphone = hearing ? await AVCaptureDevice.requestAccess(for: .audio) : AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
-        let speech = hearing ? await Ear.speechAllowed() : SFSpeechRecognizer.authorizationStatus() == .authorized
         let screen = CGPreflightScreenCaptureAccess() || (seeing && CGRequestScreenCaptureAccess())
         let accessibility = seeing ? AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary) : AXIsProcessTrusted()
-        return Allowed(screen: screen, accessibility: accessibility, microphone: microphone, speech: speech)
+        return Allowed(screen: screen, accessibility: accessibility)
     }
 
     nonisolated static func element(_ value: CFTypeRef?) -> AXUIElement? {
@@ -696,20 +484,16 @@ enum Mac {
     }
 
     static func perform(_ request: Request) async throws {
-        if request.action == .listen {
-            try await Ear.listen(hints: try request.hints(), now: { ProcessInfo.processInfo.systemUptime }, tick: { try await Task.sleep(for: .milliseconds(500)) })
-            return
-        }
         if request.action == .bar {
             Bar().run()
             return
         }
         if request.action == .allow {
-            FileHandle.standardOutput.write(try JSONEncoder().encode(await allowed(try request.senses())))
+            FileHandle.standardOutput.write(try JSONEncoder().encode(allowed(try request.senses())))
             return
         }
         if request.action == .grants {
-            try await allowed([.seeing]).orRefuses()
+            try allowed([.seeing]).orRefuses()
             return
         }
         if request.action == .app {
@@ -722,7 +506,7 @@ enum Mac {
             FileHandle.standardOutput.write(try JSONEncoder().encode(Still(still: look().shows(try request.pid()))))
             return
         }
-        try await Self.allowed([]).orRefuses()
+        try Self.allowed([]).orRefuses()
         let view = try currentView()
         FileHandle.standardOutput.write(request.action == .glance ? try await glance(view, look) : try await shot(view, look))
     }

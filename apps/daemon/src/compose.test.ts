@@ -4398,7 +4398,7 @@ describe("Home's Tendy over other windows is a setting of the machine whose daem
       .filter((one) => one.setting.id.startsWith("overlay."))
       .map((one) => [one.setting.id, one.setting.value, one.from.kind]);
 
-  test("it is off with Control, Option and Space until changed, takes only on or off and a combination with a modifier that is not the Mac's own, and is never a garden's; watching and listening start off, with hey Tendy and 30 minutes, and refuse no wake words or a limit under a minute", async () => {
+  test("it is off with Control, Option and Space until changed, takes only on or off and a combination with a modifier that is not the Mac's own, and is never a garden's; watching starts off with 30 minutes and refuses a limit under a minute", async () => {
     const daemon = await posted(POST_TOOL);
     const home = await homeOf(daemon);
     const before = overlayIn(
@@ -4463,8 +4463,6 @@ describe("Home's Tendy over other windows is a setting of the machine whose daem
     await daemon.stop();
     const watching = (watch: boolean, excluded: string, from: string) => [
       ["overlay.watch", watch, watch ? "machine" : "default"],
-      ["overlay.listen", false, "default"],
-      ["overlay.wakeWords", "hey Tendy, Tendy", "default"],
       ["overlay.excluded", excluded, from],
       ["overlay.allowed", [], "default"],
       ["overlay.watchFor", 1_800_000, "default"],

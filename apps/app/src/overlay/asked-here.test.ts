@@ -43,12 +43,7 @@ test("words that went out over the other windows are known as such, with the car
   const here = askedHere(given, place, () => [...cards]);
   await say(here.client, HERE);
   cards.push(CallId.spelled("ask-new"));
-  await here.client.call("overlay.speak", {
-    id: SayId.spelled("say-spoken"),
-    words: "And the footer?",
-    pointed: [],
-    sight: 3,
-  });
+  await say(here.client, SayId.spelled("say-second"));
   await here.client.call("overlay.tell", {
     id: SayId.spelled("say-screen"),
     sight: 3,
@@ -56,7 +51,7 @@ test("words that went out over the other windows are known as such, with the car
   await say(here.client, HERE);
   const reloaded = askedHere(given, place, () => []);
   expect(
-    ["say-here", "say-spoken", "say-screen", "say-window"].map((id) =>
+    ["say-here", "say-second", "say-screen", "say-window"].map((id) =>
       reloaded.find(SayId.spelled(id))?.before.map(String),
     ),
   ).toEqual([["ask-old"], ["ask-old", "ask-new"], undefined, undefined]);

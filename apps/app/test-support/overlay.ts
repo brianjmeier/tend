@@ -58,36 +58,13 @@ export const overlayHome = async (...settings: SettingId[]) => {
   };
   await write(SettingId.spelled(OVERLAY_ON_SETTING), "on");
   for (const id of settings) await write(id, true);
-  const microphone = async () => {
-    const mic = await processes.piped();
-    return {
-      asked: async (): Promise<string> => {
-        const line = await mic.sent.getReader().read();
-        return line.done ? "" : new TextDecoder().decode(line.value);
-      },
-      speak: (...words: string[]) =>
-        mic.says.write(
-          new TextEncoder().encode(
-            words
-              .map(
-                (said) =>
-                  JSON.stringify({ kind: "heard", said, final: true }) + "\n",
-              )
-              .join(""),
-          ),
-        ),
-      end: () => processes.end(mic.group, { kind: "code", code: 0 }),
-    };
-  };
   return {
     client,
     clock,
     id: home,
     program,
     write,
-    microphone,
     stop: daemons.stop,
-    listen: () => processes.scriptOnce(helper, [], { kind: "runs" }),
     show: (title: string) => {
       const glance = {
         kind: "seen",
@@ -133,8 +110,6 @@ export const overlayHome = async (...settings: SettingId[]) => {
             JSON.stringify({
               screen: true,
               accessibility: true,
-              microphone: true,
-              speech: true,
             }),
           ),
           stderr: new Uint8Array(),

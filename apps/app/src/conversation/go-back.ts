@@ -25,7 +25,6 @@ export type Waiting = {
   readonly words: string;
   readonly goes: Goes;
   readonly pointed: readonly Pointed[];
-  readonly sight: number | null;
   readonly slots: readonly Slot[];
 };
 

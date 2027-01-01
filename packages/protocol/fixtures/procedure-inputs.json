@@ -660,18 +660,7 @@
   },
   "overlay.glance": {},
   "overlay.tell": { "id": "say-screen-1", "sight": 3 },
-  "overlay.speak": {
-    "words": "Why does this fail?",
-    "id": "say-spoken-1",
-    "pointed": [],
-    "sight": 3
-  },
-  "overlay.allow": { "senses": ["hearing", "seeing"] },
-  "overlay.listen": { "listening": true },
-  "overlay.heard": {
-    "after": 3,
-    "seen": { "started": true, "ready": true, "level": 0.25 }
-  },
+  "overlay.allow": { "senses": ["seeing"] },
   "overlay.here": {
     "changes": 2,
     "shown": true,
@@ -679,7 +668,6 @@
     "letGo": { "n": 4, "keyboard": "let-go" },
     "tendy": { "n": 4, "stands": { "x": 1356, "y": 960 } }
   },
-  "overlay.there": {},
   "overlay.forget": {},
   "overlay.screen": {
     "app": "Terminal",
@@ -691,16 +679,6 @@
   "overlay.look": { "app": null },
   "tendies.homeOnHaiku": {},
   "tendies.putHomeOnHaiku": { "on": true },
-  "overlay.say": {
-    "words": "Why does this fail?",
-    "id": "say-spoken-1",
-    "pointed": [],
-    "seen": {
-      "app": "Terminal",
-      "title": "tend — bun test",
-      "text": "error: expected 2, received 3"
-    }
-  },
   "code.draft": { "ask": "ask-draft", "version": 1, "tendy": "t-builder-1" },
   "code.review": { "ask": "ask-draft", "version": 1 },
   "code.decide": { "ask": "ask-draft", "version": 1, "approval": null },
@@ -745,11 +723,6 @@
     "ask": "0a1b2c3d4e5f6071"
   },
   "phone.push": { "kind": "off" },
-  "phone.say": {
-    "id": "say-phone-1",
-    "words": "Send this to a Builder.",
-    "seen": { "app": "Slack", "text": "The release build fails on Linux." }
-  },
   "phone.do": {
     "errand": { "kind": "alarm", "hour": 7, "minute": 30, "label": "Release" }
   },

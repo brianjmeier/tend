@@ -7,13 +7,13 @@ import {
   type ReactNode,
 } from "react";
 
-export type SheetKind = "offer" | "talk" | "errand" | "line";
+export type SheetKind = "offer" | "errand" | "line" | "alerts";
 
 const IN_FRONT_FIRST: readonly SheetKind[] = [
   "offer",
-  "talk",
   "errand",
   "line",
+  "alerts",
 ];
 
 type Sheets = {

@@ -254,11 +254,7 @@ esac`,
         "tooling/release/daemon.plist",
         `${programs}/tend-runtime`,
       ),
-      signs(
-        "--entitlements",
-        "tooling/release/computer.plist",
-        `${programs}/tend-computer`,
-      ),
+      signs(`${programs}/tend-computer`),
       signs(`${programs}/cua-driver`),
       `bun <tooling/release/native-peers.ts> <${app}>`,
       signs(

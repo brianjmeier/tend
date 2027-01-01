@@ -11,7 +11,6 @@ import {
   struct,
   text,
   union,
-  whole,
   words,
   type Decoder,
 } from "../../../../packages/protocol/src/decode";
@@ -30,12 +29,7 @@ import {
   deviceNameRefusal,
   isPairingPlace,
 } from "../../../../packages/protocol/src/phone";
-import {
-  phoneSight,
-  spokenOnPhone,
-  type Errand,
-  type PhoneSight,
-} from "../../../../packages/protocol/src/phone-agent";
+import { type Errand } from "../../../../packages/protocol/src/phone-agent";
 import { thrownWords } from "../../../../packages/world/src/index";
 import type { PhonePort } from "../conversation/outbox";
 import type { Shell } from "../shell-bridge";
@@ -50,10 +44,13 @@ export const TICKET_LETTERS = 208;
 export type PlatformKind = "android" | "ios";
 
 export type PushState =
+  | { readonly kind: "offer" }
+  | { readonly kind: "local" }
   | { readonly kind: "off" }
   | { readonly kind: "pending" }
   | { readonly kind: "unavailable" }
   | { readonly kind: "denied" }
+  | { readonly kind: "hosted"; readonly token: string }
   | { readonly kind: "fcm"; readonly token: string }
   | { readonly kind: "apns"; readonly token: string };
 
@@ -73,19 +70,6 @@ export type Piece = {
 
 export const PIECE_LIMIT = 256 * 1024;
 
-export type TalkTo = "home" | "pinned";
-
-export type Talk = {
-  readonly id: string;
-  readonly words: string;
-  readonly at: number;
-  readonly to: TalkTo;
-  readonly offered: PhoneSight | null;
-  readonly included: boolean;
-};
-
-export type AssistantState = "unavailable" | "off" | "on";
-
 export type SurfaceRead = {
   readonly platform: PlatformKind;
   readonly push: PushState;
@@ -93,8 +77,6 @@ export type SurfaceRead = {
   readonly bubble: boolean;
   readonly open: string | null;
   readonly share: Share | null;
-  readonly talk: Talk | null;
-  readonly assistant: AssistantState;
   readonly update: boolean;
 };
 
@@ -103,8 +85,8 @@ export type SurfaceAsk =
   | { readonly kind: "pin"; readonly id: TendyId; readonly name: string }
   | { readonly kind: "bubble"; readonly on: boolean }
   | { readonly kind: "push"; readonly on: boolean }
-  | { readonly kind: "talked"; readonly id: string }
-  | { readonly kind: "assistant" }
+  | { readonly kind: "notify"; readonly ticket: string }
+  | { readonly kind: "notificationSettings" }
   | { readonly kind: "errand"; readonly errand: Errand }
   | { readonly kind: "open"; readonly href: string }
   | { readonly kind: "stopNearby" }
@@ -208,10 +190,13 @@ const share: Decoder<Share> = shaped(
 );
 
 const push: Decoder<PushState> = union<PushState>({
+  offer: {},
+  local: {},
   off: {},
   pending: {},
   unavailable: {},
   denied: {},
+  hosted: { token: text },
   fcm: { token: text },
   apns: { token: text },
 });
@@ -223,17 +208,6 @@ const surfaceRead: Decoder<SurfaceRead> = struct<SurfaceRead>({
   bubble: flag,
   open: nullable(text),
   share: nullable(share),
-  talk: nullable(
-    struct<Talk>({
-      id: shareId,
-      words: spokenOnPhone,
-      at: whole,
-      to: words<TalkTo>(["home", "pinned"]),
-      offered: nullable(phoneSight),
-      included: flag,
-    }),
-  ),
-  assistant: words<AssistantState>(["unavailable", "off", "on"]),
   update: flag,
 });
 

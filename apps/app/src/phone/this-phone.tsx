@@ -32,13 +32,13 @@ import { useFinding, useFoundHere } from "../settings/finding";
 import { FIELD, ROW } from "../settings/row";
 import { releaseName } from "../updates/updates";
 import {
-  canAssist,
   useNative,
   type NativePhone,
   type ThisPhone,
   type Versions,
 } from "../kit/offered";
-import { pinnedPalette } from "./native";
+import { BottomSheet, pinnedPalette, SheetPresses } from "./native";
+import { useSheet } from "./sheets";
 import type {
   Asked,
   Pin,
@@ -77,10 +77,22 @@ type PushShown = {
 };
 
 const PUSH_SHOWN: Readonly<Record<PushState["kind"], PushShown>> = {
+  offer: { words: "Off", press: { label: "Turn on alerts", on: true } },
+  local: {
+    words: "On while Tend is connected. This build has no background push.",
+    press: { label: "Turn off alerts", on: false },
+  },
   off: { words: "Off", press: { label: "Turn on alerts", on: true } },
-  pending: { words: "Waiting for permission", press: null },
+  pending: {
+    words: "Setting up alerts…",
+    press: { label: "Turn off alerts", on: false },
+  },
   unavailable: { words: "Unavailable in this build", press: null },
   denied: { words: "Turned off in the phone's own settings", press: null },
+  hosted: {
+    words: "On, even when Tend is closed",
+    press: { label: "Turn off alerts", on: false },
+  },
   fcm: { words: "On", press: { label: "Turn off alerts", on: false } },
   apns: { words: "On", press: { label: "Turn off alerts", on: false } },
 };
@@ -88,11 +100,6 @@ const PUSH_SHOWN: Readonly<Record<PushState["kind"], PushShown>> = {
 const BUBBLE_LABEL: Readonly<Record<PlatformKind, string>> = {
   android: "Tendy bubble over other apps",
   ios: "Tendy bubble inside Tend",
-};
-
-const ASSISTANT_WORDS: Readonly<Record<"on" | "off", string>> = {
-  on: "Your phone's assistant gesture talks to Home. The text of the screen you were on goes only when you press Include, each time.",
-  off: "Choose Tend as the phone's assistant to talk to Home from any app. The text of the screen you are on goes only when you press Include.",
 };
 
 function TendyPick({
@@ -180,6 +187,66 @@ function Refused({ why }: { readonly why: string | null }) {
   );
 }
 
+export function OfferAlerts({
+  show,
+  ask,
+  device,
+}: {
+  readonly show: boolean;
+  readonly ask: (ask: SurfaceAsk) => Promise<Asked>;
+  readonly device: string;
+}) {
+  const front = useSheet("alerts", show);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  if (!front) return null;
+  const choose = async (on: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    const result = await ask({ kind: "push", on });
+    setFailure(result.kind === "refused" ? result.why : null);
+    setBusy(false);
+  };
+  const later = () => void choose(false);
+  return (
+    <BottomSheet title="Get notifications?" onDismiss={busy ? null : later}>
+      <p className="m-0 text-ui">
+        Get an alert when a Tendy needs an answer. For background alerts, Tend’s
+        notification service and Google use a delivery token. Your question
+        stays private.
+      </p>
+      <p className="m-0 text-meta text-muted">
+        To change this later, open Find → Settings → {device} → Alerts.
+      </p>
+      <Refused why={failure} />
+      {busy ? (
+        <p role="status" className="m-0 text-ui">
+          Saving your choice…
+        </p>
+      ) : (
+        <SheetPresses
+          presses={[
+            {
+              key: "on",
+              label: "Turn on alerts",
+              icon: "phone",
+              kind: "primary",
+              onPress: () => void choose(true),
+            },
+            {
+              key: "later",
+              label: "Not now",
+              icon: "x",
+              kind: "quiet",
+              onPress: later,
+            },
+          ]}
+        />
+      )}
+    </BottomSheet>
+  );
+}
+
 function NativeRows({
   native,
   shown,
@@ -190,6 +257,11 @@ function NativeRows({
   const { read } = native;
   const { ask, refused } = useSurfaceAsk(native);
   const { words, press } = PUSH_SHOWN[read.push.kind];
+  const status =
+    read.platform === "android" &&
+    (read.push.kind === "pending" || native.pushFailure === undefined)
+      ? "On while Tend is connected. Waiting for background notifications."
+      : words;
   return (
     <>
       <div
@@ -199,15 +271,26 @@ function NativeRows({
       >
         <div className="min-w-0 flex-1">
           <span className="font-semibold">Alerts</span>
-          {native.pushFailure === null ? (
-            <p className="m-0 text-meta text-muted">{words}</p>
+          {native.pushFailure === null || native.pushFailure === undefined ? (
+            <p className="m-0 text-meta text-muted">{status}</p>
           ) : (
             <p role="alert" className="m-0 text-meta text-red wrap-anywhere">
               {native.pushFailure}
+              {read.push.kind === "fcm" || read.push.kind === "hosted"
+                ? " Alerts work only while Tend is connected."
+                : null}
             </p>
           )}
         </div>
-        {press === null ? null : (
+        {read.platform === "android" && read.push.kind === "denied" ? (
+          <button
+            type="button"
+            className={pressClass("quiet")}
+            onClick={() => ask({ kind: "notificationSettings" })}
+          >
+            Open Android settings
+          </button>
+        ) : press === null ? null : (
           <button
             type="button"
             className={pressClass("quiet")}
@@ -238,28 +321,6 @@ function NativeRows({
           onFlip={(on) => ask({ kind: "bubble", on })}
         />
       </div>
-      {read.assistant === "unavailable" ? null : (
-        <div
-          data-setting={DEVICE_SETTING.assistant}
-          hidden={!shown(DEVICE_SETTING.assistant)}
-          className={ROW}
-        >
-          <div className="min-w-0 flex-1">
-            <span className="font-semibold">Assistant</span>
-            <p className="m-0 text-meta text-muted">
-              {ASSISTANT_WORDS[read.assistant]}
-            </p>
-          </div>
-          <button
-            type="button"
-            className={pressClass("quiet")}
-            onClick={() => ask({ kind: "assistant" })}
-          >
-            <Icon name="mic" size={14} />
-            {read.assistant === "on" ? "Change" : "Choose Tend"}
-          </button>
-        </div>
-      )}
       <Refused why={refused} />
     </>
   );
@@ -415,7 +476,6 @@ const useShown = (title: string, native: NativePhone): Shown => {
     kind: "own",
     title,
     native: native.kind === "native",
-    assistant: canAssist(native),
   });
   useFoundHere(found.size);
   return (id) => find === "" || found.has(id);

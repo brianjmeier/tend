@@ -29,9 +29,6 @@ import {
   type Route,
   type RouteShown,
   type Stop,
-  type TalkPress,
-  STOP_LISTENING,
-  TALK,
 } from "./composer";
 import { NOT_FALLEN, type Fallen } from "./fallen";
 import type { Mentionable } from "./mentions";
@@ -74,7 +71,6 @@ const composing = (
   printLine: PrintLine = NO_PRINT_LINE,
   fallen: Fallen = NOT_FALLEN,
   routeRefusal: string | null = null,
-  talk: TalkPress | null = null,
   screen: Screen = DESKTOP,
 ) => {
   const sent: string[] = [];
@@ -122,7 +118,6 @@ const composing = (
         printLine={printLine}
         forks={FORKS_CLOSED}
         garden={{ name: "Moss", escStops: true }}
-        talk={talk}
       />
     );
   };
@@ -354,7 +349,6 @@ describe("the composer box", () => {
         NO_PRINT_LINE,
         NOT_FALLEN,
         null,
-        null,
         screen,
       );
       fireEvent.change(field, { target: { value: "first line" } });
@@ -383,7 +377,6 @@ describe("the composer box", () => {
       NO_PRINT_LINE,
       NOT_FALLEN,
       null,
-      null,
       { kind: "tablet", layout: "one" },
     );
     fireEvent.change(field, { target: { value: "first line" } });
@@ -403,7 +396,6 @@ describe("the composer box", () => {
       NO_FILES,
       NO_PRINT_LINE,
       NOT_FALLEN,
-      null,
       null,
       { kind: "tablet", layout: "one" },
     );
@@ -1309,7 +1301,6 @@ const menuing = (working: boolean, first: string, tendies = TENDIES) => {
         printLine={NO_PRINT_LINE}
         forks={FORKS_CLOSED}
         garden={{ name: "Moss", escStops: true }}
-        talk={null}
       />
     );
   };
@@ -1600,7 +1591,6 @@ describe("the list of earlier messages /fork opens over the box", () => {
           printLine={NO_PRINT_LINE}
           forks={forks}
           garden={{ name: "Moss", escStops: true }}
-          talk={null}
         />
       );
     };
@@ -1700,7 +1690,6 @@ describe("the composer drawn with no window around it, as the seal bed draws it"
           printLine={NO_PRINT_LINE}
           forks={FORKS_CLOSED}
           garden={{ name: "Moss", escStops: true }}
-          talk={null}
         />
       );
     };
@@ -1762,7 +1751,6 @@ describe("a shared draft in the box", () => {
         printLine={NO_PRINT_LINE}
         forks={FORKS_CLOSED}
         garden={{ name: "Moss", escStops: true }}
-        talk={null}
       />,
       { wrapper: Timed },
     );
@@ -1805,50 +1793,5 @@ describe("a shared draft in the box", () => {
       presses.map((press) => press.getAttribute("aria-disabled")),
       pressed,
     ]).toEqual([["true", "true"], []]);
-  });
-});
-
-describe("the talk press", () => {
-  test("with no ear to listen through there is no talk press", () => {
-    const { view } = composing(false);
-    expect(view.queryByRole("button", { name: TALK })).toBeNull();
-  });
-
-  test("a glyph beside send that starts listening, and while listening reads stop listening and stands pressed", () => {
-    const pressed: string[] = [];
-    const idle = composing(
-      false,
-      NO_ROUTE,
-      NOT_STOPPING,
-      NO_FILES,
-      NO_PRINT_LINE,
-      NOT_FALLEN,
-      null,
-      { listening: false, onPress: () => pressed.push("talk") },
-    );
-    const talk = idle.view.getByRole("button", { name: TALK });
-    fireEvent.click(talk);
-    expect([
-      talk.querySelector('[data-glyph="mic"]') !== null,
-      talk.getAttribute("aria-current"),
-      pressed,
-    ]).toEqual([true, null, ["talk"]]);
-    cleanup();
-    const listening = composing(
-      false,
-      NO_ROUTE,
-      NOT_STOPPING,
-      NO_FILES,
-      NO_PRINT_LINE,
-      NOT_FALLEN,
-      null,
-      { listening: true, onPress: () => pressed.push("stop") },
-    );
-    const stop = listening.view.getByRole("button", { name: STOP_LISTENING });
-    fireEvent.click(stop);
-    expect([stop.getAttribute("aria-current"), pressed]).toEqual([
-      "page",
-      ["talk", "stop"],
-    ]);
   });
 });

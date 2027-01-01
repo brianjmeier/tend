@@ -288,10 +288,6 @@ const bench = async (
       kind: "read",
       answer: { kind: "stopped" as const, withdrawn: [] },
     })),
-    reading("overlay.say", "app", async () => ({
-      kind: "read",
-      answer: done("said", "here"),
-    })),
   ];
   const options = (): RouteOptions => ({
     jobOf: () => null,
@@ -548,9 +544,7 @@ test("words an older version kept with what was on the screen go without it once
   await b.restart();
   b.follow();
   await mend(b);
-  expect(b.inputs).toEqual([
-    { ...spoken, seen: { app: "Notes", title: "", text: "" } },
-  ]);
+  expect(b.inputs).toEqual([{ ...spoken, tendy: FAR, goes: "now", files: [] }]);
 });
 
 describe("a call that must never be written is not kept", () => {

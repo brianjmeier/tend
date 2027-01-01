@@ -254,7 +254,7 @@ const TOPICS = [
   "Resources",
   "Phone and relay",
   "Appearance and shortcuts",
-  "Voice and screen",
+  "Screen access",
   "Updates and setup",
 ];
 const JOB_TOPICS = [
@@ -1019,8 +1019,6 @@ const NATIVE_IPHONE = nativeReach(
       bubble: false,
       open: null,
       share: null,
-      talk: null,
-      assistant: "unavailable",
       update: false,
     },
     ask: async () => ({ kind: "done" }),

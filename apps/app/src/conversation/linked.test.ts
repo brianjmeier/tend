@@ -85,7 +85,6 @@ test("a large file from a computer crosses the link in pieces that grow to the m
     words: "Watch this",
     goes: "after",
     pointed: [],
-    sight: null,
     slots: [attaching(UploadId.spelled("film-1"), read.picked)],
   });
   const given = () =>
@@ -142,7 +141,6 @@ test("with Home on a linked machine and the link cut, a share and a message with
       words: "A shelf to build",
       goes: "after",
       pointed: [],
-      sight: null,
       slots: [attaching(shareKey(SHARE, 0), shelf.picked)],
     });
   const lane = () =>
@@ -162,7 +160,6 @@ test("with Home on a linked machine and the link cut, a share and a message with
     words: "And this one",
     goes: "after",
     pointed: [],
-    sight: null,
     slots: [attaching(UploadId.spelled("shelf-2"), shelf.picked)],
   });
   await leapedUntil(

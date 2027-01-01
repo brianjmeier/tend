@@ -189,8 +189,6 @@ const KEPT_WORDS: { readonly [N in KeptName]: (about: string) => string } = {
   "tendies.takeCards": (about) => `Cards sent to ${about}`,
   "tendies.end": (about) => `Ending ${about}`,
   "tendies.say": (about) => `Words to ${about}`,
-  "overlay.say": (about) => `Words to ${about}`,
-  "phone.say": (about) => `Words to ${about}`,
   "tendies.takeRole": (about) => `A new role for ${about}`,
   "tendies.rename": (about) => `Renaming ${about}`,
   "tendies.move": (about) => `Asking to move ${about} to another garden`,
@@ -216,28 +214,46 @@ type Asking = { readonly again: AskAgain; readonly signal: AbortSignal };
 export const UNREAD_WAITS =
   "the calls that wait for a link do not read, so this daemon starts with none and drops them";
 
+const currentCall = (call: Json): Json => {
+  if (
+    !isRecord(call) ||
+    (call.procedure !== "overlay.say" && call.procedure !== "phone.say") ||
+    !isRecord(call.about) ||
+    call.about.kind !== "tendy" ||
+    typeof call.about.tendy !== "string" ||
+    !isRecord(call.input) ||
+    typeof call.input.id !== "string" ||
+    typeof call.input.words !== "string"
+  )
+    return call;
+  const { id, words, pointed } = call.input;
+  return {
+    ...call,
+    procedure: "tendies.say",
+    input: {
+      id,
+      words,
+      pointed: pointed ?? [],
+      tendy: call.about.tendy,
+      goes: "now",
+      files: [],
+    },
+  };
+};
+
 const storedOf = (
   writer: Writer,
   report: Report,
 ): readonly Stored[] | "unread" => {
-  const read = decodeWith(waitingCalls, writer.doc().part(WAITING) ?? []);
+  const stored = writer.doc().part(WAITING) ?? [];
+  const read = decodeWith(
+    waitingCalls,
+    Array.isArray(stored) ? stored.map(currentCall) : stored,
+  );
   if (read.kind === "decoded") return read.value;
   report(UNREAD_WAITS, new Error(read.why));
   return "unread";
 };
-
-export const withoutScreen = (procedure: KeptName, input: Json): Json => {
-  if (!isRecord(input) || !isRecord(input.seen)) return input;
-  const app = input.seen.app;
-  if (app === undefined) return input;
-  if (procedure === "overlay.say")
-    return { ...input, seen: { app, title: "", text: "" } };
-  if (procedure === "phone.say") return { ...input, seen: { app, text: "" } };
-  return input;
-};
-
-const cleaned = (call: Stored): Stored =>
-  untyped({ ...call, input: withoutScreen(call.procedure, call.input) });
 
 export const TYPED_UNKEPT =
   "an earlier Tend kept the words typed into this answer, and they are no longer kept: answer the card again";
@@ -284,9 +300,10 @@ export const openWaits = (options: WaitsOptions): Waits => {
   const { writer, clock, ids, link, started, named, tell, touched, report } =
     options;
   const stored = storedOf(writer, report);
-  const opened = stored === "unread" ? [] : stored.map(cleaned);
+  const opened = stored === "unread" ? [] : stored.map(untyped);
   const cleanedOnOpen =
-    stored === "unread" || JSON.stringify(opened) !== JSON.stringify(stored);
+    stored === "unread" ||
+    JSON.stringify(opened) !== JSON.stringify(writer.doc().part(WAITING) ?? []);
   let calls: readonly Waiting[] = opened.map((one) => ({
     ...one,
     machine: one.machine as MachineId,

@@ -1,4 +1,5 @@
-import type { Cryptography, Random } from "../../world/src/index";
+import { ANDROID_ADDRESS } from "./android-alerts";
+import type { Cryptography } from "../../world/src/index";
 import { refined, text, union } from "./decode";
 import { TendyId } from "./ids";
 import { base64UrlOf, bytesOf, isBase64UrlOf } from "./keys";
@@ -7,6 +8,7 @@ export const HEARTBEAT_MS = 10_000;
 export const ACTIVE_FOR_MS = 25_000;
 
 export type PushAddress =
+  | { readonly kind: "hosted"; readonly token: string; readonly key: string }
   | { readonly kind: "fcm"; readonly token: string; readonly key: string }
   | { readonly kind: "apns"; readonly token: string; readonly key: string };
 export type PushChoice = PushAddress | { readonly kind: "off" };
@@ -16,6 +18,12 @@ const key = refined(text, (value) =>
 );
 export const pushChoice = union<PushChoice>({
   off: {},
+  hosted: {
+    key,
+    token: refined(text, (value) =>
+      ANDROID_ADDRESS.test(value) ? null : "invalid Android alert address",
+    ),
+  },
   fcm: {
     key,
     token: refined(text, (value) =>
@@ -48,14 +56,13 @@ export const pushKey = async (
   base64UrlOf(await crypto.derive(secret, encoder.encode(device), purpose, 32));
 
 export const sealTicket = async (
-  world: { crypto: Cryptography; random: Random },
+  world: { crypto: Cryptography },
   key: string,
   tendy: TendyId,
 ): Promise<string> => {
   const raw = bytesOf(key, 32);
   if (raw === null) throw new Error("Invalid push key");
-  const nonce = new Uint8Array(NONCE);
-  world.random.fill(nonce);
+  const nonce = await world.crypto.nonce(NONCE);
   const sealed = await world.crypto.sealer(raw);
   const ticket = await sealed.seal(nonce, encoder.encode(tendy.padEnd(PADDED)));
   return base64UrlOf(new Uint8Array([...nonce, ...ticket]));
