@@ -78,10 +78,9 @@ export const wroteFromHere = (
 export const writtenTo = (
   name: ProcedureName,
   input: unknown,
-  { asks, root }: { asks(): readonly Call[]; root(): TendyId | null },
+  { asks }: { asks(): readonly Call[] },
 ): TendyId | null => {
   if (name === "tendies.say") return (input as { tendy: TendyId }).tendy;
-  if (name === "overlay.say") return root();
   if (name !== "asks.answer") return null;
   const { ask, replies, together } = input as Answering;
   if (together || !replies.some((one) => one.words !== "")) return null;

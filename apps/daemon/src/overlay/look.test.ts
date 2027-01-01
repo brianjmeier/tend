@@ -34,8 +34,6 @@ const tendy = (id: TendyId): Hand => ({ kind: "tendy", tendy: id });
 const ALLOWED: Allowed = {
   screen: true,
   accessibility: true,
-  microphone: false,
-  speech: false,
 };
 
 const never = (): AbortSignal => new AbortController().signal;

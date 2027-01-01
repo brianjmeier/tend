@@ -101,7 +101,7 @@ const aliases: Readonly<Record<string, string[]>> = {
   ],
   gardens: ["gardens and roles", "overrides", "inheritance"],
   roles: ["role toolkits", "personal code", "plugins", "starting board"],
-  voice: ["microphone", "overlay", "wake words", "screen capture"],
+  screen: ["overlay", "screen capture"],
 };
 
 type Result = {

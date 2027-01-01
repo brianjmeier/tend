@@ -119,7 +119,6 @@ import {
   TO_BEGIN,
   type Seen,
   ABOUT_NOTHING,
-  spokenWords,
   decodedOr,
   isOnTheRemote,
   cutStanding,
@@ -423,8 +422,7 @@ const A_PROVIDER = "a provider that can run it";
 type Spoken =
   | Saying
   | (Saying & { readonly shared: true })
-  | (Saying & { readonly seen: Seen })
-  | (Saying & { readonly spokenAt: Seen });
+  | (Saying & { readonly seen: Seen });
 
 export type { HomeRefusal } from "./home-rule";
 
@@ -4878,23 +4876,18 @@ const roster = (
       if (!known && !stopped()) await dismissAsks(entry.id);
     }
     const run = runs.live(entry.id);
-    const spokenAt = "spokenAt" in saying ? saying.spokenAt : null;
     const watched = "seen" in saying ? saying.seen : null;
-    const letter =
-      shared || spokenAt !== null
-        ? {
-            words: saying.words,
-            about: shared
-              ? { kind: "shared" as const, files: files.map(factsOf) }
-              : ABOUT_NOTHING,
-          }
-        : null;
+    const letter = shared
+      ? {
+          words: saying.words,
+          about: { kind: "shared" as const, files: files.map(factsOf) },
+        }
+      : null;
     const fromPerson = !shared && watched === null;
     if (stopped()) return said(interruptedRequest());
     const delivery: Delivery = {
       by: fromPerson ? PERSON : TEND_HAND,
-      words:
-        spokenAt === null ? saying.words : spokenWords(saying.words, spokenAt),
+      words: saying.words,
       kind: fromPerson ? "words" : "mail",
       id: saying.id,
       goes: saying.goes,
@@ -4903,7 +4896,7 @@ const roster = (
       letter,
       pressed,
       from,
-      seen: watched ?? spokenAt,
+      seen: watched,
     };
     if (woken.kind === "waits") {
       const overLimits = limitsRefusal(files, woken.limits);

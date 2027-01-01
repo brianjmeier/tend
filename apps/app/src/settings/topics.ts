@@ -143,13 +143,7 @@ const core = [
     "look",
     "Choose a theme and see your keyboard shortcuts.",
   ),
-  topic(
-    "voice",
-    APP,
-    "mic",
-    "look",
-    "Choose when Home can listen or see your screen.",
-  ),
+  topic("screen", APP, "eye", "look", "Choose when Home can see your screen."),
   topic(
     "updates",
     APP,

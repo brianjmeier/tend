@@ -169,7 +169,6 @@ test("until the first gardens are here, every call a phone may make waits, but f
     "phone.errandEnded",
     "phone.errands",
     "phone.push",
-    "phone.say",
     "phone.unpair",
     "shares.append",
     "shares.begin",

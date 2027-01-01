@@ -59,19 +59,15 @@ import {
   OVERLAY_EXCLUDED_SETTING,
   OVERLAY_KEYS_DEFAULT,
   OVERLAY_KEYS_SETTING,
-  OVERLAY_LISTEN_SETTING,
   OVERLAY_ON_SETTING,
   OVERLAY_OUT_OF_CAPTURES_SETTING,
-  OVERLAY_WAKE_WORDS_SETTING,
   OVERLAY_WATCH_FOR_SETTING,
   OVERLAY_WATCH_SETTING,
   overlayOnRefusal,
   spelledKeys,
   switchRefusal,
-  wakeWordsRefusal,
   WATCH_FOR_DEFAULT_MS,
   WATCH_FOR_LEAST_MS,
-  WAKE_WORDS_DEFAULT,
   watchForRefusal,
 } from "../../../../packages/protocol/src/overlay";
 
@@ -617,8 +613,6 @@ export const OVERLAY_KEYS = SettingId.spelled(OVERLAY_KEYS_SETTING);
 
 export const OVERLAY_EXCLUDED = SettingId.spelled(OVERLAY_EXCLUDED_SETTING);
 
-export const OVERLAY_WAKE_WORDS = SettingId.spelled(OVERLAY_WAKE_WORDS_SETTING);
-
 export const OVERLAY_ALLOWED = SettingId.spelled(ALLOWED_APPS);
 
 const ONE_LINE = { kind: "text", trims: true } as const;
@@ -659,26 +653,6 @@ export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
     default: false,
     control: { kind: "toggle" },
     refuses: switchRefusal,
-    critical: null,
-  },
-  {
-    shownOn: "page",
-    job: tendJobId("look"),
-    id: SettingId.spelled(OVERLAY_LISTEN_SETTING),
-    label: "Home's Tendy listens for its name, unless Tend is hidden",
-    default: false,
-    control: { kind: "toggle" },
-    refuses: switchRefusal,
-    critical: null,
-  },
-  {
-    shownOn: "page",
-    job: tendJobId("look"),
-    id: OVERLAY_WAKE_WORDS,
-    label: "The words that wake Home's Tendy, joined by commas",
-    default: WAKE_WORDS_DEFAULT,
-    control: { kind: "text", trims: true },
-    refuses: wakeWordsRefusal,
     critical: null,
   },
   {

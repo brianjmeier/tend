@@ -30,7 +30,7 @@ import {
 import type { Garden } from "../../../settings/gardens";
 import type { GardenRowAt } from "../../../settings/row-at";
 import type { DeclaredState } from "../../../settings/use-declared";
-import { OVERLAY_LISTEN } from "../../../overlay/watch";
+import { OVERLAY_WATCH } from "../../../overlay/watch";
 import { Look } from "../looksection/looksection";
 import { onTopic } from "../settings/machines";
 import { MachineLinks } from "../machinessection/machinessection";
@@ -417,7 +417,7 @@ export function TopicBody({
       {providing && one.setting.control.kind === "programs" ? (
         <SignInsOn opened={opened} listed={machinesListed} />
       ) : null}
-      {one.setting.id === OVERLAY_LISTEN ? (
+      {one.setting.id === OVERLAY_WATCH ? (
         <HomeOnHaikuRow haiku={port.sections.homeHaiku} fresh={at.moved} />
       ) : null}
     </TopicValue>
@@ -457,7 +457,7 @@ export function TopicBody({
     machines: "Computers",
     mcp: "Servers by machine",
     roles: "Personal code",
-    voice: "On each machine",
+    screen: "On each machine",
     safety: "App access",
     resources: "On each machine",
     accounts: "Machine credentials",

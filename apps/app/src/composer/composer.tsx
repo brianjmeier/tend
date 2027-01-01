@@ -137,15 +137,6 @@ export const continueShows = (
 
 export const CONTINUE_TITLE = "Continue interrupted turn";
 
-export type TalkPress = {
-  readonly listening: boolean;
-  readonly onPress: () => void;
-};
-
-export const TALK = "Talk";
-
-export const STOP_LISTENING = "Stop listening";
-
 export type Garden = { readonly name: string; readonly escStops: boolean };
 
 export type Routing = {
@@ -192,7 +183,6 @@ export type ComposerProps = {
   readonly forks: Forks;
   readonly garden: Garden;
   readonly platform: Platform;
-  readonly talk: TalkPress | null;
 };
 
 const STASH_SHOWN = 60;
@@ -885,7 +875,6 @@ export function Composer(props: ComposerProps) {
     forks,
     garden,
     platform,
-    talk,
   } = props;
   const {
     placeholder,
@@ -1236,17 +1225,6 @@ export function Composer(props: ComposerProps) {
             </div>
           </div>
           <div className={cx(SLOT, "gap-1")}>
-            {shared === null && talk !== null ? (
-              <GlyphPress
-                glyph="mic"
-                words={talk.listening ? STOP_LISTENING : TALK}
-                keys={null}
-                look="square"
-                current={talk.listening}
-                disabled={false}
-                onPress={talk.onPress}
-              />
-            ) : null}
             {shared === null && onStop !== null ? (
               <GlyphPress
                 glyph="square"

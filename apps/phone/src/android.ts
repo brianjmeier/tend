@@ -1,3 +1,7 @@
+import {
+  ANDROID_PROJECT,
+  ANDROID_SENDER,
+} from "../../../packages/protocol/src/android-alerts";
 import { BUILT_PAGE, confOf, SHELL, type Conf } from "../../pack/src/app";
 import { VERSION_PIN } from "../../../packages/world/src/install";
 import {
@@ -105,8 +109,6 @@ const NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS";
 
 const CAMERA = "android.permission.CAMERA";
 
-const MICROPHONE = "android.permission.RECORD_AUDIO";
-
 const ALARMS = "com.android.alarm.permission.SET_ALARM";
 
 const SENDING = [
@@ -116,13 +118,7 @@ const SENDING = [
   "android.permission.WAKE_LOCK",
 ] as const;
 
-const ASKED_PERMISSIONS = [
-  NOTIFICATIONS,
-  CAMERA,
-  MICROPHONE,
-  ALARMS,
-  ...SENDING,
-] as const;
+const ASKED_PERMISSIONS = [NOTIFICATIONS, CAMERA, ALARMS, ...SENDING] as const;
 
 const ALLOWED_PERMISSIONS = [
   "android.permission.INTERNET",
@@ -131,9 +127,6 @@ const ALLOWED_PERMISSIONS = [
 
 const CAMERA_OPTIONAL =
   '<uses-feature android:name="android.hardware.camera" android:required="false" />';
-
-const MICROPHONE_OPTIONAL =
-  '<uses-feature android:name="android.hardware.microphone" android:required="false" />';
 
 const NO_BACKUP = 'android:allowBackup="false"';
 
@@ -215,50 +208,6 @@ const SURFACE_COMPONENTS = `        <activity
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/tend_tendy_widget" />
         </receiver>
-        <receiver
-            android:name=".TalkWidget"
-            android:exported="false"
-            android:label="@string/tend_talk_widget">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/tend_talk_widget" />
-        </receiver>
-        <activity
-            android:name=".TalkActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:launchMode="singleTask"
-            android:taskAffinity=""
-            android:label="@string/tend_talk"
-            android:theme="@android:style/Theme.Material.Dialog.NoActionBar"
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|density|fontScale" />
-        <service
-            android:name=".TendAssistant"
-            android:enabled="@bool/tend_assistant"
-            android:exported="true"
-            android:label="@string/tend_assistant"
-            android:permission="android.permission.BIND_VOICE_INTERACTION">
-            <intent-filter>
-                <action android:name="android.service.voice.VoiceInteractionService" />
-            </intent-filter>
-            <meta-data android:name="android.voice_interaction" android:resource="@xml/tend_assistant" />
-        </service>
-        <service
-            android:name=".TendAssistantSessions"
-            android:enabled="@bool/tend_assistant"
-            android:exported="true"
-            android:permission="android.permission.BIND_VOICE_INTERACTION" />
-        <service
-            android:name=".NoRecognition"
-            android:enabled="@bool/tend_assistant"
-            android:exported="true"
-            android:label="@string/tend_assistant">
-            <intent-filter>
-                <action android:name="android.speech.RecognitionService" />
-            </intent-filter>
-            <meta-data android:name="android.speech" android:resource="@xml/tend_recognition" />
-        </service>
         <service
             android:name=".SendJob"
             android:exported="false"
@@ -276,9 +225,6 @@ const QUERIES_END = "<!-- /tend:queries -->";
 
 const QUERIES = `    ${QUERIES_START}
     <queries>
-        <intent>
-            <action android:name="android.speech.RecognitionService" />
-        </intent>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
@@ -401,6 +347,20 @@ export const patchAndroidManifest = (
   push: AndroidPush,
 ): string => {
   let next = xml;
+  if (next.includes(SURFACE_START))
+    next = next
+      .replace(
+        '<uses-permission android:name="android.permission.RECORD_AUDIO" />',
+        "",
+      )
+      .replace(
+        '<uses-feature android:name="android.hardware.microphone" android:required="false" />',
+        "",
+      )
+      .replace(
+        new RegExp(`${QUERIES_START}[\\s\\S]*?${QUERIES_END}`),
+        QUERIES.trim(),
+      );
   if (!next.includes("android:windowSoftInputMode=")) {
     next = next.replace(
       /(<activity\b[^>]*)(>)/,
@@ -421,11 +381,6 @@ export const patchAndroidManifest = (
     next = next.replace(/([ \t]*<application\b)/, `${QUERIES}$1`);
   if (!next.includes(CAMERA_OPTIONAL))
     next = next.replace(/(\s*)(<application\b)/, `$1${CAMERA_OPTIONAL}$1$2`);
-  if (!next.includes(MICROPHONE_OPTIONAL))
-    next = next.replace(
-      /(\s*)(<application\b)/,
-      `$1${MICROPHONE_OPTIONAL}$1$2`,
-    );
   if (!next.includes("android:allowBackup=")) {
     next = next.replace(/<application\b/, `<application ${NO_BACKUP}`);
   }
@@ -466,8 +421,16 @@ export const patchAndroidBuildTask = (kotlin: string, cli: string): string =>
     `listOf(${JSON.stringify(cli)}, "android", "android-studio-script")`,
   );
 
-const APPLY_INSETS = `    super.onCreate(savedInstanceState)
+const APPLY_INSETS = `    if (savedInstanceState != null) intent.data = null
+    Surface.opened(this, intent)
+    super.onCreate(savedInstanceState)
     PhoneEdges.install(this)
+  }
+
+  override fun onNewIntent(intent: android.content.Intent) {
+    Surface.opened(this, intent)
+    setIntent(intent)
+    super.onNewIntent(intent)
   }
 
   override fun onWebViewCreate(webView: android.webkit.WebView) {
@@ -485,7 +448,11 @@ const APPLY_INSETS = `    super.onCreate(savedInstanceState)
     PhoneEdges.appearance(this)`;
 
 export const patchAndroidMainActivity = (kotlin: string): string => {
-  if (kotlin.includes("PhoneEdges.install(this)")) return kotlin;
+  if (kotlin.includes("PhoneEdges.install(this)"))
+    return kotlin.replace(
+      /    (?:if \(savedInstanceState != null\) intent.data = null\n    Surface.opened\(this, intent\)\n    )?super.onCreate\(savedInstanceState\)\n    PhoneEdges.install\(this\)[\s\S]*?PhoneEdges.appearance\(this\)/,
+      APPLY_INSETS,
+    );
   return kotlin
     .replace(
       /import androidx\.core\.view\.(?:ViewCompat|WindowInsetsCompat)\n/g,
@@ -522,7 +489,7 @@ export const manifestRefusals = (xml: string): readonly string[] => {
     );
   if (!xml.includes(QUERIES_START))
     refusals.push(
-      "it does not say which apps it looks for, so the phone would find no speech recognition and no app to open",
+      "it does not say which apps it looks for, so the phone would find no app to open",
     );
   const permissions = [
     ...xml.matchAll(/<uses-permission\b[^>]*android:name="([^"]+)"/g),
@@ -530,14 +497,6 @@ export const manifestRefusals = (xml: string): readonly string[] => {
   if (!permissions.includes(CAMERA))
     refusals.push(
       `it does not ask for ${CAMERA}, so the phone could not scan a pairing code`,
-    );
-  if (!permissions.includes(MICROPHONE))
-    refusals.push(
-      `it does not ask for ${MICROPHONE}, so the person could not talk to the phone`,
-    );
-  if (!xml.includes(MICROPHONE_OPTIONAL))
-    refusals.push(
-      "it does not mark the microphone as optional, so a tablet without one could not install it",
     );
   if (!xml.includes(CAMERA_OPTIONAL))
     refusals.push(
@@ -605,6 +564,10 @@ const preparedProject = async (
   const env = [
     ...(await androidEnv(world)),
     ...(push.kind === "firebase" ? push.env : []),
+    ...(push.kind === "firebase" &&
+    new Map(push.env).get("TEND_FIREBASE_PROJECT_ID") === ANDROID_PROJECT
+      ? [["TEND_ANDROID_SENDER", ANDROID_SENDER] as const]
+      : []),
   ];
   const envMap = new Map(env);
   if (!envMap.has("ANDROID_HOME"))

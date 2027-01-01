@@ -109,15 +109,6 @@ import { fallenOf, movedOf, type Shown } from "../composer/fallen";
 import { kindIn, shownIn } from "../kit/program-mark";
 
 import {
-  earPortsOf,
-  HEARD_NOTHING,
-  STOPPED_HIDDEN,
-  talkingOf,
-  unseenWords,
-  WENT_TO_HOME,
-  type Sighting,
-} from "../composer/talk";
-import {
   Composer,
   FORKS_CLOSED,
   NO_CARRY_ON,
@@ -185,7 +176,6 @@ import {
 import { RESTING, type Working } from "../transcript/work-stretch";
 import { Guard, IN_PLACE } from "../descriptions/could-not-draw";
 import { useSelection } from "../descriptions/selection";
-import { useVisibility, useWhenShownAgain } from "../transcript/visibility";
 import { WholesContext } from "../transcript/wholes";
 import { NotesContext, type Note, type Notes } from "../transcript/diff";
 import { PlacesContext } from "../transcript/places";
@@ -513,7 +503,7 @@ const saysWaiting = (
 ): readonly WaitingCall[] =>
   waiting.filter(
     (call) =>
-      (call.procedure === "tendies.say" || call.procedure === "overlay.say") &&
+      call.procedure === "tendies.say" &&
       isWaiting(call) &&
       isAboutTendy(call, tendy),
   );
@@ -641,7 +631,6 @@ export type TalkProps = {
   readonly files: FilePorts;
   readonly platform: Platform;
   readonly pointing: Pointing;
-  readonly sighting: Sighting | null;
   readonly lostKeyboard: boolean;
 };
 
@@ -669,7 +658,6 @@ export function Talk({
   files,
   platform,
   pointing,
-  sighting,
   lostKeyboard,
 }: TalkProps) {
   const onHeld = useCallback<TalkProps["onHeld"]>(
@@ -882,7 +870,6 @@ export function Talk({
     words: string,
     goes: Goes,
     pointed: readonly Pointed[],
-    sight: number | null,
     slots: readonly Slot[],
   ): void => {
     outbox.send(tendy.id, {
@@ -891,20 +878,13 @@ export function Talk({
       words,
       goes,
       pointed,
-      sight,
       slots,
     });
   };
 
   const backing = useRef(false);
 
-  const sendOff = (
-    words: string,
-    goes: Goes,
-    slots: readonly Slot[],
-    clears: boolean,
-    sight: number | null,
-  ): void => {
+  const go = (words: string, goes: Goes, slots: readonly Slot[]): void => {
     browse.current = null;
     setBackRefusal(null);
     const cards = isCommandLine(words) ? [] : pointing.cards;
@@ -915,61 +895,11 @@ export function Talk({
           words,
           goes,
           pointed: cards,
-          sight,
           slots,
         }),
       );
-    if (clears) onHeld((was) => ({ ...was, draft: "", files: [] }));
-    dispatch(words, goes, cards, sight, slots);
-  };
-
-  const go = (words: string, goes: Goes, slots: readonly Slot[]): void =>
-    sendOff(words, goes, slots, true, null);
-
-  const talking = useMemo(
-    () => talkingOf(earPortsOf(client.call), timers),
-    [client, timers],
-  );
-  const listening = useSyncExternalStore(talking.watch, talking.listening);
-  const visibility = useVisibility();
-  useWhenShownAgain(listening, () =>
-    notice({ words: STOPPED_HIDDEN, tone: "info" }),
-  );
-  const quiet = useCallback(() => {
-    if (talking.listening()) void talking.press();
-  }, [talking]);
-  useEffect(() => {
-    const unwatch = visibility.watch((seen) => {
-      if (seen === "hidden") quiet();
-    });
-    return () => {
-      unwatch();
-      quiet();
-    };
-  }, [quiet, visibility]);
-  const speak = async (): Promise<void> => {
-    const preparing = outbox.untilStop(tendy.id);
-    preparing.addEventListener("abort", quiet, { once: true });
-    const heard = await talking.press();
-    preparing.removeEventListener("abort", quiet);
-    if (preparing.aborted) return;
-    if (heard.kind === "refused") return refused(heard.why);
-    if (heard.kind === "silent")
-      return notice({ words: HEARD_NOTHING, tone: "info" });
-    if (heard.kind === "home")
-      return notice({ words: WENT_TO_HOME, tone: "info" });
-    if (heard.kind !== "said") return;
-    const sight = sighting === null ? null : await sighting();
-    if (preparing.aborted) return;
-    if (sight?.kind === "refused")
-      notice({ words: unseenWords(sight.why), tone: "info" });
-    sendOff(
-      heard.words,
-      "now",
-      [],
-      false,
-      sight?.kind === "seen" ? sight.n : null,
-    );
+    onHeld((was) => ({ ...was, draft: "", files: [] }));
+    dispatch(words, goes, cards, slots);
   };
 
   const sendLong = async (words: string, goes: Goes): Promise<void> => {
@@ -1024,7 +954,6 @@ export function Talk({
       way: "share",
       goes: "after",
       pointed: [],
-      sight: null,
     });
   };
 
@@ -1059,7 +988,7 @@ export function Talk({
     onHeld((was) => wentBack(was, at, words));
     if (at.was.trim() !== "") stashed(at.was.trim());
     at.waiting.forEach((one) =>
-      dispatch(one.words, one.goes, one.pointed, one.sight, one.slots),
+      dispatch(one.words, one.goes, one.pointed, one.slots),
     );
   };
 
@@ -1767,7 +1696,7 @@ export function Talk({
               home={tendy}
               asksSenses={offers.senses && platform === "mac"}
               onYours={focusMessage}
-              onAsk={(words) => dispatch(words, "now", [], null, [])}
+              onAsk={(words) => dispatch(words, "now", [], [])}
             />
           ) : null}
           <WholesContext.Provider value={wholes}>
@@ -2092,14 +2021,6 @@ export function Talk({
               printLine={printedOf(hosting, now, viewer)}
               forks={forks}
               garden={{ name: tendy.name, escStops: escapeStops }}
-              talk={
-                offers.listen
-                  ? {
-                      listening,
-                      onPress: () => void speak(),
-                    }
-                  : null
-              }
             />
             <Widgets
               widgets={widgetsOf(hosting)}

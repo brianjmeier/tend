@@ -185,15 +185,11 @@ test("credentials are scoped to protected jobs, and signing never touches a rele
   ]);
 });
 
-test("the daemon and Computer Use may both hear the microphone", async () => {
-  const script = (name: string) =>
-    Bun.file(resolve(import.meta.dir, name)).text();
-  expect(await script("computer.plist")).toContain(
-    "<key>com.apple.security.device.audio-input</key>",
-  );
-  expect(await script("daemon.plist")).toContain(
-    "<key>com.apple.security.device.audio-input</key>",
-  );
+test("neither the daemon nor Computer Use is signed for audio capture", async () => {
+  for (const file of ["daemon.plist", "notarize.ts"])
+    expect(await Bun.file(resolve(import.meta.dir, file)).text()).not.toContain(
+      "com.apple.security.device.audio-input",
+    );
 });
 
 test("unsigned Apple builds stay distinct from OTA signing and TestFlight, including a failed delivery", async () => {

@@ -56,8 +56,8 @@ const ASKS: {
   pin: { kind: "pin", id: TendyId.spelled("t-moss"), name: "Moss" },
   bubble: { kind: "bubble", on: true },
   push: { kind: "push", on: true },
-  talked: { kind: "talked", id: "talk-1" },
-  assistant: { kind: "assistant" },
+  notify: { kind: "notify", ticket: "a".repeat(208) },
+  notificationSettings: { kind: "notificationSettings" },
   errand: {
     kind: "errand",
     errand: { kind: "link", url: "https://example.com/" },

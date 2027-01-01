@@ -149,7 +149,6 @@ const talking = (given: {
           <VisibilityContext.Provider value={fakeVisibility()}>
             <OnTheMac>
               <Talk
-                sighting={null}
                 lostKeyboard={false}
                 platform="other"
                 pointing={NOT_POINTING}

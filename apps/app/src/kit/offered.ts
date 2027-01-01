@@ -67,7 +67,7 @@ export type NativePhone =
   | { readonly kind: "none" }
   | {
       readonly kind: "native";
-      readonly pushFailure: string | null;
+      readonly pushFailure: string | null | undefined;
       readonly read: SurfaceRead;
       readonly ask: (ask: SurfaceAsk) => Promise<Asked>;
     };
@@ -96,9 +96,6 @@ export const designScriptsOn = (
     return { kind: "checked", said: words.scriptsHeld };
   return { kind: "held", said: words.scriptsHeld };
 };
-
-export const canAssist = (native: NativePhone): boolean =>
-  native.kind === "native" && native.read.assistant !== "unavailable";
 
 const windowMachineWords: MachineNaming = (data) =>
   machineWordsAt(hereMachineOf(data));

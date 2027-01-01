@@ -548,7 +548,6 @@ export type DeviceSettings =
       readonly kind: "own";
       readonly title: string;
       readonly native: boolean;
-      readonly assistant: boolean;
     };
 
 export const EVERY_SETTING: DeviceSettings = { kind: "every" };
@@ -557,7 +556,6 @@ export const DEVICE_SETTING = {
   alerts: SettingId.spelled("device.alerts"),
   opens: SettingId.spelled("device.opens"),
   bubble: SettingId.spelled("device.bubble"),
-  assistant: SettingId.spelled("device.assistant"),
   pairing: SettingId.spelled("device.pairing"),
   version: SettingId.spelled("device.version"),
 } as const;
@@ -584,12 +582,6 @@ const DEVICE_ROWS: readonly DeviceRow[] = [
   },
   { key: "bubble", label: "Tendy bubble", keywords: ["float"], native: true },
   {
-    key: "assistant",
-    label: "Assistant",
-    keywords: ["voice", "talk", "microphone", "screen"],
-    native: true,
-  },
-  {
     key: "pairing",
     label: "Pairing",
     keywords: ["paired", "relay", "forget", "unpair", "disconnect"],
@@ -606,7 +598,7 @@ const DEVICE_ROWS: readonly DeviceRow[] = [
 type OwnDevice = Extract<DeviceSettings, { readonly kind: "own" }>;
 
 const offeredOn = (device: OwnDevice, row: DeviceRow): boolean =>
-  row.key === "assistant" ? device.assistant : device.native || !row.native;
+  device.native || !row.native;
 
 const deviceRowsFound = (
   query: string,

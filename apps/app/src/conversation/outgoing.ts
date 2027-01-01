@@ -60,7 +60,6 @@ export type Send = {
   readonly words: string;
   readonly goes: Goes;
   readonly pointed: readonly Pointed[];
-  readonly sight: number | null;
   readonly slots: readonly Slot[];
   readonly first: boolean;
   readonly handed: boolean;
@@ -428,7 +427,6 @@ export const keptSendsIn = (place: Place, picked: PickedAgain): Sends =>
         words,
         goes,
         pointed: [],
-        sight: null,
         slots: keptSlots(one.files),
         first: false,
         handed: true,
@@ -442,7 +440,6 @@ export const keptSendsIn = (place: Place, picked: PickedAgain): Sends =>
       words,
       goes,
       pointed,
-      sight: null,
       slots: one.slots.map(({ key, file, ours, ...facts }): Slot => {
         const again = ours ? picked(way, id, key, facts) : null;
         if (again !== null && (why === null || file === null))

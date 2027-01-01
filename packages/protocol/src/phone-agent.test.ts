@@ -5,9 +5,7 @@ import {
   errand,
   LINK_MOST,
   linkRefusal,
-  PHONE_SIGHT_MOST,
   PHONE_WORDS_MOST,
-  phoneSaying,
 } from "./phone-agent";
 
 const taken = (value: unknown): boolean =>
@@ -99,27 +97,4 @@ describe("what a Tendy may ask of the person's phone", () => {
       ].map(taken),
     ).toEqual([true, true, true, true, false, false, false, false, false]);
   });
-});
-
-test("words said to the phone go with one app's screen or none, and neither runs past its bound", () => {
-  const saying = (words: string, seen: unknown) =>
-    decodeWith(phoneSaying, { id: "say-1", words, seen }).kind;
-  const seen = (text: string) => ({ app: "Slack", text });
-  expect([
-    saying("Start a Builder", null),
-    saying("What is this?", seen("a".repeat(PHONE_SIGHT_MOST))),
-    saying("  ", null),
-    saying("a".repeat(PHONE_WORDS_MOST + 1), null),
-    saying("What is this?", seen("a".repeat(PHONE_SIGHT_MOST + 1))),
-    saying("What is this?", { app: " ", text: "" }),
-    saying("What is this?", { app: "Slack\u202E", text: "" }),
-  ]).toEqual([
-    "decoded",
-    "decoded",
-    "refused",
-    "refused",
-    "refused",
-    "refused",
-    "refused",
-  ]);
 });

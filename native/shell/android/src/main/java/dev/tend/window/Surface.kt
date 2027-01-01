@@ -73,19 +73,19 @@ object Surface {
       .put("bubble", prefs.getBoolean("bubble", false))
       .put("open", open ?: JSONObject.NULL)
       .put("share", Shares.latest(prefs) ?: JSONObject.NULL)
-      .put("talk", Talks.next(prefs) ?: JSONObject.NULL)
-      .put("assistant", Assistant.state(context))
       .put("update", Releases.published(context))
   }
 
   private fun pushState(context: Context, prefs: SharedPreferences): JSObject {
-    val token = prefs.getString("token", null)
+    val hosted = context.getString(R.string.tend_alert_sender).isNotEmpty()
+    val token = prefs.getString(if (hosted) "address" else "token", null)
     val kind = when {
-      push == null -> "unavailable"
+      !prefs.contains("push") -> "offer"
       !prefs.getBoolean("push", false) -> "off"
-      !canNotify(context) -> "denied"
+      !questionsAllowed(context) -> "denied"
+      push == null -> "local"
       token == null -> "pending"
-      else -> return JSObject().put("kind", "fcm").put("token", token)
+      else -> return JSObject().put("kind", if (hosted) "hosted" else "fcm").put("token", token)
     }
     if (kind == "pending") push?.start(context.applicationContext)
     return JSObject().put("kind", kind)
@@ -107,16 +107,30 @@ object Surface {
     refresh(context)
   }
 
+  internal fun forgetAddress(change: SharedPreferences.Editor) =
+    change.remove("token").remove("address").remove("challenge").remove("askedAt")
+
   fun push(context: Context, on: Boolean) {
-    val source = push
-    require(!on || source != null) { "this build has no push" }
-    synchronized(lock) { prefs(context).edit().putBoolean("push", on).remove("token").commit() }
-    if (on) source?.start(context.applicationContext) else source?.stop(context.applicationContext)
+    val wasOn = synchronized(lock) {
+      val prefs = prefs(context)
+      val previous = prefs.getBoolean("push", false)
+      val change = prefs.edit().putBoolean("push", on)
+      if (!on) forgetAddress(change)
+      require(change.commit()) { "Could not save the notification preference." }
+      previous
+    }
+    if (!on && wasOn) push?.stop(context.applicationContext)
   }
 
-  fun token(context: Context, token: String) = synchronized(lock) {
-    val prefs = prefs(context)
-    if (prefs.getBoolean("push", false)) prefs.edit().putString("token", token).commit()
+  private fun questionsAllowed(context: Context): Boolean =
+    canNotify(context) && context.getSystemService(NotificationManager::class.java).getNotificationChannel(QUESTIONS)?.importance != NotificationManager.IMPORTANCE_NONE
+
+  fun notificationSettings(context: Context) {
+    val channel = canNotify(context) && !questionsAllowed(context)
+    val action = if (channel) android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS else android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS
+    val intent = Intent(action).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+    if (channel) intent.putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, QUESTIONS)
+    runCatching { context.startActivity(intent) }.getOrElse { throw IllegalArgumentException("Open Settings in Android, then Apps, Tend and Notifications.") }
   }
 
   fun clear(context: Context) {
@@ -138,6 +152,7 @@ object Surface {
     if (Build.VERSION.SDK_INT >= 29) tendy.setAllowBubbles(true)
     manager.createNotificationChannel(tendy)
     Sendings.start(context)
+    Shares.recoverDrafts(context)
     Shares.sweep(context)
     refresh(context)
   }
@@ -175,17 +190,7 @@ object Surface {
       views.setOnClickPendingIntent(R.id.tend_tendy, pinnedIntent(context))
       manager.updateAppWidget(opening, views)
     }
-    val talking = manager.getAppWidgetIds(ComponentName(context, TalkWidget::class.java))
-    if (talking.isNotEmpty()) {
-      val views = RemoteViews(context.packageName, R.layout.tend_talk_widget)
-      views.setTextViewText(R.id.tend_talk_name, name)
-      views.setOnClickPendingIntent(R.id.tend_talk_widget, talkIntent(context))
-      manager.updateAppWidget(talking, views)
-    }
   }
-
-  private fun talkIntent(context: Context): PendingIntent =
-    PendingIntent.getActivity(context, 2, TalkActivity.asking(context, Talks.PINNED, null), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
   private fun drawBubble(context: Context) {
     val (on, pin) = synchronized(lock) { prefs(context).let { it.getBoolean("bubble", false) to pinOf(it) } }
@@ -219,7 +224,7 @@ object Surface {
   }
 
   fun ask(context: Context, ticket: String?) {
-    if (ticket == null || !TICKET.matches(ticket) || !canNotify(context)) return
+    if (ticket == null || !TICKET.matches(ticket) || !questionsAllowed(context)) return
     if (!synchronized(lock) { prefs(context).getBoolean("push", false) }) return
     val code = ticket.hashCode()
     val open = PendingIntent.getActivity(context, code, opening(context, askLink(ticket), MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

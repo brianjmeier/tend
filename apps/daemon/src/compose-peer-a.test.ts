@@ -1024,8 +1024,6 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
         ["overlay.on", "off", false],
         ["overlay.keys", "Control+Option+Space", false],
         ["overlay.watch", false, false],
-        ["overlay.listen", false, false],
-        ["overlay.wakeWords", "hey Tendy, Tendy", false],
         ["overlay.excluded", "", false],
         ["overlay.allowed", [], false],
         ["overlay.watchFor", 1_800_000, false],

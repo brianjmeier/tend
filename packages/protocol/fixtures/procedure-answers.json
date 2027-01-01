@@ -1584,33 +1584,9 @@
     "text": "error: expected 2, received 3"
   },
   "overlay.tell": { "kind": "done", "done": { "said": "t-home" } },
-  "overlay.speak": { "kind": "done", "done": { "said": "t-home" } },
   "overlay.allow": {
     "screen": true,
-    "accessibility": false,
-    "microphone": true,
-    "speech": false
-  },
-  "overlay.listen": { "kind": "done", "done": { "listening": true } },
-  "overlay.heard": {
-    "kind": "heard",
-    "lines": [
-      {
-        "kind": "said",
-        "n": 4,
-        "said": "Hey Tendy, what is this error?",
-        "at": "2026-12-18T10:00:00.000Z"
-      },
-      {
-        "kind": "hearing",
-        "n": 5,
-        "said": "and the other",
-        "at": "2026-12-18T10:00:01.000Z"
-      }
-    ],
-    "started": true,
-    "ready": true,
-    "level": 0.4
+    "accessibility": false
   },
   "overlay.here": {
     "changes": 3,
@@ -1618,7 +1594,6 @@
     "letGo": 4,
     "tendy": { "n": 5, "drawn": "hidden" }
   },
-  "overlay.there": { "there": true },
   "overlay.screen": { "kind": "done", "done": { "said": "t-home" } },
   "overlay.forget": { "kind": "done", "done": { "forgotten": "t-home" } },
   "overlay.look": {
@@ -1638,7 +1613,6 @@
     "kind": "done",
     "done": { "pinned": "claude-code" }
   },
-  "overlay.say": { "kind": "done", "done": { "said": "t-home" } },
   "code.draft": {
     "kind": "refused",
     "refusal": { "kind": { "kind": "gone" }, "why": "Draft is closed." }
@@ -1768,7 +1742,6 @@
     }
   },
   "phone.push": { "kind": "done", "done": { "push": "off" } },
-  "phone.say": { "kind": "done", "done": { "said": "t-home" } },
   "phone.do": { "kind": "done", "done": { "phone": "alarm" } },
   "phone.errands": {
     "errands": [

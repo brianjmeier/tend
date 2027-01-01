@@ -15,7 +15,7 @@ import {
   KEPT_UNDER_SECRETS,
   useGardenSettings,
 } from "../../../settings/readers";
-import { OVERLAY_LISTEN } from "../../../overlay/watch";
+import { OVERLAY_WATCH } from "../../../overlay/watch";
 import { HomeOnHaikuRow } from "../../../settings/home-on-haiku";
 import type { DeclaredState } from "../../../settings/use-declared";
 import { homeOf } from "../../../../../../packages/view/src/index";
@@ -65,7 +65,7 @@ const LOOKS = [
 type Holds = "rows only" | "rows and more";
 
 const haikuUnder = ({ port, at }: Opened): Under => ({
-  setting: OVERLAY_LISTEN,
+  setting: OVERLAY_WATCH,
   row: <HomeOnHaikuRow haiku={port.sections.homeHaiku} fresh={at.moved} />,
 });
 

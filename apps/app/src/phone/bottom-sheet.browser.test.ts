@@ -43,18 +43,22 @@ browserTest(
         slide.pause();
         slide.currentTime = 0;
         const drawn = () => new Promise(requestAnimationFrame);
-        const topAfter = async (focused) => {
+        const start = sheet.getBoundingClientRect().top;
+        const shiftAfter = async (focused) => {
           focused.focus();
           await drawn();
           await drawn();
-          return sheet.getBoundingClientRect().top - innerHeight;
+          if (document.activeElement !== focused)
+            throw new Error("Focus missed its target");
+          return sheet.getBoundingClientRect().top - start;
         };
         return {
-          onSheet: await topAfter(sheet),
-          onButton: await topAfter(sheet.querySelector("button")),
+          atFoot: Math.abs(start - innerHeight) < 1,
+          onSheet: await shiftAfter(sheet),
+          onButton: await shiftAfter(sheet.querySelector("button")),
         };
       })()`);
-      expect(seen).toEqual({ onSheet: 0, onButton: 0 });
+      expect(seen).toEqual({ atFoot: true, onSheet: 0, onButton: 0 });
     } finally {
       view.close();
     }

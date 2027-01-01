@@ -78,7 +78,6 @@ import type { Visibility } from "../transcript/visibility";
 import { QuietLinesGiven } from "../quiet-lines";
 import { dataOf, useDaemon } from "../use-daemon";
 import { NOW_EVERY_MS, useNow } from "../use-now";
-import { allowingOf } from "./senses";
 import { AT_REST, DRAWN_AS, type TrayPort, type TrayShown } from "./tray";
 import {
   companionOf,
@@ -86,7 +85,6 @@ import {
   type Companion,
   type Said,
 } from "./companion";
-import { SenseMarks } from "./ear-level";
 import {
   capturesFollowed,
   type Captures,
@@ -94,7 +92,6 @@ import {
 } from "./captures";
 import { stayHere } from "./here";
 import { inUseOn, useKeyboard } from "./in-use";
-import type { EarState, HeardShown } from "./watch";
 import type { Pose } from "../../../../packages/view/src/index";
 import {
   dismissed,
@@ -119,7 +116,6 @@ import {
 import { WaitingCard } from "./waiting-card";
 import { useStoodAWhile, type StandTimers } from "./stood";
 import { ASKED_KEY, askedHere } from "./asked-here";
-import { earPortsOf, sightingOf } from "../composer/talk";
 import { holdLive } from "../conversation/use-live";
 import type { Live } from "../conversation/live";
 import type { Timers } from "../kit/timers";
@@ -390,11 +386,6 @@ const cardWords = ({ who, wants, title }: AskView): string =>
 
 export type Spoken =
   | {
-      readonly look: "heard";
-      readonly heard: HeardShown;
-      readonly note: string | null;
-    }
-  | {
       readonly look: "reply";
       readonly reply: Reply;
       readonly note: string | null;
@@ -408,8 +399,6 @@ export type Spoken =
 
 const wordsOf = (spoken: Spoken): string => {
   if (spoken.look === "reply") return spoken.reply.words;
-  if (spoken.look === "heard")
-    return `${spoken.heard.committed} ${spoken.heard.tentative}`;
   return spoken.look === "card"
     ? `${cardWords(spoken.waiting.card)} ${spoken.waiting.more}`
     : "";
@@ -462,7 +451,6 @@ const pressedOf = (spoken: Spoken): string | null => {
 
 const DISMISSES: Readonly<Record<Spoken["look"], string>> = {
   reply: DISMISS,
-  heard: DISMISS_NOTE,
   card: DISMISS_CARD,
   note: DISMISS_NOTE,
 };
@@ -504,40 +492,6 @@ export const SETTLE_AFTER_MS = 220;
 const TAIL_FROM_EDGE = 18;
 
 const TAIL_TIP = 10;
-
-function HeardWords({
-  heard,
-  live,
-}: {
-  readonly heard: HeardShown;
-  readonly live: boolean;
-}) {
-  return (
-    <p
-      role={live ? "status" : undefined}
-      aria-live={live ? "polite" : undefined}
-      data-overlay-heard={
-        live ? (heard.ended ? "ended" : "hearing") : undefined
-      }
-      className="m-0 flex items-start gap-1.5 px-3.5"
-    >
-      <span className="mt-1 text-muted">
-        <Icon name="mic" size={12} />
-      </span>
-      <span className="min-w-0">
-        {heard.committed === "" ? null : (
-          <span className="text-ink">{heard.committed} </span>
-        )}
-        {heard.tentative === "" ? null : (
-          <span className="text-muted">{heard.tentative}</span>
-        )}
-        {heard.ended ? null : (
-          <span aria-hidden="true" className="heard-caret" />
-        )}
-      </span>
-    </p>
-  );
-}
 
 const useEasedWidth = (
   card: { readonly current: HTMLElement | null },
@@ -584,8 +538,6 @@ function Bubble({
 }) {
   const body = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
-  const was = useRef<Spoken>(spoken);
-  const [fading, setFading] = useState<HeardShown | null>(null);
   const [overflows, setOverflows] = useState(false);
   const words = `${wordsOf(spoken)} ${spoken.note ?? ""}`;
   const pressed = pressedOf(spoken);
@@ -594,17 +546,7 @@ function Bubble({
     if (pressed === null || stood) press();
     else onStray();
   };
-  useLayoutEffect(() => {
-    const before = was.current;
-    was.current = spoken;
-    if (before.look === "heard" && spoken.look === "reply")
-      setFading(before.heard);
-    if (spoken.look === "heard") setFading(null);
-  }, [spoken]);
-  useEasedWidth(
-    card,
-    `${turnOf(spoken)} ${fading === null ? "alone" : "fading"} ${spoken.note ?? ""}`,
-  );
+  useEasedWidth(card, `${turnOf(spoken)} ${spoken.note ?? ""}`);
   useLayoutEffect(() => {
     const at = body.current;
     if (at !== null) setOverflows(at.scrollHeight > at.clientHeight);
@@ -651,16 +593,6 @@ function Bubble({
           className={cx("overflow-y-auto", overflows && "fades-at-end")}
         >
           <div className="grid">
-            {fading === null ? null : (
-              <div
-                aria-hidden="true"
-                data-overlay-heard-fading=""
-                className="fades-out col-start-1 row-start-1"
-                onAnimationEnd={() => setFading(null)}
-              >
-                <HeardWords heard={fading} live={false} />
-              </div>
-            )}
             <div className="col-start-1 row-start-1">
               {spoken.look === "reply" ? (
                 <button
@@ -679,8 +611,6 @@ function Bubble({
                     {spoken.reply.words}
                   </span>
                 </button>
-              ) : spoken.look === "heard" ? (
-                <HeardWords heard={spoken.heard} live />
               ) : spoken.look === "card" ? (
                 <CardLine waiting={spoken.waiting} onOpen={meant(onOpen)} />
               ) : null}
@@ -720,61 +650,8 @@ function Bubble({
   );
 }
 
-const EAR_WORDS: Readonly<Record<EarState, string | null>> = {
-  off: null,
-  arming: "starting to listen",
-  listening: "listening",
-  hearing: "hearing you",
-  thinking: "thinking",
-  deaf: "cannot hear the microphone",
-};
-
-const EAR_POSES: Readonly<Record<Exclude<EarState, "off">, Pose>> = {
-  arming: "quiet",
-  listening: "attentive",
-  hearing: "attentive",
-  thinking: "working",
-  deaf: "quiet",
-};
-
-export const poseOf = (
-  resting: Pose,
-  ear: EarState,
-  presenting: boolean,
-): Pose =>
-  resting !== "quiet"
-    ? resting
-    : presenting
-      ? "presenting"
-      : ear === "off"
-        ? resting
-        : EAR_POSES[ear];
-
-const sensesOf = (watching: boolean, ear: EarState): string | null => {
-  const hearing = EAR_WORDS[ear];
-  return watching && hearing !== null
-    ? `watching the apps you allowed and ${hearing}`
-    : watching
-      ? "watching the apps you allowed"
-      : hearing;
-};
-
-const useRepliedTo = (replies: Replies, companion: Companion): void => {
-  const latest =
-    replies.kind === "read" ? (replies.latest?.n ?? null) : undefined;
-  const was = useRef<number | null | undefined>(undefined);
-  useEffect(() => {
-    if (latest === undefined) return;
-    if (
-      latest !== null &&
-      was.current !== undefined &&
-      latest > (was.current ?? -1)
-    )
-      companion.replied();
-    was.current = latest;
-  }, [latest, companion]);
-};
-
+export const poseOf = (resting: Pose, presenting: boolean): Pose =>
+  resting === "quiet" && presenting ? "presenting" : resting;
 const usePresenting = (reply: Reply | null, clock: Timers): boolean => {
   const [presenting, setPresenting] = useState<number | null>(null);
   const n = reply?.n ?? null;
@@ -910,29 +787,9 @@ export function OverlayApp({
   const surface = useRef<HTMLDivElement>(null);
   const sprite = useRef<HTMLButtonElement>(null);
   const home = data === null ? null : homeOf(data);
-  const homeId = useRef(home?.id ?? null);
-  homeId.current = home?.id ?? null;
-  const opened = useRef(false);
-  opened.current = shown.kind === "open";
   const companion = useMemo(
-    () =>
-      companionOf(
-        companionPortsOf(
-          client.call,
-          stored,
-          ids,
-          () => homeId.current,
-          earPortsOf(client.call),
-          sightingOf(client.call, null),
-          () => (opened.current ? undefined : tray.press()),
-        ),
-        clock,
-      ),
-    [client, stored, ids, clock, tray],
-  );
-  const sighting = useMemo(
-    () => sightingOf(client.call, allowingOf(client.call)),
-    [client],
+    () => companionOf(companionPortsOf(client.call, stored, ids), clock),
+    [client, stored, ids, clock],
   );
   const keyboard = useKeyboard(
     tray,
@@ -968,7 +825,7 @@ export function OverlayApp({
     drawn.draws,
     captures,
   );
-  const sensing = sensesOf(senses.watching, senses.ear);
+  const sensing = senses.watching ? "watching the apps you allowed" : null;
   const { leaving, ended } = useLeaving(shown.kind, tray, clock);
   const stage = leaving ?? shown.kind;
   const talkable = data !== null && home !== null ? { data, home } : null;
@@ -1008,7 +865,6 @@ export function OverlayApp({
     open,
     stashes,
   );
-  useRepliedTo(replies, companion);
   const bubble = useBubble(replies, open);
   const holdScreen = home?.state.kind !== "idle" || bubble.told !== null;
   useLayoutEffect(
@@ -1020,25 +876,20 @@ export function OverlayApp({
   const note = keysBack.note ?? noted.note;
   const telling =
     capturesKept &&
-    (bubble.told !== null ||
-      cards.told !== null ||
-      senses.heard !== null ||
-      note !== null);
+    (bubble.told !== null || cards.told !== null || note !== null);
   const isCardNewer =
     cards.newest !== null &&
     (bubble.told === null || came(cards.newest) > came(replyKey(bubble.told)));
   const spokenNow: Spoken | null =
     shown.kind !== "told" || !capturesKept
       ? null
-      : senses.heard !== null
-        ? { look: "heard", heard: senses.heard, note }
-        : cards.told !== null && isCardNewer
-          ? { look: "card", waiting: cards.told, note }
-          : bubble.told !== null
-            ? { look: "reply", reply: bubble.told, note }
-            : note !== null
-              ? { look: "note", note }
-              : null;
+      : cards.told !== null && isCardNewer
+        ? { look: "card", waiting: cards.told, note }
+        : bubble.told !== null
+          ? { look: "reply", reply: bubble.told, note }
+          : note !== null
+            ? { look: "note", note }
+            : null;
   const keptSpoken = useRef<Spoken | null>(null);
   if (spokenNow !== null) keptSpoken.current = spokenNow;
   const spoken =
@@ -1049,7 +900,6 @@ export function OverlayApp({
   const presenting = usePresenting(told, clock);
   const pose = poseOf(
     data === null ? "quiet" : waitingPoseOf(data),
-    senses.ear,
     presenting,
   );
   const outside = useMemo(() => outsideHere(opener, setNotice), [opener]);
@@ -1223,7 +1073,6 @@ export function OverlayApp({
               sensing === null ? "Talk to Home" : `Talk to Home, ${sensing}`
             }
             data-watching={senses.watching ? "" : undefined}
-            data-ear={senses.ear}
             style={{ width: AT_REST.width, height: AT_REST.height }}
             className={cx(
               drawn.hidden && "pointer-events-none",
@@ -1236,11 +1085,15 @@ export function OverlayApp({
             <span className={cx("contents", drawn.hidden && "invisible")}>
               <Sprite palette="home" size={DRAWN_AS} pose={pose} ahead={0} />
             </span>
-            <SenseMarks
-              watching={senses.watching}
-              ear={senses.ear}
-              level={companion.level}
-            />
+            {senses.watching ? (
+              <span
+                data-watch-mark=""
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 text-accent"
+              >
+                <Icon name="eye" size={12} />
+              </span>
+            ) : null}
           </button>
           {talking !== null ? (
             <div
@@ -1303,7 +1156,6 @@ export function OverlayApp({
                     stops={stops}
                     onAct={onAct}
                     files={files}
-                    sighting={sighting}
                     lostKeyboard={keyboard.isLost}
                   />
                 </DrawEvidence.Provider>

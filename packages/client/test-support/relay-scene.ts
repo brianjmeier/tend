@@ -1,6 +1,11 @@
 import { deflateRawSync } from "node:zlib";
 
-import type { LiveAsk, LiveLine, Since } from "../../protocol/src/index";
+import type {
+  LiveAsk,
+  LiveLine,
+  ProcedureName,
+  Since,
+} from "../../protocol/src/index";
 import { base64UrlOf, fromBase64Url } from "../../protocol/src/keys";
 import {
   cpaceGenerator,
@@ -66,7 +71,7 @@ export type SceneDaemon = {
   unpairs(): void;
 };
 
-export type Quiet = "health" | "proof" | null;
+export type Quiet = "health" | "proof" | ProcedureName | null;
 
 const bodyOf = (
   frame: Frame,
@@ -244,7 +249,10 @@ export const sceneDaemon = async (
               error: { kind: "unknown", why: `no procedure ${name}` },
             })
           : bodyOf(scripted(JSON.parse(body)));
-      reply(request.id, frame.status, [JSON.stringify(frame.body)], true);
+      const respond = () =>
+        reply(request.id, frame.status, [JSON.stringify(frame.body)], true);
+      if (silent === name) heldBack.push(async () => respond());
+      else respond();
     };
     const control = async (text: string): Promise<void> => {
       const said = readLineAsk(text);

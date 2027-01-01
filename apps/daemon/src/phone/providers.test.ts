@@ -389,3 +389,26 @@ describe("push providers", () => {
     expect(fake.processes.ran()).toEqual([]);
   });
 });
+
+test("an installed daemon sends an Android address and its encrypted ticket without a Firebase account or a redirect", async () => {
+  const { http, world } = fakeWorld(FAKE_START);
+  const push = providers(world);
+  expect(push.configured("hosted")).toBe(true);
+  const url = "https://tend-alerts-f764d0cb.vercel.app/api/push";
+  const address = "a".repeat(240);
+  const ticket = "t".repeat(208);
+  for (const [code, delivery] of [
+    [202, "sent"],
+    [410, "invalid"],
+    [503, "retry"],
+    [302, "retry"],
+  ] as const) {
+    http.respond("POST", url, answer(code, {}));
+    expect(await push.send("hosted", address, ticket, live())).toBe(delivery);
+  }
+  for (const request of http.sent()) {
+    expect(request.url).toBe(url);
+    expect(request.redirects).toBe("answer");
+    expect(JSON.parse(text(request.body))).toEqual({ address, ticket });
+  }
+});

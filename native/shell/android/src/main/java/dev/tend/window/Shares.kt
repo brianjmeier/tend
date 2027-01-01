@@ -47,6 +47,24 @@ object Shares {
 
   private fun queue(prefs: SharedPreferences) = JSONArray(prefs.getString("shares", "[]"))
 
+  fun recoverDrafts(context: Context) = synchronized(Surface.lock) {
+    val prefs = Surface.prefs(context)
+    val legacy = prefs.getString("talks", null) ?: return@synchronized
+    val talks = runCatching { JSONArray(legacy) }.getOrDefault(JSONArray())
+    val shares = queue(prefs)
+    val ids = (0 until shares.length()).mapTo(mutableSetOf()) { shares.getJSONObject(it).getString("id") }
+    val drafts = JSONArray()
+    for (at in talks.length() - 1 downTo 0) {
+      val talk = talks.optJSONObject(at) ?: continue
+      val id = talk.opt("id") as? String ?: continue
+      val words = talk.opt("words") as? String ?: continue
+      if (ID.matches(id) && words.isNotBlank() && words.length <= MOST_TEXT && ids.add(id))
+        drafts.put(JSONObject().put("id", id).put("text", words))
+    }
+    for (at in 0 until shares.length()) drafts.put(shares.getJSONObject(at))
+    prefs.edit().remove("talks").putString("shares", drafts.toString()).commit()
+  }
+
   private fun filesOf(entry: JSONObject): List<Shared> {
     val files = entry.optJSONArray("files") ?: return emptyList()
     return (0 until files.length()).map { at ->

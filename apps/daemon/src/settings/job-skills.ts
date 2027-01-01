@@ -55,9 +55,9 @@ Draw this job's section on a board with JobSection("machines").`,
   look: {
     name: "look-and-keys",
     description: `${SETTINGS_TOPICS.look}: how Tend looks and the keys that open it, kept by each machine.`,
-    body: `This job keeps how Tend looks and the keys that bring it up, and whether Home's Tendy listens and watches.
+    body: `This job keeps how Tend looks and the keys that bring it up, and whether Home's Tendy watches the screen.
 
-Each machine keeps these for itself, not Home, so \`settings.read\` may list none of them for you: tell the person they change them on the Settings page of the machine they use, under ${SETTINGS_TOPICS.look}, or under ${SETTINGS_TOPICS.voice} for listening and watching.
+Each machine keeps these for itself, not Home, so \`settings.read\` may list none of them for you: tell the person they change them on the Settings page of the machine they use, under ${SETTINGS_TOPICS.look}, or under ${SETTINGS_TOPICS.screen} for screen access.
 
 In Tend's own window on macOS, the Notifications row says whether the system allows Tend's notifications. Only the person can change that, in System Settings, which the row opens.
 
