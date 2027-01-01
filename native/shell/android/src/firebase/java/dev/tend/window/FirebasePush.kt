@@ -35,14 +35,19 @@ object FirebasePush : PushSource {
     val sender = context.getString(R.string.tend_alert_sender)
     val challenge = synchronized(Surface.lock) {
       val prefs = Surface.prefs(context)
-      if (!prefs.getBoolean("push", false) || !Surface.canNotify(context)) return
+      if (!prefs.getBoolean("push", false)) return
+      val same = prefs.getString("token", null) == token
+      if (!Surface.canNotify(context)) {
+        if (!same) Surface.forgetAddress(prefs.edit()).commit()
+        return
+      }
       val change = prefs.edit().putString("token", token)
       if (sender.isEmpty()) {
         change.commit()
         return
       }
       val now = System.currentTimeMillis()
-      if (prefs.getString("token", null) == token &&
+      if (same &&
         (prefs.contains("address") || now - prefs.getLong("askedAt", 0L) in 0L until 60000L)) return
       val id = UUID.randomUUID().toString()
       if (!change.remove("address").putString("challenge", id).putLong("askedAt", now).commit()) return

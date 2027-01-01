@@ -41,13 +41,14 @@ export const usePushTold = (
   up: boolean,
   push: PushState | null,
   key: () => Promise<string>,
-): string | null => {
-  const [failure, setFailure] = useState<string | null>(null);
+) => {
+  const [failure, setFailure] = useState<string | null>();
+  const registration = useRef<Promise<string | null> | null>(null);
   const wanted = push === null ? null : toldOf(push);
   const kind = wanted?.kind;
   const token = wanted !== null && wanted.kind !== "off" ? wanted.token : null;
   useEffect(() => {
-    setFailure(null);
+    setFailure(token === null ? null : undefined);
     if (!up || kind === undefined) return;
     let current = true;
     const register = async () => {
@@ -55,18 +56,22 @@ export const usePushTold = (
         token === null || kind === "off"
           ? ({ kind: "off" } as const)
           : { kind, token, key: await key() };
-      if (!current) return;
-      const why = noticeOf(await client.call("phone.push", body));
-      if (current) setFailure(why);
+      if (!current) return null;
+      return noticeOf(await client.call("phone.push", body));
     };
-    void register().catch(() => {
-      if (current) setFailure("Could not update alerts on the computer.");
+    const result = register().catch(
+      () => "Could not update alerts on the computer.",
+    );
+    registration.current = result;
+    void result.then((why) => {
+      if (current) setFailure(why);
     });
     return () => {
       current = false;
+      registration.current = null;
     };
   }, [client, up, kind, token, key]);
-  return failure;
+  return { failure, registration };
 };
 
 export type SheetPressShown = {

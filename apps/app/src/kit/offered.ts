@@ -67,7 +67,7 @@ export type NativePhone =
   | { readonly kind: "none" }
   | {
       readonly kind: "native";
-      readonly pushFailure: string | null;
+      readonly pushFailure: string | null | undefined;
       readonly read: SurfaceRead;
       readonly ask: (ask: SurfaceAsk) => Promise<Asked>;
     };

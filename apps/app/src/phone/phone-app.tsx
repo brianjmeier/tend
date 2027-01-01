@@ -362,26 +362,41 @@ function Paired(props: PairedProps) {
     () => pushKey(crypto, pairing.key.secret, pairing.device),
     [crypto, pairing],
   );
-  const pushFailure = usePushTold(
+  const { failure: pushFailure, registration } = usePushTold(
     client,
     state.kind === "up",
     read === null ? null : read.push,
     keyOf,
   );
+  const token =
+    read?.push.kind === "hosted" || read?.push.kind === "fcm"
+      ? read.push.token
+      : null;
   const local =
     read?.platform === "android" &&
     (read.push.kind === "local" ||
       read.push.kind === "pending" ||
-      ((read.push.kind === "hosted" || read.push.kind === "fcm") &&
-        pushFailure !== null));
+      (token !== null && pushFailure !== null));
   const { alerts } = props;
   useEffect(() => {
     if (!local || inFront || state.kind !== "up") return;
     return alerts.whenAway(async (from, needed) => {
+      if (token !== null && (await registration.current) === null) return;
+      if (!needed()) return;
       const ticket = await sealTicket({ crypto }, await keyOf(), from);
       if (needed()) await onAsk({ kind: "notify", ticket });
     });
-  }, [local, inFront, state.kind, alerts, onAsk, keyOf, crypto]);
+  }, [
+    local,
+    token,
+    registration,
+    inFront,
+    state.kind,
+    alerts,
+    onAsk,
+    keyOf,
+    crypto,
+  ]);
   const [later, setLater] = useState<string | null>(null);
   useEffect(
     () => (later === null ? undefined : onShown(() => setLater(null))),

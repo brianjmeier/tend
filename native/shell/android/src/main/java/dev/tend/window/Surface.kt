@@ -107,12 +107,15 @@ object Surface {
     refresh(context)
   }
 
+  internal fun forgetAddress(change: SharedPreferences.Editor) =
+    change.remove("token").remove("address").remove("challenge").remove("askedAt")
+
   fun push(context: Context, on: Boolean) {
     val wasOn = synchronized(lock) {
       val prefs = prefs(context)
       val previous = prefs.getBoolean("push", false)
       val change = prefs.edit().putBoolean("push", on)
-      if (!on) change.remove("token").remove("address").remove("challenge").remove("askedAt")
+      if (!on) forgetAddress(change)
       require(change.commit()) { "Could not save the notification preference." }
       previous
     }
@@ -149,6 +152,7 @@ object Surface {
     if (Build.VERSION.SDK_INT >= 29) tendy.setAllowBubbles(true)
     manager.createNotificationChannel(tendy)
     Sendings.start(context)
+    Shares.recoverDrafts(context)
     Shares.sweep(context)
     refresh(context)
   }

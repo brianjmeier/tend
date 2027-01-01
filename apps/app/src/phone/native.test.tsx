@@ -764,13 +764,13 @@ describe("alerts on this phone", () => {
     expect(surface.asks).toEqual([{ kind: "notificationSettings" }]);
   });
 
-  test.each(["local", "unconfigured", "fcm", "off"] as const)(
+  test.each(["local", "unconfigured", "returned", "fcm", "off"] as const)(
     "a new question arriving out of view alerts once locally only when Android needs it (%s)",
     async (mode) => {
       const fake = fakeWorld(FAKE_START);
       const { daemon, keep } = await paired(
         fake,
-        mode === "unconfigured"
+        mode === "unconfigured" || mode === "returned"
           ? {
               "phone.push": () =>
                 failed(
@@ -782,9 +782,10 @@ describe("alerts on this phone", () => {
           : {},
       );
       const push =
-        mode === "unconfigured" || mode === "fcm"
-          ? { kind: "fcm" as const, token: "token" }
-          : { kind: mode };
+        mode === "local" || mode === "off"
+          ? { kind: mode }
+          : { kind: "fcm" as const, token: "token" };
+      if (push.kind === "fcm") daemon.quiet("phone.push");
       const surface = fakeSurface({ push });
       const visibility = fakeVisibility();
       drawn(
@@ -797,6 +798,8 @@ describe("alerts on this phone", () => {
         visibility,
       );
       await waitFor(() => expect(gardenShown()).toBe(true));
+      if (push.kind === "fcm")
+        await waitFor(() => expect(daemon.held()).toBe(1));
       await act(async () => visibility.hide());
       const data = fixture();
       const next = {
@@ -810,7 +813,12 @@ describe("alerts on this phone", () => {
         act(async () => daemon.tell(wireLines([next])[0]! + "\n"));
       await tell();
       await tell();
-      if (mode === "off" || mode === "fcm")
+      if (push.kind === "fcm") {
+        expect(surface.asks).toEqual([]);
+        if (mode === "returned") await act(async () => visibility.show());
+        await act(async () => daemon.quiet(null));
+      }
+      if (mode === "off" || mode === "fcm" || mode === "returned")
         return expect(surface.asks).toEqual([]);
       await waitFor(() => expect(surface.asks).toHaveLength(1));
       const note = surface.asks[0]!;

@@ -258,7 +258,8 @@ function NativeRows({
   const { ask, refused } = useSurfaceAsk(native);
   const { words, press } = PUSH_SHOWN[read.push.kind];
   const status =
-    read.platform === "android" && read.push.kind === "pending"
+    read.platform === "android" &&
+    (read.push.kind === "pending" || native.pushFailure === undefined)
       ? "On while Tend is connected. Waiting for background notifications."
       : words;
   return (
@@ -270,7 +271,7 @@ function NativeRows({
       >
         <div className="min-w-0 flex-1">
           <span className="font-semibold">Alerts</span>
-          {native.pushFailure === null ? (
+          {native.pushFailure === null || native.pushFailure === undefined ? (
             <p className="m-0 text-meta text-muted">{status}</p>
           ) : (
             <p role="alert" className="m-0 text-meta text-red wrap-anywhere">
