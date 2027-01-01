@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 
 import { lines } from "../../packages/programs/src/lines";
-import { runningFrom } from "../tracer/scratch";
+import { ENDS_WITHIN_MS, runningFrom } from "../tracer/scratch";
 import { development, freePort } from "./real";
 
 const CUT_OFF = `
@@ -80,27 +80,33 @@ const runs = (pid: number): boolean => {
   }
 };
 
-test("a Tend in development killed hard leaves neither its daemon nor its page's server", async () => {
-  const folder = mkdtempSync(`${tmpdir()}/tend-hard-`);
-  const before = childrenOf(process.pid);
-  let started: readonly number[] = [];
-  const tend = await development(
-    `${folder}/tend.log`,
-    () => {
-      started = childrenOf(process.pid).filter((pid) => !before.includes(pid));
-    },
-    freePort,
-  );
-  try {
-    const dev = started.filter((pid) => childrenOf(pid).length > 1);
-    expect(dev).toHaveLength(1);
-    const its = childrenOf(dev[0]!);
-    process.kill(dev[0]!, "SIGKILL");
-    for (let look = 0; look < 60 && its.some(runs); look += 1)
-      await Bun.sleep(50);
-    expect(its.filter(runs)).toEqual([]);
-  } finally {
-    await tend.stop();
-    rmSync(folder, { recursive: true });
-  }
-});
+test(
+  "a Tend in development killed hard leaves neither its daemon nor its page's server",
+  async () => {
+    const folder = mkdtempSync(`${tmpdir()}/tend-hard-`);
+    const before = childrenOf(process.pid);
+    let started: readonly number[] = [];
+    const tend = await development(
+      `${folder}/tend.log`,
+      () => {
+        started = childrenOf(process.pid).filter(
+          (pid) => !before.includes(pid),
+        );
+      },
+      freePort,
+    );
+    try {
+      const dev = started.filter((pid) => childrenOf(pid).length > 1);
+      expect(dev).toHaveLength(1);
+      const its = childrenOf(dev[0]!);
+      process.kill(dev[0]!, "SIGKILL");
+      const until = Date.now() + ENDS_WITHIN_MS;
+      while (its.some(runs) && Date.now() < until) await Bun.sleep(50);
+      expect(its.filter(runs)).toEqual([]);
+    } finally {
+      await tend.stop();
+      rmSync(folder, { recursive: true });
+    }
+  },
+  2 * ENDS_WITHIN_MS,
+);
